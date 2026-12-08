@@ -150,7 +150,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     if app.dirty || app.texture.is_none() {
         let onion = app.onion && !app.playback.playing;
         let px = crate::anim::onion_composite(&app.doc, app.frame, onion, true);
-        app.thumb_stale = true;
+        app.image_filled.clear();
         let bytes: Vec<u8> = px.iter().flatten().copied().collect();
         let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &bytes);
         match &mut app.texture {

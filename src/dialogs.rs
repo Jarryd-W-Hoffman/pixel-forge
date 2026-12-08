@@ -46,7 +46,10 @@ impl App {
                     gif,
                     scale,
                     columns,
-                } => export_ui(self, ui, gif, scale, columns, enter, esc),
+                    tag,
+                    json,
+                } => export_ui(self, ui, (gif, scale, columns, tag, json), enter, esc),
+                Dialog::EditTag { index, tag } => tag_ui(self, ui, *index, tag, enter, esc),
             }
         });
         match (modal.inner, dialog) {
@@ -213,16 +216,21 @@ fn anchor_picker(ui: &mut egui::Ui, anchor: &mut (u8, u8)) {
     }
 }
 
+type ExportFields<'a> = (
+    &'a mut bool,
+    &'a mut u32,
+    &'a mut usize,
+    &'a mut Option<usize>,
+    &'a mut bool,
+);
+
 fn export_ui(
     app: &mut App,
     ui: &mut egui::Ui,
-    gif: &mut bool,
-    scale: &mut u32,
-    columns: &mut usize,
+    (gif, scale, columns, tag, json): ExportFields,
     enter: bool,
     esc: bool,
 ) -> Choice {
-    let n = app.doc.frames.len();
     ui.heading("Export animation");
     ui.add_space(6.0);
     ui.horizontal(|ui| {
@@ -230,6 +238,24 @@ fn export_ui(
         ui.selectable_value(gif, false, "Sprite sheet (PNG)");
     });
     ui.add_space(6.0);
+    if tag.is_some_and(|t| t >= app.doc.tags.len()) {
+        *tag = None;
+    }
+    ui.horizontal(|ui| {
+        ui.label("Frames");
+        let text = tag.map_or("All frames".to_string(), |t| {
+            let t = &app.doc.tags[t];
+            format!("{} ({}–{})", t.name, t.from + 1, t.to + 1)
+        });
+        egui::ComboBox::from_id_salt("export-tag")
+            .selected_text(text)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(tag, None, "All frames");
+                for (i, t) in app.doc.tags.iter().enumerate() {
+                    ui.selectable_value(tag, Some(i), &t.name);
+                }
+            });
+    });
     ui.horizontal(|ui| {
         ui.label("Scale");
         for s in [1, 2, 4, 8, 16] {
@@ -237,14 +263,18 @@ fn export_ui(
         }
     });
     let (fw, fh) = (app.doc.width * *scale, app.doc.height * *scale);
+    ui.add_space(4.0);
     if *gif {
-        ui.add_space(4.0);
-        ui.label(format!("{n} frames, {fw}×{fh}, looping"));
+        let steps = crate::anim::sequence(&app.doc, *tag).len();
+        let direction = tag.map_or("forward".to_string(), |t| {
+            app.doc.tags[t].direction.label().to_lowercase()
+        });
+        ui.label(format!("{steps} frames, {fw}×{fh}, looping {direction}"));
         ui.weak(
             "GIF has no partial transparency: pixels under 50% alpha become clear, the rest solid.",
         );
     } else {
-        ui.add_space(4.0);
+        let n = crate::anim::frames_of(&app.doc, *tag).len();
         ui.horizontal(|ui| {
             ui.label("Columns");
             ui.add(egui::DragValue::new(columns).range(0..=n));
@@ -260,16 +290,97 @@ fn export_ui(
             fw * c as u32,
             fh * r as u32
         ));
+        ui.checkbox(json, "Also write JSON data (Aseprite format)")
+            .on_hover_text(
+                "Frame positions, durations and tags in a .json beside the PNG, for game engines",
+            );
     }
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
         if ui.button(RichText::new("Export…").strong()).clicked() || enter {
             app.export_scale = *scale;
-            app.export_animation(*gif, *scale, *columns);
+            app.export_animation(*gif, *scale, *columns, *tag, *json);
             choice = Choice::Close;
         }
         if ui.button("Cancel").clicked() || esc {
+            choice = Choice::Close;
+        }
+    });
+    choice
+}
+
+fn tag_ui(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    index: usize,
+    tag: &mut crate::document::Tag,
+    enter: bool,
+    esc: bool,
+) -> Choice {
+    if index >= app.doc.tags.len() {
+        return Choice::Close; // undone underneath us
+    }
+    let last = app.doc.frames.len();
+    ui.heading("Tag");
+    ui.add_space(6.0);
+    egui::Grid::new("tag-fields")
+        .num_columns(2)
+        .spacing([12.0, 8.0])
+        .show(ui, |ui| {
+            ui.label("Name");
+            ui.text_edit_singleline(&mut tag.name);
+            ui.end_row();
+            ui.label("Frames");
+            ui.horizontal(|ui| {
+                let (mut from, mut to) = (tag.from + 1, tag.to + 1);
+                ui.add(egui::DragValue::new(&mut from).range(1..=last));
+                ui.label("to");
+                ui.add(egui::DragValue::new(&mut to).range(1..=last));
+                tag.from = from - 1;
+                tag.to = to.max(from) - 1;
+            });
+            ui.end_row();
+            ui.label("Loop");
+            ui.horizontal(|ui| {
+                for d in crate::document::Direction::ALL {
+                    ui.selectable_value(&mut tag.direction, d, d.label());
+                }
+            });
+            ui.end_row();
+            ui.label("Colour");
+            ui.horizontal(|ui| {
+                for c in crate::document::TAG_COLOURS {
+                    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::click());
+                    ui.painter()
+                        .rect_filled(rect, 4.0, Color32::from_rgb(c[0], c[1], c[2]));
+                    if tag.colour == c {
+                        ui.painter().rect_stroke(
+                            rect,
+                            4.0,
+                            egui::Stroke::new(2.0, Color32::WHITE),
+                            egui::StrokeKind::Outside,
+                        );
+                    }
+                    if resp.clicked() {
+                        tag.colour = c;
+                    }
+                }
+            });
+            ui.end_row();
+        });
+    ui.add_space(12.0);
+    let mut choice = Choice::Keep;
+    ui.horizontal(|ui| {
+        if ui.button(RichText::new("OK").strong()).clicked() || enter {
+            app.update_tag(index, tag.clone());
+            choice = Choice::Close;
+        }
+        if ui.button("Cancel").clicked() || esc {
+            choice = Choice::Close;
+        }
+        if ui.button("Delete tag").clicked() {
+            app.delete_tag(index);
             choice = Choice::Close;
         }
     });

@@ -36,6 +36,14 @@ pub enum Dialog {
         gif: bool,
         scale: u32,
         columns: usize,
+        /// The loop to export (a tag), or every frame.
+        tag: Option<usize>,
+        /// Write Aseprite-format JSON beside a sprite sheet.
+        json: bool,
+    },
+    EditTag {
+        index: usize,
+        tag: crate::document::Tag,
     },
     About,
 }
@@ -76,7 +84,10 @@ impl App {
         self.selection = None;
         self.floating = None;
         self.playback = crate::anim::Playback::default();
-        self.thumbs.clear();
+        self.image_filled.clear();
+        self.range = None;
+        self.play_tag = None;
+        self.preview = None;
         self.texture = None;
         self.dirty = true;
         self.view.fit_pending = true;
@@ -242,7 +253,8 @@ impl App {
         self.frame = self.frame.min(self.doc.frames.len() - 1);
         self.layer = self.layer.min(self.doc.layers.len() - 1);
         self.texture = None;
-        self.thumbs.clear();
+        self.image_filled.clear();
+        self.range = None;
         self.renaming = None;
         self.dirty = true;
     }

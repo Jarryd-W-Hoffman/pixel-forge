@@ -60,10 +60,17 @@ pub struct App {
     /// Show faint previous/next frames on the canvas.
     pub onion: bool,
     pub playback: crate::anim::Playback,
-    /// Timeline thumbnails, one per frame; `None` means rebuild.
-    pub thumbs: Vec<Option<TextureHandle>>,
-    /// The current frame's thumbnail needs refreshing after an edit.
-    pub thumb_stale: bool,
+    /// For each document image: does it have any visible pixels? Drawn as
+    /// filled or hollow cels in the timeline; empty means rebuild.
+    pub image_filled: Vec<bool>,
+    /// Frames selected by shift-clicking in the timeline (anchor, end).
+    pub range: Option<(usize, usize)>,
+    /// The loop played and exported: a tag index, or `None` for every frame.
+    pub play_tag: Option<usize>,
+    /// The floating preview window, when open.
+    pub preview: Option<crate::panels::Preview>,
+    /// What the timeline's open right-click menu is for.
+    pub menu_target: Option<crate::panels::MenuTarget>,
     /// Layer being renamed and the text typed so far.
     pub renaming: Option<(usize, String)>,
 
@@ -136,8 +143,11 @@ impl App {
             export_scale: 8,
             onion: true,
             playback: crate::anim::Playback::default(),
-            thumbs: Vec::new(),
-            thumb_stale: false,
+            image_filled: Vec::new(),
+            range: None,
+            play_tag: None,
+            preview: None,
+            menu_target: None,
             renaming: None,
             texture: None,
             checker: None,
@@ -152,7 +162,18 @@ impl App {
         self.toast = Some((msg.into(), 0.0));
     }
 
-    fn undo(&mut self) {
+    /// The Export animation dialog, set up for the current loop.
+    pub fn export_dialog(&self) -> Dialog {
+        Dialog::ExportAnimation {
+            gif: true,
+            scale: self.export_scale,
+            columns: 0,
+            tag: self.loop_tag(),
+            json: true,
+        }
+    }
+
+    pub fn undo(&mut self) {
         self.cancel_gesture();
         self.commit_floating();
         if self.history.undo(&mut self.doc) {
@@ -261,11 +282,7 @@ impl App {
             }
             if pressed(Key::E) {
                 if shift {
-                    self.dialog = Some(Dialog::ExportAnimation {
-                        gif: true,
-                        scale: self.export_scale,
-                        columns: 0,
-                    });
+                    self.dialog = Some(self.export_dialog());
                 } else {
                     self.export_png(self.export_scale);
                 }
@@ -407,11 +424,7 @@ impl App {
                     .add(egui::Button::new("Export animation…").shortcut_text("Ctrl+Shift+E"))
                     .clicked()
                 {
-                    self.dialog = Some(Dialog::ExportAnimation {
-                        gif: true,
-                        scale: self.export_scale,
-                        columns: 0,
-                    });
+                    self.dialog = Some(self.export_dialog());
                 }
                 ui.separator();
                 if ui.button("Quit").clicked() {
@@ -530,6 +543,11 @@ impl App {
                 if ui.button("Fit to window  (0)").clicked() {
                     self.view.fit_pending = true;
                 }
+                let mut open = self.preview.is_some();
+                if ui.checkbox(&mut open, "Preview window").changed() {
+                    let now = ui.input(|i| i.time);
+                    self.preview = open.then(|| crate::panels::Preview::new(self, now));
+                }
             });
             ui.menu_button("Help", |ui| {
                 if ui.button("About Pixel Forge").clicked() {
@@ -589,9 +607,6 @@ impl App {
         ui.add_space(10.0);
         ui.heading(self.tool.label());
         self.tool_options(ui);
-        ui.add_space(10.0);
-        ui.separator();
-        self.layers_panel(ui);
     }
 
     fn swatch(&mut self, ui: &mut Ui, c: Rgba) {
@@ -763,7 +778,9 @@ impl eframe::App for App {
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         egui::Panel::bottom("timeline")
-            .resizable(false)
+            .resizable(true)
+            .default_size(190.0)
+            .min_size(120.0)
             .show(ui, |ui| self.timeline(ui));
         egui::Panel::left("tools")
             .resizable(false)
@@ -773,6 +790,7 @@ impl eframe::App for App {
             .default_size(240.0)
             .show(ui, |ui| self.side_panel(ui));
         egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(self, ui));
+        self.preview_window(&ctx);
         self.show_dialogs(&ctx);
     }
 }

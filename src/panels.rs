@@ -1,167 +1,82 @@
-//! The layers panel (side panel) and the frames timeline (bottom panel).
+//! The timeline (bottom panel): a grid with layers as rows and frames as
+//! columns, tags above and playback controls on top. Plus the floating
+//! preview window.
 
-use eframe::egui::{self, Color32, RichText, Sense, Stroke, StrokeKind, TextureOptions, Ui, Vec2};
+use eframe::egui::{
+    self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle,
+    TextureOptions, Ui, Vec2,
+};
 
+use crate::anim::{self, Playback};
 use crate::app::App;
+use crate::document::Direction;
+use crate::files::Dialog;
 use crate::icons;
 
-const THUMB: f32 = 52.0;
+/// Width of one frame column and height of one row.
+const CELL: f32 = 22.0;
+const TAG_ROW: f32 = 16.0;
+const HEADER: f32 = 18.0;
+/// Width of the layer column (eye, lock, name).
+const NAMES: f32 = 200.0;
 
-/// A small square icon button; returns true when clicked.
-fn icon_toggle(ui: &mut Ui, on: bool, bitmap: &[&str; 12], tip: &str) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
-    let visuals = ui.style().interact(&resp);
-    if resp.hovered() {
-        ui.painter().rect_filled(rect, 3.0, visuals.weak_bg_fill);
+fn rgb(c: [u8; 4]) -> Color32 {
+    Color32::from_rgb(c[0], c[1], c[2])
+}
+
+fn arrow(d: Direction) -> &'static str {
+    match d {
+        Direction::Forward => "→",
+        Direction::Reverse => "←",
+        Direction::PingPong => "↔",
     }
-    let fg = if on {
-        Color32::from_gray(230)
-    } else {
-        Color32::from_gray(80)
-    };
-    icons::paint_bitmap(ui.painter(), rect.shrink(4.0), bitmap, fg);
-    resp.on_hover_text(tip).clicked()
+}
+
+/// What a right-click in the timeline was on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MenuTarget {
+    Cel(usize, usize),
+    Frame(usize),
+    Layer(usize),
 }
 
 impl App {
-    pub fn layers_panel(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            ui.heading("Layers");
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            if ui
-                .small_button("New")
-                .on_hover_text("Add a layer above this one")
-                .clicked()
-            {
-                self.add_layer();
-            }
-            if ui.small_button("Duplicate").clicked() {
-                self.duplicate_layer();
-            }
-            let many = self.doc.layers.len() > 1;
-            if ui
-                .add_enabled(many, egui::Button::new("Delete").small())
-                .clicked()
-            {
-                self.delete_layer();
-            }
-            let top = self.layer + 1 >= self.doc.layers.len();
-            if ui
-                .add_enabled(!top, egui::Button::new("Up").small())
-                .clicked()
-            {
-                self.move_layer(true);
-            }
-            if ui
-                .add_enabled(self.layer > 0, egui::Button::new("Down").small())
-                .clicked()
-            {
-                self.move_layer(false);
-            }
-            if ui
-                .add_enabled(self.layer > 0, egui::Button::new("Merge down").small())
-                .clicked()
-            {
-                self.merge_down();
-            }
-        });
-        ui.add_space(4.0);
-
-        egui::ScrollArea::vertical()
-            .max_height(220.0)
-            .id_salt("layers")
-            .show(ui, |ui| {
-                // top of the stack first, like a pile of sheets
-                for i in (0..self.doc.layers.len()).rev() {
-                    self.layer_row(ui, i);
-                }
-            });
-
-        let i = self.layer;
-        let mut pct = (self.doc.layers[i].opacity as f32 / 2.55).round() as u8;
-        ui.add_space(4.0);
-        if ui
-            .add(
-                egui::Slider::new(&mut pct, 0..=100)
-                    .suffix("%")
-                    .text("opacity"),
-            )
-            .changed()
-        {
-            self.set_opacity(i, (pct as f32 * 2.55).round() as u8);
+    /// Keep `image_filled` in step: rebuild it after structural changes,
+    /// and refresh the current cel (the only one strokes touch).
+    fn refresh_filled(&mut self) {
+        let filled = |img: &Vec<[u8; 4]>| img.iter().any(|p| p[3] > 0);
+        if self.image_filled.len() != self.doc.images.len() {
+            self.image_filled = self.doc.images.iter().map(filled).collect();
+        } else {
+            let i = self.doc.cel(self.frame, self.layer).image;
+            self.image_filled[i] = filled(&self.doc.images[i]);
         }
-    }
-
-    fn layer_row(&mut self, ui: &mut Ui, i: usize) {
-        let selected = i == self.layer;
-        let frame = egui::Frame::new()
-            .fill(if selected {
-                ui.visuals().selection.bg_fill.gamma_multiply(0.6)
-            } else {
-                Color32::TRANSPARENT
-            })
-            .corner_radius(4.0)
-            .inner_margin(2.0);
-        frame.show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                let l = self.doc.layers[i].clone();
-                if icon_toggle(ui, l.visible, &icons::EYE, "Show or hide") {
-                    self.toggle_visible(i);
-                }
-                if icon_toggle(ui, l.locked, &icons::LOCK, "Lock or unlock") {
-                    self.toggle_locked(i);
-                }
-                match &mut self.renaming {
-                    Some((r, text)) if *r == i => {
-                        let resp = ui.add(egui::TextEdit::singleline(text).desired_width(120.0));
-                        resp.request_focus();
-                        let enter = ui.input(|inp| inp.key_pressed(egui::Key::Enter));
-                        let esc = ui.input(|inp| inp.key_pressed(egui::Key::Escape));
-                        if enter || resp.lost_focus() || esc {
-                            let text = text.clone();
-                            self.renaming = None;
-                            if !esc {
-                                self.rename_layer(i, &text);
-                            }
-                        }
-                    }
-                    _ => {
-                        let mut name = RichText::new(&l.name);
-                        if !l.visible {
-                            name = name.weak().italics();
-                        }
-                        if l.opacity < 255 {
-                            name = RichText::new(format!(
-                                "{}  {:.0}%",
-                                l.name,
-                                l.opacity as f32 / 2.55
-                            ));
-                        }
-                        let resp = ui.add(
-                            egui::Label::new(name)
-                                .selectable(false)
-                                .sense(Sense::click()),
-                        );
-                        if resp.clicked() {
-                            self.set_layer(i);
-                        }
-                        if resp.double_clicked() {
-                            self.renaming = Some((i, l.name.clone()));
-                        }
-                        resp.on_hover_text("Click to select, double-click to rename");
-                    }
-                }
-            });
-        });
     }
 
     pub fn timeline(&mut self, ui: &mut Ui) {
         let now = ui.input(|i| i.time);
-        let n = self.doc.frames.len();
         ui.add_space(4.0);
+        self.timeline_toolbar(ui, now);
+        ui.add_space(2.0);
+        self.timeline_actions(ui);
+        ui.add_space(4.0);
+        self.refresh_filled();
+        egui::ScrollArea::vertical()
+            .id_salt("timeline-v")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    self.layer_column(ui);
+                    egui::ScrollArea::horizontal()
+                        .id_salt("timeline-h")
+                        .show(ui, |ui| self.cel_grid(ui));
+                });
+            });
+    }
+
+    fn timeline_toolbar(&mut self, ui: &mut Ui, now: f64) {
+        let n = self.doc.frames.len();
         ui.horizontal(|ui| {
             if ui
                 .button("<")
@@ -177,7 +92,7 @@ impl App {
             };
             if ui
                 .add_enabled(n > 1, egui::Button::new(label))
-                .on_hover_text("Play or pause  (P)")
+                .on_hover_text("Play or pause the loop  (P)")
                 .clicked()
             {
                 self.toggle_playback(now);
@@ -186,6 +101,26 @@ impl App {
                 self.step_frame(1);
             }
             ui.monospace(format!("frame {}/{}", self.frame + 1, n));
+            ui.separator();
+            ui.label("Loop");
+            let current = self
+                .loop_tag()
+                .map_or("All frames".to_string(), |t| self.doc.tags[t].name.clone());
+            let mut choice = self.loop_tag();
+            egui::ComboBox::from_id_salt("loop")
+                .selected_text(current)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut choice, None, "All frames");
+                    for (i, t) in self.doc.tags.iter().enumerate() {
+                        ui.selectable_value(&mut choice, Some(i), &t.name);
+                    }
+                })
+                .response
+                .on_hover_text("What Play, the preview and Export animation use");
+            if choice != self.loop_tag() {
+                self.stop_playback();
+                self.play_tag = choice;
+            }
             ui.separator();
             let mut ms = self.doc.frames[self.frame].delay_ms;
             ui.label("Duration");
@@ -216,7 +151,22 @@ impl App {
             {
                 self.dirty = true;
             }
-            ui.separator();
+            let mut open = self.preview.is_some();
+            if ui
+                .toggle_value(&mut open, "Preview")
+                .on_hover_text("A window that plays the loop while you draw")
+                .changed()
+            {
+                self.preview = open.then(|| Preview::new(self, now));
+            }
+        });
+    }
+
+    fn timeline_actions(&mut self, ui: &mut Ui) {
+        let (n, layers) = (self.doc.frames.len(), self.doc.layers.len());
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.weak("Frame");
             if ui
                 .small_button("New")
                 .on_hover_text("Add a blank frame after this one")
@@ -228,107 +178,599 @@ impl App {
                 self.duplicate_frame();
             }
             if ui
+                .small_button("Duplicate linked")
+                .on_hover_text(
+                    "Copy this frame with its cels linked: drawing on either changes both",
+                )
+                .clicked()
+            {
+                self.duplicate_frame_linked();
+            }
+            if ui
                 .add_enabled(n > 1, egui::Button::new("Delete").small())
                 .clicked()
             {
                 self.delete_frame();
             }
             if ui
-                .add_enabled(self.frame > 0, egui::Button::new("Move left").small())
+                .add_enabled(self.frame > 0, egui::Button::new("◀").small())
+                .on_hover_text("Move the frame left")
                 .clicked()
             {
                 self.move_frame(false);
             }
             if ui
-                .add_enabled(self.frame + 1 < n, egui::Button::new("Move right").small())
+                .add_enabled(self.frame + 1 < n, egui::Button::new("▶").small())
+                .on_hover_text("Move the frame right")
                 .clicked()
             {
                 self.move_frame(true);
             }
-        });
-        ui.add_space(4.0);
-        self.refresh_thumbs(ui.ctx());
-        egui::ScrollArea::horizontal()
-            .id_salt("frames")
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    for i in 0..self.doc.frames.len() {
-                        self.thumb(ui, i);
-                    }
-                });
-            });
-        ui.add_space(2.0);
-    }
-
-    /// Rebuild missing frame thumbnails, and the current one after edits.
-    fn refresh_thumbs(&mut self, ctx: &egui::Context) {
-        let n = self.doc.frames.len();
-        if self.thumbs.len() != n {
-            self.thumbs = vec![None; n];
-        }
-        if self.thumb_stale && self.gesture.is_none() {
-            self.thumbs[self.frame] = None;
-            self.thumb_stale = false;
-        }
-        for i in 0..n {
-            if self.thumbs[i].is_none() {
-                let px = self.doc.composite(i);
-                let bytes: Vec<u8> = px.iter().flatten().copied().collect();
-                let img = egui::ColorImage::from_rgba_unmultiplied(
-                    [self.doc.width as usize, self.doc.height as usize],
-                    &bytes,
-                );
-                self.thumbs[i] =
-                    Some(ctx.load_texture(format!("thumb{i}"), img, TextureOptions::NEAREST));
+            ui.separator();
+            ui.weak("Layer");
+            if ui
+                .small_button("New")
+                .on_hover_text("Add a layer above this one")
+                .clicked()
+            {
+                self.add_layer();
             }
+            if ui.small_button("Duplicate").clicked() {
+                self.duplicate_layer();
+            }
+            if ui
+                .add_enabled(layers > 1, egui::Button::new("Delete").small())
+                .clicked()
+            {
+                self.delete_layer();
+            }
+            if ui
+                .add_enabled(self.layer + 1 < layers, egui::Button::new("▲").small())
+                .on_hover_text("Move the layer up")
+                .clicked()
+            {
+                self.move_layer(true);
+            }
+            if ui
+                .add_enabled(self.layer > 0, egui::Button::new("▼").small())
+                .on_hover_text("Move the layer down")
+                .clicked()
+            {
+                self.move_layer(false);
+            }
+            if ui
+                .add_enabled(self.layer > 0, egui::Button::new("Merge down").small())
+                .clicked()
+            {
+                self.merge_down();
+            }
+            ui.separator();
+            let (a, b) = self.selected_frames();
+            let tip = if a == b {
+                format!(
+                    "Tag frame {} (shift-click frame numbers to tag a range)",
+                    a + 1
+                )
+            } else {
+                format!("Tag frames {}–{}", a + 1, b + 1)
+            };
+            if ui.small_button("New tag").on_hover_text(tip).clicked() {
+                self.new_tag_dialog();
+            }
+        });
+    }
+
+    /// Tag the selected frames and open the tag for editing.
+    fn new_tag_dialog(&mut self) {
+        let i = self.add_tag();
+        self.dialog = Some(Dialog::EditTag {
+            index: i,
+            tag: self.doc.tags[i].clone(),
+        });
+    }
+
+    /// Rows top to bottom: the layer index each one shows.
+    fn row_layers(&self) -> Vec<usize> {
+        (0..self.doc.layers.len()).rev().collect()
+    }
+
+    fn layer_column(&mut self, ui: &mut Ui) {
+        let rows = self.row_layers();
+        let h = TAG_ROW + HEADER + CELL * rows.len() as f32;
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(NAMES, h), Sense::hover());
+        let painter = ui.painter_at(rect);
+        painter.text(
+            Pos2::new(rect.left() + 6.0, rect.top() + TAG_ROW + HEADER / 2.0),
+            Align2::LEFT_CENTER,
+            "Layers",
+            FontId::proportional(12.0),
+            ui.visuals().weak_text_color(),
+        );
+        for (row, &layer) in rows.iter().enumerate() {
+            let top = rect.top() + TAG_ROW + HEADER + row as f32 * CELL;
+            let r = Rect::from_min_size(Pos2::new(rect.left(), top), Vec2::new(NAMES, CELL));
+            if layer == self.layer {
+                painter.rect_filled(r, 0.0, ui.visuals().selection.bg_fill.gamma_multiply(0.6));
+            }
+            let info = self.doc.layers[layer].clone();
+            // eye and padlock
+            let toggles = [
+                (info.visible, &icons::EYE, "Show or hide"),
+                (info.locked, &icons::LOCK, "Lock or unlock"),
+            ];
+            for (i, (on, bitmap, tip)) in toggles.into_iter().enumerate() {
+                let b = Rect::from_min_size(
+                    Pos2::new(r.left() + 2.0 + i as f32 * CELL, top),
+                    Vec2::splat(CELL),
+                );
+                let resp = ui.interact(b, ui.scope_id().with(("toggle", layer, i)), Sense::click());
+                if resp.hovered() {
+                    painter.rect_filled(
+                        b.shrink(1.0),
+                        3.0,
+                        ui.visuals().widgets.hovered.weak_bg_fill,
+                    );
+                }
+                let fg = if on {
+                    Color32::from_gray(230)
+                } else {
+                    Color32::from_gray(80)
+                };
+                icons::paint_bitmap(&painter, b.shrink(5.0), bitmap, fg);
+                if resp.on_hover_text(tip).clicked() {
+                    if i == 0 {
+                        self.toggle_visible(layer);
+                    } else {
+                        self.toggle_locked(layer);
+                    }
+                }
+            }
+            // name
+            let name_rect =
+                Rect::from_min_max(Pos2::new(r.left() + 2.0 + 2.0 * CELL + 4.0, top), r.max);
+            if let Some((i, text)) = &mut self.renaming {
+                if *i == layer {
+                    let edit = ui.put(
+                        name_rect.shrink2(Vec2::new(0.0, 1.0)),
+                        egui::TextEdit::singleline(text),
+                    );
+                    edit.request_focus();
+                    let esc = ui.input(|inp| inp.key_pressed(egui::Key::Escape));
+                    if edit.lost_focus() || esc {
+                        let text = text.clone();
+                        self.renaming = None;
+                        if !esc {
+                            self.rename_layer(layer, &text);
+                        }
+                    }
+                    continue;
+                }
+            }
+            let label = if info.opacity < 255 {
+                format!("{}  {:.0}%", info.name, info.opacity as f32 / 2.55)
+            } else {
+                info.name.clone()
+            };
+            let colour = if info.visible {
+                ui.visuals().text_color()
+            } else {
+                ui.visuals().weak_text_color()
+            };
+            painter.text(
+                Pos2::new(name_rect.left(), name_rect.center().y),
+                Align2::LEFT_CENTER,
+                label,
+                FontId::proportional(13.0),
+                colour,
+            );
+            let resp = ui.interact(
+                name_rect,
+                ui.scope_id().with(("name", layer)),
+                Sense::click(),
+            );
+            if resp.clicked() {
+                self.set_layer(layer);
+            }
+            if resp.double_clicked() {
+                self.renaming = Some((layer, info.name.clone()));
+            }
+            if resp.secondary_clicked() {
+                self.set_layer(layer);
+                self.menu_target = Some(MenuTarget::Layer(layer));
+            }
+            resp.on_hover_text("Click to select, double-click to rename, right-click for more")
+                .context_menu(|ui| self.target_menu(ui));
         }
     }
 
-    fn thumb(&mut self, ui: &mut Ui, i: usize) {
-        let (rect, resp) = ui.allocate_exact_size(Vec2::new(THUMB, THUMB + 14.0), Sense::click());
-        let selected = i == self.frame;
-        let painter = ui.painter();
-        let box_rect = egui::Rect::from_min_size(rect.min, Vec2::splat(THUMB));
-        painter.rect_filled(box_rect, 3.0, Color32::from_gray(48));
-        // fit the frame inside the box, keeping its aspect ratio
-        let (w, h) = (self.doc.width as f32, self.doc.height as f32);
-        let k = (THUMB - 6.0) / w.max(h);
-        let img = egui::Rect::from_center_size(box_rect.center(), Vec2::new(w * k, h * k));
-        if let Some(Some(t)) = self.thumbs.get(i) {
-            painter.image(
-                t.id(),
-                img,
-                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
+    fn cel_grid(&mut self, ui: &mut Ui) {
+        let rows = self.row_layers();
+        let n = self.doc.frames.len();
+        let size = Vec2::new(
+            CELL * n as f32 + 4.0,
+            TAG_ROW + HEADER + CELL * rows.len() as f32,
+        );
+        let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+        let painter = ui.painter_at(rect);
+        let col_x = |f: usize| rect.left() + f as f32 * CELL;
+        let grid_top = rect.top() + TAG_ROW + HEADER;
+        let (sel_a, sel_b) = self.selected_frames();
+        let accent = ui.visuals().selection.stroke.color;
+
+        // current frame column and current layer row
+        let col = Rect::from_min_size(
+            Pos2::new(col_x(self.frame), rect.top() + TAG_ROW),
+            Vec2::new(CELL, size.y - TAG_ROW),
+        );
+        painter.rect_filled(col, 0.0, Color32::from_white_alpha(10));
+        if let Some(row) = rows.iter().position(|l| *l == self.layer) {
+            let r = Rect::from_min_size(
+                Pos2::new(rect.left(), grid_top + row as f32 * CELL),
+                Vec2::new(CELL * n as f32, CELL),
+            );
+            painter.rect_filled(r, 0.0, ui.visuals().selection.bg_fill.gamma_multiply(0.35));
+        }
+
+        // tags
+        for t in &self.doc.tags {
+            let r = Rect::from_min_max(
+                Pos2::new(col_x(t.from) + 1.0, rect.top() + 1.0),
+                Pos2::new(col_x(t.to + 1) - 1.0, rect.top() + TAG_ROW - 2.0),
+            );
+            painter.rect_filled(r, 3.0, rgb(t.colour).gamma_multiply(0.8));
+            painter.with_clip_rect(r).text(
+                r.left_center() + Vec2::new(4.0, 0.0),
+                Align2::LEFT_CENTER,
+                format!("{} {}", t.name, arrow(t.direction)),
+                FontId::proportional(10.5),
                 Color32::WHITE,
             );
         }
-        let stroke = if selected {
-            Stroke::new(2.0, ui.visuals().selection.stroke.color)
-        } else if resp.hovered() {
-            Stroke::new(1.0, Color32::from_gray(140))
-        } else {
-            Stroke::new(1.0, Color32::from_gray(70))
-        };
-        painter.rect_stroke(box_rect, 3.0, stroke, StrokeKind::Inside);
-        painter.text(
-            egui::pos2(rect.center().x, rect.bottom() - 6.0),
-            egui::Align2::CENTER_CENTER,
-            format!("{}", i + 1),
-            egui::FontId::monospace(11.0),
-            if selected {
+
+        // frame numbers
+        for f in 0..n {
+            let r = Rect::from_min_size(
+                Pos2::new(col_x(f), rect.top() + TAG_ROW),
+                Vec2::new(CELL, HEADER),
+            );
+            if self.range.is_some() && (sel_a..=sel_b).contains(&f) {
+                painter.rect_filled(r.shrink(1.0), 2.0, accent.gamma_multiply(0.35));
+            }
+            let colour = if f == self.frame {
                 Color32::WHITE
             } else {
-                Color32::from_gray(150)
-            },
-        );
-        if resp.clicked() {
-            self.stop_playback();
-            self.set_frame(i);
+                Color32::from_gray(140)
+            };
+            painter.text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                format!("{}", f + 1),
+                FontId::monospace(10.5),
+                colour,
+            );
         }
-        resp.on_hover_text(format!(
-            "Frame {} · {} ms",
-            i + 1,
-            self.doc.frames[i].delay_ms
-        ));
+
+        // cels
+        for (row, &layer) in rows.iter().enumerate() {
+            let cy = grid_top + row as f32 * CELL + CELL / 2.0;
+            for f in 0..n {
+                let c = Pos2::new(col_x(f) + CELL / 2.0, cy);
+                let cel = self.doc.cel(f, layer);
+                let filled = self.image_filled.get(cel.image).copied().unwrap_or(false);
+                let mut colour = Color32::from_gray(if layer == self.layer { 220 } else { 170 });
+                if cel.opacity < 255 {
+                    colour = colour.gamma_multiply(0.35 + 0.65 * cel.opacity as f32 / 255.0);
+                }
+                if self.doc.linked_to_previous(f, layer) {
+                    painter.line_segment([c - Vec2::new(CELL, 0.0), c], Stroke::new(2.0, colour));
+                }
+                if filled {
+                    painter.circle_filled(c, 4.5, colour);
+                } else {
+                    painter.circle_stroke(c, 4.0, Stroke::new(1.2, colour.gamma_multiply(0.7)));
+                }
+                if f == self.frame && layer == self.layer {
+                    let r = Rect::from_center_size(c, Vec2::splat(CELL - 2.0));
+                    painter.rect_stroke(r, 3.0, Stroke::new(1.5, accent), StrokeKind::Inside);
+                }
+            }
+        }
+
+        // pointer: (frame, layer if on a cel, on the tag row)
+        let hit = |p: Pos2| -> Option<(usize, Option<usize>, bool)> {
+            if !rect.contains(p) {
+                return None;
+            }
+            let f = ((p.x - rect.left()) / CELL) as usize;
+            if f >= n {
+                return None;
+            }
+            let y = p.y - rect.top();
+            if y < TAG_ROW {
+                return Some((f, None, true));
+            }
+            if y < TAG_ROW + HEADER {
+                return Some((f, None, false));
+            }
+            let row = ((y - TAG_ROW - HEADER) / CELL) as usize;
+            Some((f, rows.get(row).copied(), false))
+        };
+        let pos = resp.interact_pointer_pos().or(resp.hover_pos());
+        if let Some((f, layer, on_tags)) = pos.and_then(hit) {
+            let shift = ui.input(|i| i.modifiers.shift);
+            let tag_here = self.doc.tag_at(f);
+            if resp.clicked() {
+                if on_tags {
+                    if let Some(t) = tag_here {
+                        self.dialog = Some(Dialog::EditTag {
+                            index: t,
+                            tag: self.doc.tags[t].clone(),
+                        });
+                    }
+                } else if shift {
+                    self.stop_playback();
+                    self.extend_range(f);
+                } else {
+                    self.stop_playback();
+                    self.range = None;
+                    self.set_frame(f);
+                    if let Some(l) = layer {
+                        self.set_layer(l);
+                    }
+                }
+            }
+            if resp.secondary_clicked() && !on_tags {
+                self.stop_playback();
+                self.set_frame(f);
+                self.menu_target = Some(match layer {
+                    Some(l) => {
+                        self.set_layer(l);
+                        MenuTarget::Cel(f, l)
+                    }
+                    None => MenuTarget::Frame(f),
+                });
+            }
+            let tip = if on_tags {
+                tag_here.map(|t| {
+                    let t = &self.doc.tags[t];
+                    format!(
+                        "{}: frames {}–{}, {} · click to edit",
+                        t.name,
+                        t.from + 1,
+                        t.to + 1,
+                        t.direction.label()
+                    )
+                })
+            } else if let Some(l) = layer {
+                let cel = self.doc.cel(f, l);
+                let links = self.doc.link_count(f, l);
+                let mut s = format!("{}, frame {}", self.doc.layers[l].name, f + 1);
+                if cel.opacity < 255 {
+                    s += &format!(" · {:.0}%", cel.opacity as f32 / 2.55);
+                }
+                if links > 1 {
+                    s += &format!(" · linked ×{links}");
+                }
+                Some(s + " · right-click for more")
+            } else {
+                Some(format!(
+                    "Frame {} · {} ms · shift-click to select a range",
+                    f + 1,
+                    self.doc.frames[f].delay_ms
+                ))
+            };
+            if let Some(tip) = tip {
+                resp.clone().on_hover_text_at_pointer(tip);
+            }
+        }
+        resp.context_menu(|ui| self.target_menu(ui));
+    }
+
+    /// The right-click menu for whatever `menu_target` is.
+    fn target_menu(&mut self, ui: &mut Ui) {
+        match self.menu_target {
+            Some(MenuTarget::Cel(f, l))
+                if f < self.doc.frames.len() && l < self.doc.layers.len() =>
+            {
+                ui.weak(format!("{}, frame {}", self.doc.layers[l].name, f + 1));
+                let mut pct = (self.doc.cel(f, l).opacity as f32 / 2.55).round() as u8;
+                if ui
+                    .add(
+                        egui::Slider::new(&mut pct, 0..=100)
+                            .suffix("%")
+                            .text("cel opacity"),
+                    )
+                    .changed()
+                {
+                    self.set_cel_opacity(f, l, (pct as f32 * 2.55).round() as u8);
+                }
+                if ui
+                    .add_enabled(
+                        f > 0 && !self.doc.linked_to_previous(f, l),
+                        egui::Button::new("Link to previous frame"),
+                    )
+                    .on_hover_text(
+                        "Share the previous frame's pixels on this layer (this cel's own are discarded)",
+                    )
+                    .clicked()
+                {
+                    self.link_cel(f, l);
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(self.doc.link_count(f, l) > 1, egui::Button::new("Unlink"))
+                    .on_hover_text("Give this cel its own copy of the pixels")
+                    .clicked()
+                {
+                    self.unlink_cel(f, l);
+                    ui.close();
+                }
+            }
+            Some(MenuTarget::Frame(_)) => {
+                if ui.button("New frame").clicked() {
+                    self.add_frame();
+                    ui.close();
+                }
+                if ui.button("Duplicate").clicked() {
+                    self.duplicate_frame();
+                    ui.close();
+                }
+                if ui.button("Duplicate linked").clicked() {
+                    self.duplicate_frame_linked();
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(self.doc.frames.len() > 1, egui::Button::new("Delete"))
+                    .clicked()
+                {
+                    self.delete_frame();
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button("New tag").clicked() {
+                    self.new_tag_dialog();
+                    ui.close();
+                }
+            }
+            Some(MenuTarget::Layer(l)) if l < self.doc.layers.len() => {
+                let mut pct = (self.doc.layers[l].opacity as f32 / 2.55).round() as u8;
+                if ui
+                    .add(
+                        egui::Slider::new(&mut pct, 0..=100)
+                            .suffix("%")
+                            .text("layer opacity"),
+                    )
+                    .changed()
+                {
+                    self.set_opacity(l, (pct as f32 * 2.55).round() as u8);
+                }
+                if ui.button("Rename").clicked() {
+                    self.renaming = Some((l, self.doc.layers[l].name.clone()));
+                    ui.close();
+                }
+                if ui.button("Duplicate").clicked() {
+                    self.duplicate_layer();
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(l > 0, egui::Button::new("Merge down"))
+                    .clicked()
+                {
+                    self.merge_down();
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(self.doc.layers.len() > 1, egui::Button::new("Delete"))
+                    .clicked()
+                {
+                    self.delete_layer();
+                    ui.close();
+                }
+            }
+            _ => ui.close(),
+        }
+    }
+
+    /// Show the preview window, if open.
+    pub fn preview_window(&mut self, ctx: &egui::Context) {
+        let Some(mut p) = self.preview.take() else {
+            return;
+        };
+        let now = ctx.input(|i| i.time);
+        // follow the loop chosen in the timeline
+        let seq = anim::sequence(&self.doc, self.loop_tag());
+        if seq != p.playback.sequence {
+            let playing = p.playback.playing;
+            let at = p.playback.frame().unwrap_or(0);
+            p.playback.start(seq, at, now);
+            p.playback.playing &= playing;
+        }
+        if p.playback.playing {
+            let wait = p.playback.advance(&self.doc, now);
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
+        }
+        let frame = p
+            .playback
+            .frame()
+            .unwrap_or(0)
+            .min(self.doc.frames.len() - 1);
+        let key = (frame, self.revision, self.doc.width, self.doc.height);
+        if p.texture.is_none() || p.shown != Some(key) || self.gesture.is_some() {
+            let px = self.doc.composite(frame);
+            let bytes: Vec<u8> = px.iter().flatten().copied().collect();
+            let img = egui::ColorImage::from_rgba_unmultiplied(
+                [self.doc.width as usize, self.doc.height as usize],
+                &bytes,
+            );
+            match &mut p.texture {
+                Some(t) => t.set(img, TextureOptions::NEAREST),
+                None => p.texture = Some(ctx.load_texture("preview", img, TextureOptions::NEAREST)),
+            }
+            p.shown = Some(key);
+        }
+        let mut open = true;
+        egui::Window::new("Preview")
+            .open(&mut open)
+            .resizable(false)
+            .default_pos(ctx.content_rect().right_top() + Vec2::new(-380.0, 60.0))
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    let label = if p.playback.playing { "Pause" } else { "Play" };
+                    if ui.small_button(label).clicked() {
+                        if p.playback.playing {
+                            p.playback.playing = false;
+                        } else {
+                            let seq = p.playback.sequence.clone();
+                            p.playback.start(seq, frame, now);
+                        }
+                    }
+                    for z in [1u32, 2, 4, 8] {
+                        ui.selectable_value(&mut p.zoom, z, format!("{z}×"));
+                    }
+                    ui.weak(format!("frame {}", frame + 1));
+                });
+                let size = Vec2::new(self.doc.width as f32, self.doc.height as f32) * p.zoom as f32;
+                let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                if let Some(checker) = &self.checker {
+                    let uv =
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(size.x / 16.0, size.y / 16.0));
+                    ui.painter().image(checker.id(), rect, uv, Color32::WHITE);
+                }
+                if let Some(t) = &p.texture {
+                    let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+                    ui.painter().image(t.id(), rect, uv, Color32::WHITE);
+                }
+            });
+        if open {
+            self.preview = Some(p);
+        }
+    }
+}
+
+/// The floating preview: its own playback of the timeline's loop, at its
+/// own zoom, so you can watch the animation while drawing.
+pub struct Preview {
+    pub playback: Playback,
+    pub zoom: u32,
+    texture: Option<TextureHandle>,
+    /// (frame, revision, width, height) the texture was made from.
+    shown: Option<(usize, u64, u32, u32)>,
+}
+
+impl Preview {
+    pub fn new(app: &App, now: f64) -> Self {
+        let mut playback = Playback::default();
+        playback.start(anim::sequence(&app.doc, app.loop_tag()), app.frame, now);
+        let zoom = match app.doc.width.max(app.doc.height) {
+            0..=48 => 4,
+            49..=96 => 2,
+            _ => 1,
+        };
+        Self {
+            playback,
+            zoom,
+            texture: None,
+            shown: None,
+        }
     }
 }

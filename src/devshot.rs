@@ -10,7 +10,7 @@
 use eframe::egui;
 
 use crate::app::App;
-use crate::document::{Document, Rgba};
+use crate::document::{Direction, Document, Rgba, Tag, TAG_COLOURS};
 use crate::files::{Dialog, Pending};
 use crate::palette::rgb;
 use crate::raster;
@@ -19,7 +19,7 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 18] = [
+pub const SCENES: [&str; 20] = [
     "workspace",
     "zoomed-out",
     "brushes",
@@ -38,6 +38,8 @@ pub const SCENES: [&str; 18] = [
     "animation",
     "export-dialog",
     "about",
+    "tag-dialog",
+    "preview",
 ];
 
 pub fn demo_requested() -> bool {
@@ -150,16 +152,23 @@ fn layered(app: &mut App) {
     app.tool = Tool::Pencil;
 }
 
-/// A six-frame bouncing ball, with a squash where it lands.
+/// A six-frame bouncing ball, with a squash where it lands: the ball on
+/// its own layer, the ground drawn once and linked through every frame,
+/// and tags for the fall, the landing and the rise.
 fn bouncing(app: &mut App) {
+    app.rename_layer(0, "Ground");
+    use_tool(app, Tool::Line, rgb(0x5a4a3a));
+    gesture(app, &[(2, 29), (29, 29)]);
+    app.add_layer();
+    app.rename_layer(1, "Ball");
     let heights = [4, 9, 16, 21, 16, 9];
     for (i, y) in heights.into_iter().enumerate() {
         if i > 0 {
             app.add_frame();
+            app.link_cel(i, 0);
         }
         app.set_frame(i);
-        use_tool(app, Tool::Line, rgb(0x5a4a3a));
-        gesture(app, &[(2, 29), (29, 29)]);
+        app.set_layer(1);
         app.opts.shape_filled = true;
         use_tool(app, Tool::Ellipse, rgb(0xe0543a));
         if y == 21 {
@@ -172,6 +181,20 @@ fn bouncing(app: &mut App) {
     }
     app.opts.shape_filled = false;
     app.set_delay(90, true);
+    app.set_delay(160, false); // hold the landing
+    for (name, from, to, colour) in [
+        ("Fall", 0, 2, TAG_COLOURS[0]),
+        ("Land", 3, 3, TAG_COLOURS[3]),
+        ("Rise", 4, 5, TAG_COLOURS[1]),
+    ] {
+        app.doc.tags.push(Tag {
+            name: name.into(),
+            from,
+            to,
+            direction: Direction::Forward,
+            colour,
+        });
+    }
     app.set_frame(2);
     app.tool = Tool::Pencil;
 }
@@ -187,7 +210,7 @@ pub fn scene(name: &str) -> App {
     };
     match name {
         "layers" => layered(&mut app),
-        "animation" | "export-dialog" => bouncing(&mut app),
+        "animation" | "export-dialog" | "tag-dialog" | "preview" => bouncing(&mut app),
         _ => {}
     }
     match name {
@@ -303,11 +326,25 @@ pub fn scene(name: &str) -> App {
             })));
         }
         "about" => app.dialog = Some(Dialog::About),
+        "tag-dialog" => {
+            let mut tag = app.doc.tags[2].clone();
+            tag.direction = Direction::PingPong;
+            app.dialog = Some(Dialog::EditTag { index: 2, tag });
+        }
+        "preview" => {
+            app.play_tag = Some(0);
+            app.preview = Some(crate::panels::Preview::new(&app, 0.0));
+            if let Some(p) = &mut app.preview {
+                p.playback.playing = false; // hold still for the screenshot
+            }
+        }
         "export-dialog" => {
             app.dialog = Some(Dialog::ExportAnimation {
                 gif: false,
                 scale: 4,
                 columns: 3,
+                tag: None,
+                json: true,
             });
         }
         _ => {}

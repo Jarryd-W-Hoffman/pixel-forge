@@ -1,9 +1,10 @@
-//! Layer and frame operations on the app, and animation playback.
-//! Every structural change (add, delete, reorder, merge) is one undo step;
-//! layer properties (visibility, lock, opacity, name) are not.
+//! Layer, frame, cel and tag operations on the app, and playback.
+//! Every structural change (add, delete, reorder, merge, link, tags) is one
+//! undo step; layer and cel properties (visibility, lock, opacity, name)
+//! and frame durations are not.
 
 use crate::app::App;
-use crate::document::Document;
+use crate::document::{Document, Tag, TAG_COLOURS};
 use crate::history::Edit;
 use crate::{anim, io};
 
@@ -39,6 +40,22 @@ impl App {
             self.commit_floating();
             self.frame = frame;
             self.dirty = true;
+        }
+    }
+
+    /// Select frames from the current one to `frame` (shift-click).
+    pub fn extend_range(&mut self, frame: usize) {
+        let anchor = self.range.map_or(self.frame, |(a, _)| a);
+        self.range = Some((anchor, frame));
+        self.set_frame(frame);
+    }
+
+    /// The selected frames, in order, or just the current frame.
+    pub fn selected_frames(&self) -> (usize, usize) {
+        let n = self.doc.frames.len();
+        match self.range {
+            Some((a, b)) if a < n && b < n => (a.min(b), a.max(b)),
+            _ => (self.frame, self.frame),
         }
     }
 
@@ -134,6 +151,13 @@ impl App {
         self.frame = at + 1;
     }
 
+    /// Copy the current frame with every cel linked to it.
+    pub fn duplicate_frame_linked(&mut self) {
+        let at = self.frame;
+        self.structural(|d| d.duplicate_frame_linked(at));
+        self.frame = at + 1;
+    }
+
     pub fn delete_frame(&mut self) {
         if self.doc.frames.len() > 1 {
             let at = self.frame;
@@ -146,7 +170,7 @@ impl App {
         let at = self.frame;
         let to = if right { at + 1 } else { at.wrapping_sub(1) };
         if to < self.doc.frames.len() {
-            self.structural(|d| d.frames.swap(at, to));
+            self.structural(|d| d.swap_frames(at, to));
             self.frame = to;
         }
     }
@@ -169,16 +193,97 @@ impl App {
         }
     }
 
+    // --- cels ---------------------------------------------------------------
+
+    /// Make the cel share the previous frame's pixels on the same layer.
+    pub fn link_cel(&mut self, frame: usize, layer: usize) {
+        if frame > 0 && !self.doc.linked_to_previous(frame, layer) {
+            self.structural(|d| d.link_to_previous(frame, layer));
+        }
+    }
+
+    /// Give the cel its own copy of its pixels.
+    pub fn unlink_cel(&mut self, frame: usize, layer: usize) {
+        if self.doc.link_count(frame, layer) > 1 {
+            self.structural(|d| d.unlink(frame, layer));
+        }
+    }
+
+    pub fn set_cel_opacity(&mut self, frame: usize, layer: usize, opacity: u8) {
+        let cel = &mut self.doc.frames[frame].cels[layer];
+        if cel.opacity != opacity {
+            cel.opacity = opacity;
+            self.dirty = true;
+            self.mark_modified();
+        }
+    }
+
+    // --- tags ---------------------------------------------------------------
+
+    /// Tag the selected frames (or the current one), and return its index.
+    pub fn add_tag(&mut self) -> usize {
+        let (from, to) = self.selected_frames();
+        let n = self.doc.tags.len();
+        let tag = Tag {
+            name: format!("Tag {}", n + 1),
+            from,
+            to,
+            direction: Default::default(),
+            colour: TAG_COLOURS[n % TAG_COLOURS.len()],
+        };
+        self.structural(|d| d.tags.push(tag));
+        self.range = None;
+        n
+    }
+
+    /// Replace tag `i` (fixing its range to fit the frames).
+    pub fn update_tag(&mut self, i: usize, mut tag: Tag) {
+        let last = self.doc.frames.len() - 1;
+        tag.to = tag.to.min(last);
+        tag.from = tag.from.min(tag.to);
+        let name = tag.name.trim();
+        if name.is_empty() {
+            tag.name = self.doc.tags[i].name.clone();
+        } else {
+            tag.name = name.to_string();
+        }
+        if self.doc.tags.get(i) != Some(&tag) {
+            self.structural(|d| d.tags[i] = tag);
+        }
+    }
+
+    pub fn delete_tag(&mut self, i: usize) {
+        if i < self.doc.tags.len() {
+            self.structural(|d| {
+                d.tags.remove(i);
+            });
+            if self.play_tag == Some(i) {
+                self.play_tag = None;
+            }
+        }
+    }
+
+    /// The loop chosen for playback and export: a tag, or every frame.
+    pub fn loop_tag(&self) -> Option<usize> {
+        self.play_tag.filter(|t| *t < self.doc.tags.len())
+    }
+
     // --- playback ---------------------------------------------------------
 
     pub fn toggle_playback(&mut self, now: f64) {
         if self.playback.playing {
             self.stop_playback();
-        } else if self.doc.frames.len() > 1 {
+            return;
+        }
+        let seq = anim::sequence(&self.doc, self.loop_tag());
+        if seq.len() > 1 {
             self.cancel_gesture();
             self.commit_floating();
-            self.playback.playing = true;
-            self.playback.frame_started = now;
+            self.playback.start(seq, self.frame, now);
+            if let Some(f) = self.playback.frame() {
+                self.frame = f;
+                self.dirty = true;
+            }
         }
     }
 
@@ -186,6 +291,8 @@ impl App {
         if self.playback.playing {
             self.playback.playing = false;
             self.dirty = true; // bring the onion skin back
+        } else {
+            self.playback.playing = false;
         }
     }
 
@@ -194,18 +301,34 @@ impl App {
         if !self.playback.playing {
             return None;
         }
-        let (f, started) = anim::advance(&self.doc, self.frame, self.playback.frame_started, now);
-        if f != self.frame {
-            self.frame = f;
-            self.dirty = true;
+        let wait = self.playback.advance(&self.doc, now);
+        match self.playback.frame() {
+            Some(f) if self.playback.playing => {
+                if f != self.frame {
+                    self.frame = f;
+                    self.dirty = true;
+                }
+                Some(wait)
+            }
+            _ => {
+                self.stop_playback();
+                None
+            }
         }
-        self.playback.frame_started = started;
-        Some(anim::time_left(&self.doc, f, started, now))
     }
 
     // --- export -----------------------------------------------------------
 
-    pub fn export_animation(&mut self, gif: bool, scale: u32, columns: usize) {
+    /// Export the loop `tag` (or every frame): a GIF plays it in order
+    /// (ping-pong included); a sheet holds each of its frames once.
+    pub fn export_animation(
+        &mut self,
+        gif: bool,
+        scale: u32,
+        columns: usize,
+        tag: Option<usize>,
+        json: bool,
+    ) {
         self.stop_playback();
         self.commit_floating();
         let (filter, ext) = if gif {
@@ -213,7 +336,15 @@ impl App {
         } else {
             ("PNG sprite sheet", "png")
         };
-        let suffix = if gif { "" } else { "-sheet" };
+        let tag_name = tag
+            .and_then(|t| self.doc.tags.get(t))
+            .map(|t| format!("-{}", t.name.to_lowercase().replace(' ', "-")))
+            .unwrap_or_default();
+        let suffix = if gif {
+            tag_name
+        } else {
+            format!("{tag_name}-sheet")
+        };
         let Some(mut path) = rfd::FileDialog::new()
             .add_filter(filter, &[ext])
             .set_file_name(format!("{}{suffix}.{ext}", self.name))
@@ -225,9 +356,10 @@ impl App {
             path.set_extension(ext);
         }
         let result = if gif {
-            io::export_gif(&self.doc, scale, &path)
+            io::export_gif(&self.doc, &anim::sequence(&self.doc, tag), scale, &path)
         } else {
-            io::export_sheet(&self.doc, scale, columns, &path)
+            let frames = anim::frames_of(&self.doc, tag);
+            io::export_sheet(&self.doc, &frames, scale, columns, json, &path)
         };
         match result {
             Ok(()) => self.notify(format!("Exported {}", path.display())),
@@ -323,6 +455,72 @@ mod tests {
         assert_eq!(a.frame, 1);
         a.step_frame(1); // stepping stops playback
         assert!(!a.playback.playing);
+    }
+
+    #[test]
+    fn tags_from_range_are_undoable_and_clamped() {
+        let mut a = app();
+        for _ in 0..3 {
+            a.add_frame();
+        }
+        a.set_frame(1);
+        a.extend_range(2);
+        assert_eq!(a.selected_frames(), (1, 2));
+        let t = a.add_tag();
+        assert_eq!((a.doc.tags[t].from, a.doc.tags[t].to), (1, 2));
+        assert_eq!(a.selected_frames(), (2, 2), "range cleared");
+        let mut edited = a.doc.tags[t].clone();
+        edited.name = "  ".into();
+        edited.to = 99;
+        a.update_tag(t, edited);
+        assert_eq!(a.doc.tags[t].name, "Tag 1", "blank names are ignored");
+        assert_eq!(a.doc.tags[t].to, 3, "clamped to the last frame");
+        a.delete_tag(t);
+        assert!(a.doc.tags.is_empty());
+        a.undo();
+        assert_eq!(a.doc.tags.len(), 1);
+    }
+
+    #[test]
+    fn playback_loops_the_chosen_tag() {
+        use crate::document::Direction;
+        let mut a = app();
+        for _ in 0..3 {
+            a.add_frame();
+        }
+        a.set_delay(100, true);
+        a.set_frame(1);
+        a.extend_range(3);
+        let t = a.add_tag();
+        let mut tag = a.doc.tags[t].clone();
+        tag.direction = Direction::PingPong;
+        a.update_tag(t, tag);
+        a.play_tag = Some(t);
+        a.set_frame(0); // outside the tag: playback starts at its beginning
+        a.toggle_playback(0.0);
+        let mut seen = vec![a.frame];
+        for i in 1..6 {
+            // sample mid-step: exact boundaries are at the mercy of rounding
+            a.tick_playback(i as f64 * 0.1 + 0.05);
+            seen.push(a.frame);
+        }
+        assert_eq!(seen, vec![1, 2, 3, 2, 1, 2]);
+    }
+
+    #[test]
+    fn linking_cels_is_undoable() {
+        let mut a = app();
+        a.add_frame();
+        a.link_cel(1, 0);
+        assert!(a.doc.linked_to_previous(1, 0));
+        a.unlink_cel(1, 0);
+        assert!(!a.doc.linked_to_previous(1, 0));
+        a.undo();
+        assert!(a.doc.linked_to_previous(1, 0));
+        a.duplicate_frame_linked();
+        assert_eq!(a.doc.link_count(2, 0), 3);
+        a.set_cel_opacity(2, 0, 100);
+        assert_eq!(a.doc.cel(2, 0).opacity, 100);
     }
 
     #[test]

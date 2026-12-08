@@ -113,7 +113,7 @@ pub fn stamp(p: Point, size: u32) -> impl Iterator<Item = Point> {
 }
 
 /// Squared per-channel distance used for fill tolerance (0..=255 scale).
-fn close(a: [u8; 4], b: [u8; 4], tolerance: u8) -> bool {
+pub fn close(a: [u8; 4], b: [u8; 4], tolerance: u8) -> bool {
     a.iter()
         .zip(b.iter())
         .all(|(x, y)| x.abs_diff(*y) <= tolerance)

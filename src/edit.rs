@@ -4,11 +4,13 @@
 use eframe::egui::Modifiers;
 
 use crate::app::App;
+use crate::colour;
 use crate::document::{Rgba, TRANSPARENT};
 use crate::history::{Edit, Patch};
+use crate::palette;
 use crate::raster::{self, Point};
 use crate::selection::{self, Clip, Floating, Sel};
-use crate::tools::Tool;
+use crate::tools::{Ink, Tool};
 
 /// An in-progress pointer interaction.
 pub enum Gesture {
@@ -16,8 +18,18 @@ pub enum Gesture {
         before: Vec<Rgba>,
         last: Point,
         colour: Rgba,
+        /// Shading ink: the step along the ramp (+1 or -1) and the ramp.
+        shade: Option<(i32, Vec<Rgba>)>,
         /// Distinct points painted so far, for pixel-perfect corner removal.
         path: Vec<Point>,
+    },
+    Gradient {
+        before: Vec<Rgba>,
+        start: Point,
+        /// The pixels being filled: the selection, or the region under
+        /// the press.
+        area: Vec<usize>,
+        stops: Vec<Rgba>,
     },
     Shape {
         before: Vec<Rgba>,
@@ -86,6 +98,72 @@ impl App {
         }
     }
 
+    /// Shade at `p` with the brush, mirror and mask: each pixel steps
+    /// along `ramp` from its colour before the stroke, so going over it
+    /// again in the same stroke doesn't step twice.
+    fn plot_shade(&mut self, p: Point, step: i32, ramp: &[Rgba], before: &[Rgba]) {
+        let mask = self.mask();
+        let (w, h) = (self.doc.width, self.doc.height);
+        let (frame, layer, size) = (self.frame, self.layer, self.opts.brush);
+        for m in self.opts.mirror.points(p, w, h) {
+            for q in raster::stamp(m, size) {
+                if mask.is_some_and(|s| !s.contains(q)) {
+                    continue;
+                }
+                let Some(i) = self.doc.index(q.0, q.1) else {
+                    continue;
+                };
+                if let Some(c) = palette::shade(ramp, before[i], step) {
+                    let buf = self.doc.buffer_mut(frame, layer);
+                    if buf[i] != c {
+                        buf[i] = c;
+                        self.dirty = true;
+                    }
+                }
+            }
+        }
+    }
+
+    fn brush_at(
+        &mut self,
+        p: Point,
+        colour: Rgba,
+        shade: &Option<(i32, Vec<Rgba>)>,
+        before: &[Rgba],
+    ) {
+        match shade {
+            Some((step, ramp)) => self.plot_shade(p, *step, ramp, before),
+            None => self.plot(p, colour, true),
+        }
+    }
+
+    /// Draw the gradient from `start` to `end` over `area`.
+    fn render_gradient(
+        &mut self,
+        before: &[Rgba],
+        start: Point,
+        end: Point,
+        area: &[usize],
+        stops: &[Rgba],
+    ) {
+        let (frame, layer) = (self.frame, self.layer);
+        let w = self.doc.width;
+        let dither = self.opts.dither;
+        let snap = self.doc.indexed.then(|| self.doc.palette.clone());
+        let buf = self.doc.buffer_mut(frame, layer);
+        buf.copy_from_slice(before);
+        for &i in area {
+            let (x, y) = ((i as u32 % w) as i32, (i as u32 / w) as i32);
+            let t = colour::gradient_t(start, end, (x, y));
+            let c = colour::gradient_colour(stops, t, dither, x, y);
+            buf[i] = match &snap {
+                Some(pal) => palette::snap(pal, c),
+                None => c,
+            };
+        }
+        self.dirty = true;
+    }
+
     /// Restore `p` (and its mirrors) from `before` — pixel-perfect undo of
     /// an L-corner.
     fn unplot(&mut self, p: Point, before: &[Rgba]) {
@@ -138,11 +216,12 @@ impl App {
     // --- gestures --------------------------------------------------------
 
     pub fn press(&mut self, p: Point, secondary: bool, mods: Modifiers) {
-        let colour = if secondary {
-            self.secondary
+        let (colour, other) = if secondary {
+            (self.secondary, self.primary)
         } else {
-            self.primary
+            (self.primary, self.secondary)
         };
+        let colour = self.paint_colour(colour);
         let tool = self.tool;
 
         // Alt turns any drawing tool into a temporary eyedropper.
@@ -170,11 +249,14 @@ impl App {
                 } else {
                     colour
                 };
-                self.plot(p, colour, true);
+                let shade = (tool == Tool::Pencil && self.opts.ink == Ink::Shading)
+                    .then(|| (if secondary { -1 } else { 1 }, self.ramp()));
+                self.brush_at(p, colour, &shade, &before);
                 self.gesture = Some(Gesture::Brush {
                     before,
                     last: p,
                     colour,
+                    shade,
                     path: vec![p],
                 });
             }
@@ -182,6 +264,31 @@ impl App {
                 self.fill(p, colour);
                 self.push_patch(&before);
                 self.gesture = Some(Gesture::Idle);
+            }
+            Tool::Gradient => {
+                let (w, h) = (self.doc.width, self.doc.height);
+                let area: Vec<usize> = match self.mask() {
+                    Some(s) => (0..self.doc.len())
+                        .filter(|&i| s.contains(((i as u32 % w) as i32, (i as u32 / w) as i32)))
+                        .collect(),
+                    None => raster::flood_fill(&before, w, h, p, self.opts.fill_tolerance, true),
+                };
+                let stops = if self.opts.gradient_ramp {
+                    let mut r = self.ramp();
+                    if secondary {
+                        r.reverse();
+                    }
+                    r
+                } else {
+                    vec![colour, self.paint_colour(other)]
+                };
+                self.gesture = Some(Gesture::Gradient {
+                    before,
+                    start: p,
+                    area,
+                    stops,
+                });
+                self.drag(p, mods);
             }
             Tool::Line | Tool::Rect | Tool::Ellipse => {
                 self.gesture = Some(Gesture::Shape {
@@ -204,11 +311,12 @@ impl App {
                 before,
                 last,
                 colour,
+                shade,
                 mut path,
             } => {
                 let perfect = self.opts.pixel_perfect && self.opts.brush == 1;
                 for q in raster::line(last, p).into_iter().skip(1) {
-                    self.plot(q, colour, true);
+                    self.brush_at(q, colour, &shade, &before);
                     path.push(q);
                     let n = path.len();
                     if perfect && n >= 3 {
@@ -224,7 +332,27 @@ impl App {
                     before,
                     last: p,
                     colour,
+                    shade,
                     path,
+                }
+            }
+            Gesture::Gradient {
+                before,
+                start,
+                area,
+                stops,
+            } => {
+                let end = if mods.shift {
+                    constrain_line(start, p)
+                } else {
+                    p
+                };
+                self.render_gradient(&before, start, end, &area, &stops);
+                Gesture::Gradient {
+                    before,
+                    start,
+                    area,
+                    stops,
                 }
             }
             Gesture::Shape {
@@ -289,7 +417,9 @@ impl App {
 
     pub fn release(&mut self) {
         match self.gesture.take() {
-            Some(Gesture::Brush { before, .. }) | Some(Gesture::Shape { before, .. }) => {
+            Some(Gesture::Brush { before, .. })
+            | Some(Gesture::Shape { before, .. })
+            | Some(Gesture::Gradient { before, .. }) => {
                 self.push_patch(&before);
             }
             Some(Gesture::Marquee { start, end }) if start == end => {
@@ -303,7 +433,9 @@ impl App {
     pub fn cancel_gesture(&mut self) {
         self.wait_for_release |= self.gesture.is_some();
         match self.gesture.take() {
-            Some(Gesture::Brush { before, .. }) | Some(Gesture::Shape { before, .. }) => {
+            Some(Gesture::Brush { before, .. })
+            | Some(Gesture::Shape { before, .. })
+            | Some(Gesture::Gradient { before, .. }) => {
                 let (frame, layer) = (self.frame, self.layer);
                 self.doc.buffer_mut(frame, layer).copy_from_slice(&before);
                 self.dirty = true;
@@ -686,5 +818,82 @@ mod tests {
         stroke(&mut a, &[(0, 0)]);
         assert_eq!(painted(&a), 0);
         assert!(!a.history.can_undo());
+    }
+
+    #[test]
+    fn shading_steps_each_pixel_once_per_stroke() {
+        let mut a = app(4, 1);
+        let ramp = vec![[10, 10, 10, 255], [20, 20, 20, 255], [30, 30, 30, 255]];
+        a.doc.palette = ramp.clone();
+        a.doc
+            .buffer_mut(0, 0)
+            .copy_from_slice(&[ramp[0], ramp[1], ramp[2], RED]);
+        a.opts.ink = Ink::Shading;
+        // back and forth over the same pixels: still one step
+        stroke(&mut a, &[(0, 0), (3, 0), (0, 0)]);
+        assert_eq!(
+            a.doc.buffer(0, 0),
+            &[ramp[1], ramp[2], ramp[2], RED],
+            "off-ramp pixels stay"
+        );
+        // right click steps back
+        a.press((1, 0), true, Modifiers::NONE);
+        a.release();
+        assert_eq!(a.doc.buffer(0, 0)[1], ramp[1]);
+        // a picked range limits the ramp: 20 is now its top
+        a.palette_range = Some((0, 1));
+        stroke(&mut a, &[(1, 0), (1, 0)]);
+        assert_eq!(a.doc.buffer(0, 0)[1], ramp[1]);
+        a.history.undo(&mut a.doc);
+        a.history.undo(&mut a.doc);
+        a.history.undo(&mut a.doc);
+        assert_eq!(a.doc.buffer(0, 0)[0], ramp[0]);
+    }
+
+    #[test]
+    fn gradient_fills_the_region_with_dithered_colours() {
+        const BLUE: Rgba = [0, 0, 255, 255];
+        let mut a = app(8, 2);
+        a.tool = Tool::Gradient;
+        a.secondary = BLUE;
+        // a wall at x = 6 bounds the region
+        for y in 0..2 {
+            let i = (y * 8 + 6) as usize;
+            a.doc.buffer_mut(0, 0)[i] = [9, 9, 9, 255];
+        }
+        stroke(&mut a, &[(0, 0), (5, 0)]);
+        let buf = a.doc.buffer(0, 0);
+        assert_eq!(buf[0], RED, "starts at primary");
+        assert_eq!(buf[5], BLUE, "ends at secondary");
+        assert!(
+            buf[..6].iter().all(|p| *p == RED || *p == BLUE),
+            "dithered: two colours only"
+        );
+        assert_eq!(buf[7][3], 0, "past the wall is untouched");
+        assert_eq!(buf[6], [9, 9, 9, 255]);
+        a.history.undo(&mut a.doc);
+        assert_eq!(a.doc.buffer(0, 0)[0][3], 0, "one undo step");
+
+        // smooth, through a selection
+        a.opts.dither = crate::colour::Dither::None;
+        a.selection = Some(Sel {
+            x: 0,
+            y: 0,
+            w: 3,
+            h: 1,
+        });
+        stroke(&mut a, &[(0, 0), (2, 0)]);
+        assert_eq!(a.doc.buffer(0, 0)[1], [128, 0, 128, 255]);
+        assert_eq!(a.doc.buffer(0, 0)[8][3], 0, "outside the selection");
+    }
+
+    #[test]
+    fn indexed_mode_paints_palette_colours() {
+        let mut a = app(2, 1);
+        a.doc.palette = vec![[0, 0, 0, 255], [200, 0, 0, 255]];
+        a.doc.indexed = true;
+        a.primary = RED;
+        stroke(&mut a, &[(0, 0), (0, 0)]);
+        assert_eq!(a.doc.buffer(0, 0)[0], [200, 0, 0, 255]);
     }
 }

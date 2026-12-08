@@ -10,7 +10,7 @@
 | <kbd>E</kbd> | Eraser | <kbd>I</kbd> | Eyedropper |
 | <kbd>G</kbd> | Fill | <kbd>M</kbd> | Select |
 | <kbd>L</kbd> | Line | <kbd>H</kbd> | Pan |
-| <kbd>U</kbd> | Rectangle | | |
+| <kbd>U</kbd> | Rectangle | <kbd>D</kbd> | Gradient |
 
 ## Drawing
 
@@ -22,6 +22,8 @@
 | <kbd>Shift</kbd> while dragging | Snap lines to 45°, square up rectangles and circles |
 | <kbd>[</kbd> / <kbd>]</kbd> | Smaller / bigger brush |
 | <kbd>X</kbd> | Swap primary and secondary colours |
+| <kbd>Shift</kbd>+click a swatch | Pick a shading ramp |
+| Double-click a swatch | Edit the palette colour |
 | <kbd>Esc</kbd> while dragging | Cancel the stroke or shape |
 
 ## Selection and clipboard

@@ -1,6 +1,6 @@
 # Colour
 
-You always have two colours to hand, a **primary** and a **secondary**, plus a palette to pick them from.
+You always have two colours to hand, a **primary** and a **secondary**, plus the document's palette to pick them from. This chapter also covers the palette tools that make pixel art quicker: **shading along a ramp**, **replace colour**, **indexed mode** (palette swaps), **palette files** and **Lospec palettes**. For dithered gradients, see [Fills and shapes → Gradient](05-fills-and-shapes.md#gradient).
 
 ![The eyedropper tool: the primary colour has just been picked from the potion's glowing liquid.](images/eyedropper.png)
 
@@ -10,6 +10,8 @@ You always have two colours to hand, a **primary** and a **secondary**, plus a p
 flowchart LR
     Pal["Palette swatch"] -- "left click" --> Pri["Primary"]
     Pal -- "right click" --> Sec["Secondary"]
+    Pal -- "Shift+click" --> Ramp["Ramp<br/>(shading, gradients)"]
+    Pal -- "double-click" --> Edit["Edit colour"]
     Can["Canvas pixel"] -- "eyedropper / Alt+click" --> Pri
     Can -- "eyedropper right click" --> Sec
     Pri <-- "X / swap" --> Sec
@@ -19,6 +21,8 @@ flowchart LR
 
 Colours are stored as **RGBA**, 8 bits per channel and not premultiplied. A colour with alpha below 255 is partly transparent. Drawing tools *replace* pixels with it, so you get exactly that colour in the file.
 
+The **palette belongs to the document**: it's saved in the `.pxf`, and changing it is a step you can undo. A new canvas starts with the palette you were using.
+
 ## Primary and secondary
 
 - The two boxes under **Colour** are the primary (left) and secondary (right). Click either to open a colour picker, with an alpha slider for transparency.
@@ -27,32 +31,125 @@ Colours are stored as **RGBA**, 8 bits per channel and not premultiplied. A colo
 
 ## The palette
 
-The palette has 32 starter colours: a grey ramp, then ramps of warm, green, blue and purple tones that suit sprites and tiles.
+The palette starts with 32 colours: a grey ramp, then ramps of warm, green, blue and purple tones that suit sprites and tiles.
 
-- **Left-click** a swatch to make it the primary colour (it gets a white outline).
-- **Right-click** a swatch to make it the secondary colour.
+| On a swatch | Does |
+| --- | --- |
+| **Click** | Primary colour (it gets a white outline) |
+| **Right click** | Secondary colour |
+| **Shift+click** | Picks a **ramp**: every colour from the primary's swatch (or the last ramp start) to this one. A bar marks it, and **clear** under the palette drops it |
+| **Double-click** | Edit the colour: red, green and blue sliders and a hex field, with the old and new colours side by side. **Remove** takes it out of the palette |
+| **Hover** | Its hex value and index |
 
-Change it from **Image → Palette**:
+**Image → Palette** has the rest:
 
 | Item | Does |
 | --- | --- |
-| **Add primary colour** | Adds your primary colour to the end of the palette (if it isn't there already) |
+| **Add primary colour** | Adds your primary colour to the end (if it isn't there already; up to 256) |
 | **Remove primary colour** | Removes the swatch matching your primary colour |
-| **Load .hex…** | Replaces the palette with a `.hex` file |
-| **Save .hex…** | Saves the palette as a `.hex` file |
+| **Load palette…** | Replaces the palette from a file: `.hex`, `.gpl`, `.pal` or a palette image |
+| **Download from Lospec…** | Fetches any palette from [lospec.com](https://lospec.com/palette-list) |
+| **Save palette…** | Saves it as `.gpl` (GIMP, Aseprite, Krita) or `.hex` |
 | **Reset to default** | Back to the 32 starter colours |
 
-A `.hex` palette is plain text with one `RRGGBB` colour per line. It's the format most pixel art tools and palette sites (such as Lospec) use. Blank lines, a leading `#`, and `;` comment lines are ignored.
+### Palette files
+
+| Format | What it is |
+| --- | --- |
+| `.hex` | Plain text, one `RRGGBB` per line. Blank lines, a leading `#` and `;` comments are ignored |
+| `.gpl` | GIMP palette: a `GIMP Palette` header, then `R G B` (0–255) per line, with an optional name. Aseprite, Krita and Inkscape read and write it |
+| `.pal` | JASC palette, from Paint Shop Pro: `JASC-PAL`, a version line, the colour count, then `R G B` lines |
+| `.png` / `.gif` | Each distinct colour in reading order (up to 256), as in Lospec's "PNG 1×" download |
 
 ```text
-parse_hex(text):
-    for each line, trimmed and without a leading '#':
-        skip it if blank or starting with ';'
-        it must be exactly 6 hex digits → colour (R, G, B, alpha 255)
-        otherwise: error naming the line number
+parse_gpl(text):
+    first line must be "GIMP Palette"
+    skip blank lines, "# comments" and "Name:" / "Columns:" headers
+    every other line: the first three numbers are R G B (0–255)
 ```
 
-The palette is saved inside each `.pxf` project, and comes back when you open it.
+## Lospec palettes
+
+[Lospec](https://lospec.com/palette-list) hosts thousands of palettes made for pixel art. **Image → Palette → Download from Lospec…** fetches one directly:
+
+![The Download a Lospec palette dialog with "endesga-32" typed in.](images/lospec-dialog.png)
+
+1. Type the palette's name (`Endesga 32`), its slug (`endesga-32`), or paste the link to its page.
+2. Press **Download**. It runs in the background; the dialog closes when the palette arrives, and the status bar says its name and author.
+
+If there's no such palette, or you're offline, the dialog says so and you can try again. Downloading is the only time Pixel Forge goes online, and only when you press **Download**. It asks `lospec.com/palette-list/SLUG.json` and sends nothing else.
+
+```text
+lospec_slug(input):
+    take the part after "/palette-list/" if it's a link
+    drop a ".json" or ".hex" ending
+    lower case; spaces and "_" become "-"; keep only a–z, 0–9 and "-"
+```
+
+## Shading
+
+The pencil's **Shading** ink doesn't paint a colour. It moves each pixel one step along a **ramp** of palette colours: a left click goes one step forward, a right click one step back. With a ramp running dark to light, that's highlight and shadow at the stroke of a brush, always in your palette's colours.
+
+![Shading the potion: the purple ramp is picked (bars under four swatches), a right-click stroke has darkened the right side by one step, and a left-click stroke lightened the top left.](images/shading.png)
+
+1. **Shift+click** the first and last swatches of a ramp (the bar marks it). Without a ramp, the whole palette is the ramp.
+2. Choose the **Pencil**, and under **Ink** pick **Shading**.
+3. **Left-drag** to step pixels forward (lighter, for a dark-to-light ramp), **right-drag** to step back.
+
+Pixels whose colour isn't in the ramp are left alone, so you can shade across outlines and highlights without touching them. Each pixel moves **at most one step per stroke**, however many times you go over it. To go two steps, make two strokes.
+
+```text
+shade_at(pixel, step):                    // step = +1 left button, −1 right
+    i = position of before_stroke[pixel] in ramp
+    if none: leave it                        // not a ramp colour
+    pixel = ramp[clamp(i + step, 0, len(ramp) − 1)]
+```
+
+Reading the colour from *before the stroke* is what keeps it to one step, and it also makes pixel-perfect corner removal and mirroring work as with the normal pencil.
+
+## Replace colour
+
+**Edit → Replace colour…** changes one colour to another, everywhere at once.
+
+![The Replace colour dialog: replace the potion's purple with green, in everything.](images/replace-dialog.png)
+
+- **Replace** and **With** start as your primary and secondary. **swap** swaps them.
+- **Tolerance** also catches colours that close, per channel (0 = exactly that colour).
+- **In** chooses where: **This cel** (inside the selection, if there is one), **This layer, every frame**, or **Everything**.
+
+It's one undo step. Replacing a fully transparent colour fills every clear pixel; replacing *with* transparent erases. Linked cels share their pixels, so replacing in one changes its links too.
+
+## Indexed mode
+
+In **indexed mode** every pixel is one of the palette's colours. That's how classic consoles and many game engines treat sprites, and it makes the palette the place to change colours:
+
+- **Editing a palette colour recolours every pixel** that uses it.
+- **Loading or downloading a palette swaps colours by position**: what was colour 5 becomes the new colour 5. One sprite, many palettes.
+- **Drawing tools paint palette colours.** Pick any colour and the nearest palette colour goes down, so stray colours can't creep in.
+- **Removing a colour** moves its pixels to the nearest remaining one.
+
+![Indexed mode: the liquid's palette colour was changed to green and every liquid pixel followed; now the glow colour is being edited.](images/edit-colour.png)
+
+Turn it on with **Image → Colour mode → Indexed…**. The dialog says how many pixels aren't palette colours yet. Those change to the nearest palette colour, either directly or with **ordered dithering**, which mixes two nearby palette colours in a pattern for colours in between. Mostly transparent pixels (alpha below 128) become clear: indexed images have one transparent colour. **Image → Colour mode → RGB** turns it off again, without changing any pixels. Both are undoable, and the mode is saved in the `.pxf`.
+
+```text
+to_indexed(doc, dither):
+    for each pixel p in every image:
+        if p.alpha < 128:  p = clear;  continue
+        if dither: nudge p's R, G, B by (bayer(x, y) − ½) × 48
+        p = nearest palette colour to p
+
+nearest(palette, c):                       // "redmean" colour distance
+    r̄ = (c.r + q.r) / 2
+    distance = (2 + r̄/256)·Δr² + 4·Δg² + (2 + (255 − r̄)/256)·Δb²
+    the palette colour q with the smallest distance
+
+palette swap (old → new):
+    pixel using old[i]  →  new[i]
+    any other pixel     →  nearest(new, pixel)
+```
+
+The "redmean" distance weights red, green and blue the way eyes do, which picks a much better match than plain RGB for little extra work.
 
 ## The eyedropper
 
@@ -60,9 +157,11 @@ See [Drawing → Eyedropper](04-drawing.md#eyedropper). In short: <kbd>I</kbd> a
 
 ## Checking a colour
 
-Rest the pointer on any pixel: the status bar shows its visible colour as `#rrggbbaa`.
+Rest the pointer on any pixel: the status bar shows its visible colour as `#rrggbbaa`, and its palette index when it's a palette colour.
 
 ## Tips
 
 - **Limit your palette.** A handful of colours per sprite reads better than dozens. Pick the ramp you need and stick to it.
-- **Shade with ramps:** each ramp in the palette runs dark to light, left to right, so stepping one swatch left or right is a natural shadow or highlight.
+- **Build ramps dark to light**, left to right. Then shading forward lightens and back darkens, and Shift+clicking a row picks a ramp.
+- **Palette-swap enemies and power-ups:** draw once in indexed mode, then load another palette with the same number of colours and **Save as** a new file.
+- **Try a Lospec palette** for a game jam: a fixed, tested palette keeps art consistent across a team.

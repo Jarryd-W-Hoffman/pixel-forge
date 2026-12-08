@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::document::{Document, Rgba};
+use crate::document::Document;
 use crate::io;
 
 pub const MAX_RECENT: usize = 10;
@@ -85,18 +85,16 @@ struct AutosaveMeta {
 /// An autosave found at startup.
 pub struct Recovery {
     pub doc: Document,
-    pub palette: Vec<Rgba>,
     pub path: Option<PathBuf>,
 }
 
 pub fn write_autosave(
     storage: &Storage,
     doc: &Document,
-    palette: &[Rgba],
     path: Option<&Path>,
 ) -> Result<(), String> {
     std::fs::create_dir_all(&storage.data).map_err(|e| e.to_string())?;
-    io::save_pxf(&storage.autosave_file(), doc, palette)?;
+    io::save_pxf(&storage.autosave_file(), doc)?;
     let meta = AutosaveMeta {
         path: path.map(Path::to_path_buf),
     };
@@ -105,12 +103,12 @@ pub fn write_autosave(
 }
 
 pub fn read_autosave(storage: &Storage) -> Option<Recovery> {
-    let (doc, palette) = io::load_pxf(&storage.autosave_file()).ok()?;
+    let doc = io::load_pxf(&storage.autosave_file()).ok()?;
     let path = std::fs::read(storage.autosave_meta())
         .ok()
         .and_then(|b| serde_json::from_slice::<AutosaveMeta>(&b).ok())
         .and_then(|m| m.path);
-    Some(Recovery { doc, palette, path })
+    Some(Recovery { doc, path })
 }
 
 pub fn clear_autosave(storage: &Storage) {
@@ -156,7 +154,7 @@ mod tests {
         assert!(read_autosave(&st).is_none());
         let mut doc = Document::new(2, 2);
         doc.buffer_mut(0, 0)[1] = [4, 5, 6, 255];
-        write_autosave(&st, &doc, &[], Some(Path::new("/x/y.pxf"))).unwrap();
+        write_autosave(&st, &doc, Some(Path::new("/x/y.pxf"))).unwrap();
         let r = read_autosave(&st).unwrap();
         assert_eq!(r.doc, doc);
         assert_eq!(r.path.as_deref(), Some(Path::new("/x/y.pxf")));

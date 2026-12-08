@@ -10,7 +10,7 @@
 //!   "frames": [{ "delay_ms": 100, "cels": [{ "image": 0, "opacity": 255 }] }],
 //!   "images": ["AAAA…"],
 //!   "tags": [{ "name": "walk", "from": 0, "to": 3, "direction": "forward", "colour": "#e0543a" }],
-//!   "palette": ["#000000", "#ffffff"] }
+//!   "palette": ["#000000", "#ffffff"], "indexed": false }
 //! ```
 //!
 //! Version 1 files (no cels: each frame has `"layers": [base64…]`) still open.
@@ -42,6 +42,8 @@ struct PxfFile {
     tags: Vec<PxfTag>,
     #[serde(default)]
     palette: Vec<String>,
+    #[serde(default)]
+    indexed: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -92,7 +94,7 @@ fn parse_hex_colour(s: &str) -> Option<Rgba> {
 }
 
 /// Serialise a project to `.pxf` bytes.
-pub fn to_pxf(doc: &Document, palette: &[Rgba]) -> Result<Vec<u8>, String> {
+pub fn to_pxf(doc: &Document) -> Result<Vec<u8>, String> {
     let file = PxfFile {
         format: FORMAT.into(),
         version: VERSION,
@@ -140,7 +142,8 @@ pub fn to_pxf(doc: &Document, palette: &[Rgba]) -> Result<Vec<u8>, String> {
                 colour: hex(t.colour),
             })
             .collect(),
-        palette: palette.iter().copied().map(hex).collect(),
+        palette: doc.palette.iter().copied().map(hex).collect(),
+        indexed: doc.indexed,
     };
     let json = serde_json::to_vec(&file).map_err(|e| e.to_string())?;
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
@@ -149,7 +152,7 @@ pub fn to_pxf(doc: &Document, palette: &[Rgba]) -> Result<Vec<u8>, String> {
 }
 
 /// Parse `.pxf` bytes (gzipped, or plain JSON for hand-edited files).
-pub fn from_pxf(bytes: &[u8]) -> Result<(Document, Vec<Rgba>), String> {
+pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
     let json = if bytes.starts_with(&[0x1f, 0x8b]) {
         let mut out = Vec::new();
         flate2::read::GzDecoder::new(bytes)
@@ -261,14 +264,19 @@ pub fn from_pxf(bytes: &[u8]) -> Result<(Document, Vec<Rgba>), String> {
         frames,
         images,
         tags,
+        palette: file
+            .palette
+            .iter()
+            .filter_map(|s| parse_hex_colour(s))
+            .collect(),
+        indexed: file.indexed,
     };
+    if doc.palette.is_empty() {
+        doc.palette = crate::palette::default_palette();
+        doc.indexed = false;
+    }
     doc.compact();
-    let palette = file
-        .palette
-        .iter()
-        .filter_map(|s| parse_hex_colour(s))
-        .collect();
-    Ok((doc, palette))
+    Ok(doc)
 }
 
 /// Write bytes next to `path` and rename over it, so a crash mid-write
@@ -279,11 +287,11 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     std::fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
-pub fn save_pxf(path: &Path, doc: &Document, palette: &[Rgba]) -> Result<(), String> {
-    write_atomic(path, &to_pxf(doc, palette)?)
+pub fn save_pxf(path: &Path, doc: &Document) -> Result<(), String> {
+    write_atomic(path, &to_pxf(doc)?)
 }
 
-pub fn load_pxf(path: &Path) -> Result<(Document, Vec<Rgba>), String> {
+pub fn load_pxf(path: &Path) -> Result<Document, String> {
     from_pxf(&std::fs::read(path).map_err(|e| e.to_string())?)
 }
 
@@ -543,20 +551,20 @@ mod tests {
 
     #[test]
     fn pxf_round_trip_keeps_everything() {
-        let doc = sample();
-        let palette = vec![[0x12, 0x34, 0x56, 255], [255, 255, 255, 255]];
-        let bytes = to_pxf(&doc, &palette).unwrap();
+        let mut doc = sample();
+        doc.palette = vec![[0x12, 0x34, 0x56, 255], [255, 255, 255, 255]];
+        doc.indexed = true;
+        let bytes = to_pxf(&doc).unwrap();
         assert_eq!(&bytes[..2], &[0x1f, 0x8b], "gzipped");
-        let (back, pal) = from_pxf(&bytes).unwrap();
+        let back = from_pxf(&bytes).unwrap();
         assert_eq!(back, doc);
-        assert_eq!(pal, palette);
     }
 
     #[test]
     fn pxf_save_load_on_disk() {
         let path = temp("doc.pxf");
-        save_pxf(&path, &sample(), &[]).unwrap();
-        let (back, _) = load_pxf(&path).unwrap();
+        save_pxf(&path, &sample()).unwrap();
+        let back = load_pxf(&path).unwrap();
         std::fs::remove_file(&path).ok();
         assert_eq!(back, sample());
         assert!(!path.with_extension("tmp").exists());
@@ -570,16 +578,21 @@ mod tests {
             "layers":[{{"name":"a","visible":true,"opacity":255,"locked":false}}],
             "frames":[{{"delay_ms":100,"layers":["{px}"]}}]}}"#
         );
-        let (doc, palette) = from_pxf(json.as_bytes()).unwrap();
+        let doc = from_pxf(json.as_bytes()).unwrap();
         assert_eq!(doc.buffer(0, 0), &[[9, 8, 7, 255]]);
-        assert!(palette.is_empty());
+        assert_eq!(
+            doc.palette,
+            crate::palette::default_palette(),
+            "no palette: the default"
+        );
+        assert!(!doc.indexed);
     }
 
     #[test]
     fn pxf_rejects_bad_files() {
         assert!(from_pxf(b"hello").is_err());
         let doc = sample();
-        let mut bytes = to_pxf(&doc, &[]).unwrap();
+        let mut bytes = to_pxf(&doc).unwrap();
         bytes.truncate(bytes.len() / 2);
         assert!(from_pxf(&bytes).is_err(), "truncated");
         let wrong =
@@ -724,7 +737,7 @@ mod tests {
             direction: Direction::Reverse,
             colour: [1, 2, 3, 255],
         });
-        let (back, _) = from_pxf(&to_pxf(&d, &[]).unwrap()).unwrap();
+        let back = from_pxf(&to_pxf(&d).unwrap()).unwrap();
         assert_eq!(back, d);
         assert!(back.linked_to_previous(1, 0));
     }

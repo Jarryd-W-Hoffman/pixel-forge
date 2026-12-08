@@ -7,6 +7,7 @@ mod appicon;
 mod ase;
 mod canvas;
 mod cli;
+mod colour;
 mod devshot;
 mod dialogs;
 mod document;

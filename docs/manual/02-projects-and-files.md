@@ -128,7 +128,8 @@ A `.pxf` file is gzip-compressed JSON, so it's small on disk and easy for other 
   "tags": [
     { "name": "Fall", "from": 0, "to": 2, "direction": "forward", "colour": "#e0543a" }
   ],
-  "palette": ["#000000", "#1c1c24", "…"]
+  "palette": ["#000000", "#1c1c24", "…"],
+  "indexed": false
 }
 ```
 
@@ -136,6 +137,7 @@ A `.pxf` file is gzip-compressed JSON, so it's small on disk and easy for other 
 - **Layers** are listed bottom to top. Every frame has one **cel** per layer, in the same order. A cel names the image it shows and its own opacity.
 - **Linked cels** name the same image. In the example, both frames' Ground cels use image 0.
 - **Tags** give a frame range (counted from 0, inclusive) and a direction: `forward`, `reverse` or `pingpong`.
+- **Palette** is the document's palette, and **indexed** says whether it's in [indexed mode](07-colour.md#indexed-mode). Files without them open with the default palette, in RGB mode.
 - Pixel Forge reads **plain (uncompressed) JSON** as well, which is handy for generating or hand-editing files.
 - **Version 1 files** (from Pixel Forge 0.1, with each frame's pixels under `"layers"` instead of cels) still open. They're saved as version 2.
 - Opening a file checks the format name, the version, sizes from 1 to 1024, that every image has exactly `width × height × 4` bytes, and that every cel points at an image that exists. A damaged file is refused with a message rather than opened half-broken.

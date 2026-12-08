@@ -61,6 +61,7 @@
 ### 🔷 Fills and shapes
 
 - **Fill:** fills the connected area, or every matching pixel on the layer, with a tolerance for near-matches.
+- **Dithered gradients:** drag across a region or selection for an ordered-dither blend (2×2, 4×4 or 8×8 Bayer) between two colours or through a whole palette ramp.
 - **Line, rectangle and ellipse:** previewed live as you drag. Hold <kbd>Shift</kbd> to snap lines to 45° or make perfect squares and circles. Rectangles and ellipses can be outlined or filled.
 
 <p align="center">
@@ -97,10 +98,20 @@
 - **Any canvas size** up to 1024×1024, with presets, and **resize** later with an anchor for which edge stays put.
 - **Open PNGs** to edit them. You can drag and drop files onto the window or pass them on the command line, and **Open recent** remembers your last 10 files.
 - **Never lose work:** you're asked before unsaved changes are discarded, and an autosave brings your work back after a crash.
-- **Palettes:** add colours, and load or save `.hex` palette files.
 
 <p align="center">
     <img src="docs/manual/images/resize-dialog.png" alt="The Canvas size dialog growing a 32×32 canvas to 48×40, anchored at the bottom centre." width="700">
+</p>
+
+### 🌈 Colour and palettes
+
+- **Shading brush:** Shift+click a ramp of swatches, then paint to step pixels one colour lighter or darker along it, never leaving your palette.
+- **Indexed mode:** every pixel is a palette colour. Edit a swatch and the art follows; load another palette for an instant **palette swap**.
+- **Replace colour** across a cel, a layer's frames or the whole document, with tolerance.
+- **Palettes from anywhere:** download any of [Lospec](https://lospec.com/palette-list)'s thousands of palettes by name, or load `.gpl`, `.pal`, `.hex` and palette images. The palette is saved with the document, and palette changes undo.
+
+<p align="center">
+    <img src="docs/manual/images/gradient.png" alt="A dithered sky gradient through a five-colour blue ramp behind the potion sprite." width="700">
 </p>
 
 ### 🔁 Coming from Aseprite
@@ -157,7 +168,7 @@ The features above are the short version. The **[user manual](docs/manual/README
 | <kbd>I</kbd> | Eyedropper | | <kbd>[</kbd> <kbd>]</kbd> | Brush size |
 | <kbd>M</kbd> | Select | | <kbd>X</kbd> | Swap colours |
 | <kbd>H</kbd> | Pan | | <kbd>0</kbd> / <kbd>#</kbd> | Fit to window, toggle grid |
-| | | | <kbd>P</kbd> / <kbd>,</kbd> <kbd>.</kbd> | Play, previous / next frame |
+| <kbd>D</kbd> | Gradient | | <kbd>P</kbd> / <kbd>,</kbd> <kbd>.</kbd> | Play, previous / next frame |
 
 ## Getting started
 
@@ -193,6 +204,7 @@ The first build downloads and compiles the dependencies, which takes a few minut
 | Images | [`image`](https://crates.io/crates/image) for PNG and GIF reading, [`gif`](https://crates.io/crates/gif) for writing animated GIFs |
 | Aseprite files | Read directly from the [published spec](https://github.com/aseprite/aseprite/blob/main/docs/ase-file-specs.md), no extra dependency |
 | File dialogs | [`rfd`](https://crates.io/crates/rfd) through the XDG desktop portal (no GTK needed) |
+| Lospec downloads | [`ureq`](https://crates.io/crates/ureq) with [`rustls`](https://crates.io/crates/rustls) on `ring`, so no OpenSSL or cmake |
 | Projects | [`serde`](https://serde.rs) JSON, gzipped with [`flate2`](https://crates.io/crates/flate2), pixels as base64 |
 
 ```mermaid
@@ -219,12 +231,14 @@ flowchart TD
     selection --> document
     history --> document
     app --> tools["tools.rs<br/>tool catalogue + options"]
-    app --> palette["palette.rs"]
+    app --> colour["colour.rs<br/>palette edits, indexed mode,<br/>replace colour, gradients"]
+    colour --> palette["palette.rs<br/>palette files, Lospec,<br/>nearest colour, Bayer"]
+    edit --> colour
     app --> icons["icons.rs<br/>painted pixel icons"]
     main --> appicon["appicon.rs<br/>app icon, --write-icons"]
 ```
 
-The design keeps **pure logic apart from the UI**. `raster`, `document`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
+The design keeps **pure logic apart from the UI**. `raster`, `document`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli`, `colour` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
 
 Each frame works like this:
 
@@ -273,8 +287,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M4 | App icon, About dialog, command-line options, release builds for Linux, Windows and macOS, desktop launcher and `.pxf` file type | ✅ Done |
 | M5 | Animation workflow: a layers × frames timeline, per-cel opacity, linked cels, tags with forward, reverse and ping-pong loops, a preview window, and sprite sheet + JSON export in Aseprite's format | ✅ Done |
 | M6 | Switching made painless: open `.aseprite` / `.ase` files, import GIFs and sprite sheets, batch export from the command line | ✅ Done |
-| M7 | Colour: indexed (palette) mode, a shading brush that walks palette ramps, replace colour, dithered gradients, Lospec palettes | 🔜 Next |
-| M8 | Selection and transform: lasso, magic wand, RotSprite rotate and scale, outline, tiled preview for seamless textures | Planned |
+| M7 | Colour: indexed (palette) mode, a shading brush that walks palette ramps, replace colour, dithered gradients, Lospec palettes | ✅ Done |
+| M8 | Selection and transform: lasso, magic wand, RotSprite rotate and scale, outline, tiled preview for seamless textures | 🔜 Next |
 | M9 | Comfort: tabs for several files, preferences and rebindable shortcuts, pen pressure, canvases beyond 1024 px | Planned |
 | M10 | Tilemap layers, and a scripting and plugin API | Planned |
 

@@ -45,7 +45,8 @@ flowchart LR
 ### From a terminal
 
 ```text
-pixel-forge [FILE]           open a .pxf project or a PNG
+pixel-forge [FILE]           open a .pxf, .aseprite/.ase, .png, .gif or sheet .json
+pixel-forge --export ...     export without a window (see Exporting)
 pixel-forge --help           usage
 pixel-forge --version        the version
 ```

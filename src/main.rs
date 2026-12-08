@@ -4,7 +4,9 @@
 mod anim;
 mod app;
 mod appicon;
+mod ase;
 mod canvas;
+mod cli;
 mod devshot;
 mod dialogs;
 mod document;
@@ -12,6 +14,7 @@ mod edit;
 mod files;
 mod history;
 mod icons;
+mod import;
 mod io;
 mod palette;
 mod panels;
@@ -26,12 +29,16 @@ Pixel Forge: a desktop pixel art editor
 
 Usage: pixel-forge [FILE]
 
-  FILE                 a .pxf project or a PNG image to open
+  FILE                 a file to open: a .pxf project, an Aseprite file
+                       (.aseprite/.ase), a PNG or animated GIF, or a sprite
+                       sheet's Aseprite-format .json
 
 Options:
   -h, --help           show this help
   -V, --version        show the version
   --write-icons DIR    write the app icon as PNGs (16 to 512 px) into DIR
+  --export ...         export files without a window (see below)
+
 ";
 
 /// What the command line asks for.
@@ -41,6 +48,7 @@ enum Command {
     Help,
     Version,
     WriteIcons(std::path::PathBuf),
+    Export(cli::Export),
     Error(String),
 }
 
@@ -51,6 +59,10 @@ fn parse_args(args: &[std::ffi::OsString]) -> Command {
         Some("--write-icons") => match args.get(1) {
             Some(dir) => Command::WriteIcons(dir.into()),
             None => Command::Error("--write-icons needs a folder".into()),
+        },
+        Some("--export") => match cli::parse(&args[1..]) {
+            Ok(e) => Command::Export(e),
+            Err(e) => Command::Error(e),
         },
         Some(a) if a.starts_with('-') && a.len() > 1 => {
             Command::Error(format!("unknown option {a} (try --help)"))
@@ -64,7 +76,7 @@ fn main() -> eframe::Result {
     match parse_args(&args) {
         Command::Run => {}
         Command::Help => {
-            print!("{HELP}");
+            print!("{HELP}{}", cli::HELP);
             return Ok(());
         }
         Command::Version => {
@@ -77,6 +89,10 @@ fn main() -> eframe::Result {
                 std::process::exit(1);
             }
             return Ok(());
+        }
+        Command::Export(e) => {
+            let failed = cli::run(&e);
+            std::process::exit(if failed > 0 { 1 } else { 0 });
         }
         Command::Error(e) => {
             eprintln!("pixel-forge: {e}");
@@ -121,5 +137,7 @@ mod tests {
         );
         assert!(matches!(parse(&["--write-icons"]), Command::Error(_)));
         assert!(matches!(parse(&["--frobnicate"]), Command::Error(_)));
+        assert!(matches!(parse(&["--export", "a.pxf"]), Command::Export(_)));
+        assert!(matches!(parse(&["--export"]), Command::Error(_)));
     }
 }

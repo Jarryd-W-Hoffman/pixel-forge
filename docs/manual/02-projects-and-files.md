@@ -41,12 +41,13 @@ Saving is **atomic**: the new file is written alongside the old one and only swa
 
 ## Open
 
-- **File → Open…** (<kbd>Ctrl</kbd>+<kbd>O</kbd>) opens a `.pxf` project or a `.png` image.
+- **File → Open…** (<kbd>Ctrl</kbd>+<kbd>O</kbd>) opens a `.pxf` project, a `.png` image, an Aseprite file (`.aseprite` / `.ase`), an animated `.gif` or a sprite sheet's Aseprite-format `.json`. See [Importing from other tools](13-importing.md).
+- **File → Import sprite sheet…** cuts a sheet image into frames.
 - **File → Open recent** lists the last 10 files you opened or saved. A file that has gone missing drops off the list when you try it. **Clear recent** empties it.
 - **Drag and drop** a file onto the window.
 - **From a terminal:** `pixel-forge path/to/sprite.pxf`.
 
-**Opening a PNG** imports it as a new, unsaved canvas the same size as the image (up to 1024×1024), named after the file. **Save** then asks where to save it as a project, so the original PNG is never overwritten. To update the PNG itself, [export](11-exporting.md) over it.
+**Opening anything but a `.pxf`** imports it the same way as a PNG: an unsaved canvas named after the file. **Opening a PNG** imports it as a new, unsaved canvas the same size as the image (up to 1024×1024), named after the file. **Save** then asks where to save it as a project, so the original PNG is never overwritten. To update the PNG itself, [export](11-exporting.md) over it.
 
 ## Change the canvas size
 

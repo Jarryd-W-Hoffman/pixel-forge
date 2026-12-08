@@ -2,11 +2,13 @@
 
 use eframe::egui::{self, Color32, Key, RichText, TextureHandle, Ui, Vec2};
 
-use crate::canvas::{self, BrushStroke, View};
+use crate::canvas::{self, View};
 use crate::document::{Document, Rgba};
+use crate::edit::Gesture;
 use crate::history::History;
 use crate::raster::Point;
-use crate::tools::Tool;
+use crate::selection::{Clip, Floating, Sel};
+use crate::tools::{Mirror, Tool, ToolOptions};
 use crate::{devshot, icons, io, palette};
 
 pub struct App {
@@ -17,16 +19,25 @@ pub struct App {
     pub modified: bool,
 
     pub tool: Tool,
+    pub opts: ToolOptions,
     pub primary: Rgba,
     pub secondary: Rgba,
-    pub brush: u32,
     pub palette: Vec<Rgba>,
+
+    pub gesture: Option<Gesture>,
+    pub picking_secondary: bool,
+    /// Set when a gesture is cancelled mid-drag (Esc, undo): ignore the
+    /// pointer until the button is released, so no new stroke starts.
+    pub wait_for_release: bool,
+    pub selection: Option<Sel>,
+    pub floating: Option<Floating>,
+    /// Copied pixels and where they came from.
+    pub clipboard: Option<(Clip, Point)>,
 
     pub view: View,
     pub show_grid: bool,
     pub export_scale: u32,
 
-    pub stroke: Option<BrushStroke>,
     pub texture: Option<TextureHandle>,
     pub checker: Option<TextureHandle>,
     pub dirty: bool,
@@ -38,6 +49,9 @@ pub struct App {
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        if let Some(name) = devshot::scene_requested() {
+            return devshot::scene(&name);
+        }
         let doc = if devshot::demo_requested() {
             devshot::demo_document()
         } else {
@@ -55,14 +69,19 @@ impl App {
             history: History::default(),
             modified: false,
             tool: Tool::Pencil,
+            opts: ToolOptions::default(),
             primary: palette[0],
             secondary: [0, 0, 0, 0],
-            brush: 1,
             palette,
+            gesture: None,
+            picking_secondary: false,
+            wait_for_release: false,
+            selection: None,
+            floating: None,
+            clipboard: None,
             view: View::default(),
             show_grid: true,
             export_scale: 8,
-            stroke: None,
             texture: None,
             checker: None,
             dirty: true,
@@ -77,20 +96,32 @@ impl App {
     }
 
     fn undo(&mut self) {
-        if self.stroke.is_none() && self.history.undo(&mut self.doc) {
+        self.cancel_gesture();
+        self.commit_floating();
+        if self.history.undo(&mut self.doc) {
             self.dirty = true;
             self.modified = true;
         }
     }
 
     fn redo(&mut self) {
-        if self.stroke.is_none() && self.history.redo(&mut self.doc) {
+        self.cancel_gesture();
+        self.commit_floating();
+        if self.history.redo(&mut self.doc) {
             self.dirty = true;
             self.modified = true;
         }
     }
 
+    fn set_tool(&mut self, tool: Tool) {
+        if tool != Tool::Select {
+            self.commit_floating();
+        }
+        self.tool = tool;
+    }
+
     fn export_png(&mut self, scale: u32) {
+        self.commit_floating();
         self.export_scale = scale;
         let Some(path) = rfd::FileDialog::new()
             .add_filter("PNG image", &["png"])
@@ -105,8 +136,57 @@ impl App {
         }
     }
 
+    /// Copy to our clipboard and the system clipboard (as an image).
+    fn copy_out(&mut self, ctx: &egui::Context, cut: bool) {
+        let ok = if cut {
+            let had = self.selection.is_some();
+            self.cut();
+            had
+        } else {
+            self.copy()
+        };
+        if let (true, Some((clip, _))) = (ok, &self.clipboard) {
+            let bytes: Vec<u8> = clip.pixels.iter().flatten().copied().collect();
+            ctx.copy_image(egui::ColorImage::from_rgba_unmultiplied(
+                [clip.w as usize, clip.h as usize],
+                &bytes,
+            ));
+        }
+    }
+
+    fn paste_image(&mut self, img: &egui::ColorImage) {
+        let [w, h] = img.resolution();
+        let pixels = img
+            .pixels()
+            .iter()
+            .map(|c| c.to_srgba_unmultiplied())
+            .collect();
+        self.clipboard = Some((
+            Clip {
+                pixels,
+                w: w as i32,
+                h: h as i32,
+            },
+            (0, 0),
+        ));
+        self.paste();
+    }
+
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        if ctx.egui_wants_keyboard_input() {
+        // clipboard arrives as events, not key presses
+        let events = ctx.input(|i| i.events.clone());
+        let typing = ctx.egui_wants_keyboard_input();
+        for e in &events {
+            match e {
+                egui::Event::Copy if !typing => self.copy_out(ctx, false),
+                egui::Event::Cut if !typing => self.copy_out(ctx, true),
+                egui::Event::Paste(_) if !typing => self.paste(),
+                egui::Event::PasteImage(img) if !typing => self.paste_image(img),
+                egui::Event::Text(t) if t == "#" && !typing => self.show_grid = !self.show_grid,
+                _ => {}
+            }
+        }
+        if typing {
             return;
         }
         let (cmd, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
@@ -125,32 +205,56 @@ impl App {
             if pressed(Key::E) {
                 self.export_png(self.export_scale);
             }
+            if pressed(Key::A) {
+                self.select_all();
+            }
+            if pressed(Key::D) {
+                self.deselect();
+            }
             return;
         }
         for t in Tool::ALL {
             if pressed(t.key()) {
-                self.tool = t;
+                self.set_tool(t);
             }
         }
         if pressed(Key::X) {
             std::mem::swap(&mut self.primary, &mut self.secondary);
         }
         if pressed(Key::OpenBracket) {
-            self.brush = self.brush.saturating_sub(1).max(1);
+            self.opts.brush = self.opts.brush.saturating_sub(1).max(1);
         }
         if pressed(Key::CloseBracket) {
-            self.brush = (self.brush + 1).min(8);
+            self.opts.brush = (self.opts.brush + 1).min(8);
         }
         if pressed(Key::Num0) {
             self.view.fit_pending = true;
         }
-        let hash = ctx.input(|i| {
-            i.events
-                .iter()
-                .any(|e| matches!(e, egui::Event::Text(t) if t == "#"))
-        });
-        if hash {
-            self.show_grid = !self.show_grid;
+        if pressed(Key::Delete) || pressed(Key::Backspace) {
+            self.delete_selection();
+        }
+        if pressed(Key::Enter) {
+            self.commit_floating();
+        }
+        if pressed(Key::Escape) {
+            if self.gesture.is_some() {
+                self.cancel_gesture();
+            } else {
+                self.deselect();
+            }
+        }
+        if self.selection.is_some() {
+            let step = if shift { 8 } else { 1 };
+            for (k, d) in [
+                (Key::ArrowLeft, (-step, 0)),
+                (Key::ArrowRight, (step, 0)),
+                (Key::ArrowUp, (0, -step)),
+                (Key::ArrowDown, (0, step)),
+            ] {
+                if pressed(k) {
+                    self.nudge(d.0, d.1);
+                }
+            }
         }
     }
 
@@ -170,17 +274,80 @@ impl App {
                 }
             });
             ui.menu_button("Edit", |ui| {
+                let can_undo = self.history.can_undo() || self.floating.is_some();
                 if ui
-                    .add_enabled(self.history.can_undo(), egui::Button::new("Undo"))
+                    .add_enabled(can_undo, egui::Button::new("Undo").shortcut_text("Ctrl+Z"))
                     .clicked()
                 {
                     self.undo();
                 }
                 if ui
-                    .add_enabled(self.history.can_redo(), egui::Button::new("Redo"))
+                    .add_enabled(
+                        self.history.can_redo(),
+                        egui::Button::new("Redo").shortcut_text("Ctrl+Shift+Z"),
+                    )
                     .clicked()
                 {
                     self.redo();
+                }
+                ui.separator();
+                let has_sel = self.selection.is_some();
+                let ctx = ui.ctx().clone();
+                if ui
+                    .add_enabled(has_sel, egui::Button::new("Cut").shortcut_text("Ctrl+X"))
+                    .clicked()
+                {
+                    self.copy_out(&ctx, true);
+                }
+                if ui
+                    .add_enabled(has_sel, egui::Button::new("Copy").shortcut_text("Ctrl+C"))
+                    .clicked()
+                {
+                    self.copy_out(&ctx, false);
+                }
+                if ui
+                    .add_enabled(
+                        self.clipboard.is_some(),
+                        egui::Button::new("Paste").shortcut_text("Ctrl+V"),
+                    )
+                    .clicked()
+                {
+                    self.paste();
+                }
+                if ui
+                    .add_enabled(has_sel, egui::Button::new("Delete").shortcut_text("Del"))
+                    .clicked()
+                {
+                    self.delete_selection();
+                }
+                ui.separator();
+                if ui
+                    .add(egui::Button::new("Select all").shortcut_text("Ctrl+A"))
+                    .clicked()
+                {
+                    self.select_all();
+                }
+                if ui
+                    .add_enabled(
+                        has_sel,
+                        egui::Button::new("Deselect").shortcut_text("Ctrl+D"),
+                    )
+                    .clicked()
+                {
+                    self.deselect();
+                }
+            });
+            ui.menu_button("Image", |ui| {
+                let target = if self.selection.is_some() {
+                    "selection"
+                } else {
+                    "layer"
+                };
+                if ui.button(format!("Flip {target} horizontally")).clicked() {
+                    self.flip(true);
+                }
+                if ui.button(format!("Flip {target} vertically")).clicked() {
+                    self.flip(false);
                 }
             });
             ui.menu_button("View", |ui| {
@@ -210,7 +377,7 @@ impl App {
                     .on_hover_text(format!("{}  ({:?})", t.label(), t.key()))
                     .clicked()
                 {
-                    self.tool = t;
+                    self.set_tool(t);
                 }
             }
         });
@@ -229,31 +396,80 @@ impl App {
             }
         });
         ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::splat(2.0);
-            for c in self.palette.clone() {
-                let (rect, resp) = ui.allocate_exact_size(Vec2::splat(22.0), egui::Sense::click());
-                let col = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
-                ui.painter().rect_filled(rect, 2.0, col);
-                if c == self.primary {
-                    ui.painter().rect_stroke(
-                        rect,
-                        2.0,
-                        egui::Stroke::new(2.0, Color32::WHITE),
-                        egui::StrokeKind::Inside,
-                    );
+        ui.spacing_mut().item_spacing.y = 2.0;
+        for row in self.palette.clone().chunks(8) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                for &c in row {
+                    self.swatch(ui, c);
                 }
-                if resp.clicked() {
-                    self.primary = c;
-                }
-                if resp.secondary_clicked() {
-                    self.secondary = c;
-                }
-            }
-        });
+            });
+        }
+
         ui.add_space(10.0);
-        ui.heading("Brush");
-        ui.add(egui::Slider::new(&mut self.brush, 1..=8).text("size  [ ]"));
+        ui.heading(self.tool.label());
+        self.tool_options(ui);
+    }
+
+    fn swatch(&mut self, ui: &mut Ui, c: Rgba) {
+        let (rect, resp) = ui.allocate_exact_size(Vec2::splat(24.0), egui::Sense::click());
+        let col = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
+        ui.painter().rect_filled(rect, 2.0, col);
+        if c == self.primary {
+            ui.painter().rect_stroke(
+                rect,
+                2.0,
+                egui::Stroke::new(2.0, Color32::WHITE),
+                egui::StrokeKind::Inside,
+            );
+        }
+        if resp.clicked() {
+            self.primary = c;
+        }
+        if resp.secondary_clicked() {
+            self.secondary = c;
+        }
+    }
+
+    fn tool_options(&mut self, ui: &mut Ui) {
+        let t = self.tool;
+        let filled_shape = matches!(t, Tool::Rect | Tool::Ellipse) && self.opts.shape_filled;
+        if t.uses_brush() && !filled_shape {
+            ui.add(egui::Slider::new(&mut self.opts.brush, 1..=8).text("size  [ ]"));
+        }
+        if matches!(t, Tool::Pencil | Tool::Eraser) {
+            ui.checkbox(&mut self.opts.pixel_perfect, "Pixel perfect")
+                .on_hover_text("Removes L-shaped corners from 1px strokes");
+        }
+        if matches!(t, Tool::Rect | Tool::Ellipse) {
+            ui.checkbox(&mut self.opts.shape_filled, "Filled");
+            ui.weak("Shift: square / circle");
+        }
+        if t == Tool::Line {
+            ui.weak("Shift: snap to 45°");
+        }
+        if t == Tool::Fill {
+            ui.add(egui::Slider::new(&mut self.opts.fill_tolerance, 0..=255).text("tolerance"));
+            ui.checkbox(&mut self.opts.fill_contiguous, "Contiguous");
+        }
+        if t == Tool::Select {
+            ui.weak(
+                "Drag to select, drag inside to move.\n\
+                 Arrows nudge, Enter commits,\n\
+                 Del clears, Esc deselects.",
+            );
+        }
+        if t == Tool::Eyedropper {
+            ui.weak("Left: primary, right: secondary.\nAlt+click with any tool.");
+        }
+        if t.uses_brush() {
+            ui.horizontal(|ui| {
+                ui.label("Mirror");
+                for m in Mirror::ALL {
+                    ui.selectable_value(&mut self.opts.mirror, m, m.label());
+                }
+            });
+        }
     }
 
     fn status_bar(&mut self, ui: &mut Ui) {
@@ -275,6 +491,10 @@ impl App {
             ui.monospace(format!("{:.0}%", self.view.zoom * 100.0));
             ui.separator();
             ui.label(self.tool.label());
+            if let Some(s) = self.selection {
+                ui.separator();
+                ui.monospace(format!("sel {}×{} @ {},{}", s.w, s.h, s.x, s.y));
+            }
             if let Some((msg, _)) = &self.toast {
                 ui.separator();
                 ui.label(RichText::new(msg).color(Color32::from_rgb(240, 200, 120)));
@@ -311,7 +531,7 @@ impl eframe::App for App {
             .exact_size(52.0)
             .show(ui, |ui| self.tool_strip(ui));
         egui::Panel::right("side")
-            .default_size(230.0)
+            .default_size(240.0)
             .show(ui, |ui| self.side_panel(ui));
         egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(self, ui));
     }

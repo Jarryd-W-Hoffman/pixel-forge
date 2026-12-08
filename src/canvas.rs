@@ -6,10 +6,9 @@ use eframe::egui::{
 };
 
 use crate::app::App;
-use crate::document::{Rgba, TRANSPARENT};
-use crate::history::{Edit, Patch};
-use crate::raster::{self, Point};
-use crate::tools::Tool;
+use crate::raster::Point;
+use crate::selection::Sel;
+use crate::tools::{Mirror, Tool};
 
 pub const ZOOM_LEVELS: [f32; 14] = [
     1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0, 64.0, 96.0, 128.0,
@@ -69,13 +68,6 @@ impl View {
     }
 }
 
-/// An in-progress brush stroke.
-pub struct BrushStroke {
-    before: Vec<Rgba>,
-    last: Point,
-    colour: Rgba,
-}
-
 pub fn show(app: &mut App, ui: &mut Ui) {
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let viewport = response.rect;
@@ -87,7 +79,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     }
 
     // --- view navigation -------------------------------------------------
-    let (scroll, space, primary_down) = ui.input(|i| {
+    let (scroll, space, secondary_down, mods) = ui.input(|i| {
         (
             i.events
                 .iter()
@@ -101,7 +93,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 })
                 .sum::<f32>(),
             i.key_down(egui::Key::Space),
-            i.pointer.primary_down(),
+            i.pointer.secondary_down(),
+            i.modifiers,
         )
     });
     let hover = response.hover_pos();
@@ -127,47 +120,28 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     };
     app.hover_px = hover.map(to_px).filter(|p| app.doc.in_bounds(p.0, p.1));
 
-    // --- drawing --------------------------------------------------------
-    let pressing = response.is_pointer_button_down_on() && !panning && !space;
-    if pressing && app.tool.uses_brush() {
-        if let Some(pos) = response.interact_pointer_pos() {
+    // --- tool gestures ---------------------------------------------------
+    let pressing = response.is_pointer_button_down_on()
+        && !panning
+        && !space
+        && app.tool != Tool::Pan
+        && !response.dragged_by(PointerButton::Middle);
+    if !pressing {
+        app.wait_for_release = false;
+    }
+    let pressing = pressing && !app.wait_for_release;
+    match (pressing, response.interact_pointer_pos()) {
+        (true, Some(pos)) => {
             let p = to_px(pos);
-            if app.stroke.is_none() && app.doc.layers[app.layer].locked {
-                app.notify("Layer is locked");
+            if app.gesture.is_none() {
+                app.picking_secondary = secondary_down;
+                app.press(p, secondary_down, mods);
             } else {
-                let stroke = app.stroke.get_or_insert_with(|| BrushStroke {
-                    before: app.doc.buffer(app.frame, app.layer).to_vec(),
-                    last: p,
-                    colour: match app.tool {
-                        Tool::Eraser => TRANSPARENT,
-                        _ if primary_down => app.primary,
-                        _ => app.secondary,
-                    },
-                });
-                let (from, colour) = (stroke.last, stroke.colour);
-                stroke.last = p;
-                let size = app.brush;
-                let (frame, layer) = (app.frame, app.layer);
-                let doc = &mut app.doc;
-                let mut changed = false;
-                for q in raster::line(from, p) {
-                    for (x, y) in raster::stamp(q, size) {
-                        if let Some(i) = doc.index(x, y) {
-                            let buf = doc.buffer_mut(frame, layer);
-                            changed |= buf[i] != colour;
-                            buf[i] = colour;
-                        }
-                    }
-                }
-                app.dirty |= changed;
+                app.drag(p, mods);
             }
         }
-    } else if let Some(stroke) = app.stroke.take() {
-        let after = app.doc.buffer(app.frame, app.layer);
-        if let Some(patch) = Patch::diff(w, app.frame, app.layer, &stroke.before, after) {
-            app.history.push(Edit::Pixels(patch));
-            app.modified = true;
-        }
+        _ if app.gesture.is_some() => app.release(),
+        _ => {}
     }
 
     // --- rendering ------------------------------------------------------
@@ -223,9 +197,43 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         StrokeKind::Outside,
     );
 
+    // mirror axes
+    if app.opts.mirror != Mirror::Off && app.tool.uses_brush() {
+        let guide = Stroke::new(1.0, Color32::from_rgb(80, 200, 230));
+        let c = canvas.center();
+        if matches!(app.opts.mirror, Mirror::X | Mirror::Both) {
+            painter.extend(egui::Shape::dashed_line(
+                &[
+                    Pos2::new(c.x, canvas.top()),
+                    Pos2::new(c.x, canvas.bottom()),
+                ],
+                guide,
+                6.0,
+                4.0,
+            ));
+        }
+        if matches!(app.opts.mirror, Mirror::Y | Mirror::Both) {
+            painter.extend(egui::Shape::dashed_line(
+                &[
+                    Pos2::new(canvas.left(), c.y),
+                    Pos2::new(canvas.right(), c.y),
+                ],
+                guide,
+                6.0,
+                4.0,
+            ));
+        }
+    }
+
+    // selection marquee
+    if let Some(sel) = app.selection {
+        draw_marquee(&painter, canvas, app.view.zoom, sel, ui.input(|i| i.time));
+        ctx.request_repaint_after(std::time::Duration::from_millis(80));
+    }
+
     // brush outline preview
     if let (Some(p), true) = (app.hover_px, app.tool.uses_brush() && !space) {
-        let s = app.brush.max(1) as i32;
+        let s = app.opts.brush.max(1) as i32;
         let off = (s - 1) / 2;
         let min = canvas.min + Vec2::new((p.0 - off) as f32, (p.1 - off) as f32) * app.view.zoom;
         let r = Rect::from_min_size(min, Vec2::splat(s as f32 * app.view.zoom));
@@ -238,8 +246,14 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         );
     }
 
+    let over_selection = app
+        .hover_px
+        .zip(app.selection)
+        .is_some_and(|(p, s)| s.contains(p));
     let cursor = if panning || space || app.tool == Tool::Pan {
         egui::CursorIcon::Grab
+    } else if app.tool == Tool::Select && over_selection {
+        egui::CursorIcon::Move
     } else if app.hover_px.is_some() {
         egui::CursorIcon::Crosshair
     } else {
@@ -248,6 +262,31 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     if response.hovered() {
         ctx.set_cursor_icon(cursor);
     }
+}
+
+/// Marching-ants outline around a selection.
+fn draw_marquee(painter: &Painter, canvas: Rect, zoom: f32, sel: Sel, time: f64) {
+    let min = canvas.min + Vec2::new(sel.x as f32, sel.y as f32) * zoom;
+    let r = Rect::from_min_size(min, Vec2::new(sel.w as f32, sel.h as f32) * zoom);
+    let pts = [
+        r.left_top(),
+        r.right_top(),
+        r.right_bottom(),
+        r.left_bottom(),
+        r.left_top(),
+    ];
+    painter.add(egui::Shape::line(
+        pts.to_vec(),
+        Stroke::new(1.0, Color32::BLACK),
+    ));
+    let offset = (time * 12.0 % 8.0) as f32;
+    painter.extend(egui::Shape::dashed_line_with_offset(
+        &pts,
+        Stroke::new(1.0, Color32::WHITE),
+        &[4.0],
+        &[4.0],
+        offset,
+    ));
 }
 
 fn draw_grid(painter: &Painter, viewport: Rect, canvas: Rect, zoom: f32, w: u32, h: u32) {

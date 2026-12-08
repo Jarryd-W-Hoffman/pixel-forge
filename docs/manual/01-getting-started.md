@@ -1,0 +1,69 @@
+# Getting started
+
+Pixel Forge is a desktop editor for pixel art: small images where every pixel is placed on purpose. This page gets it running, shows you around the window, and walks through drawing and exporting your first sprite.
+
+![Pixel Forge with a potion sprite open.](images/workspace.png)
+
+## Install
+
+There are no prebuilt downloads yet, so you build it with Rust:
+
+1. Install Rust from [rustup.rs](https://rustup.rs). You need version 1.95 or newer.
+2. Clone and run:
+
+   ```bash
+   git clone https://github.com/Jarryd-W-Hoffman/pixel-forge.git
+   cd pixel-forge
+   cargo run --release
+   ```
+
+On Linux, if the build complains about Wayland or xkbcommon, install the development packages: `sudo apt install libwayland-dev libxkbcommon-dev`.
+
+## A tour of the window
+
+```mermaid
+flowchart LR
+    subgraph Window
+        direction LR
+        T["Tool strip<br/>9 tools, one key each"]
+        C["Canvas<br/>zoom, pan, grid"]
+        S["Side panel<br/>colours, palette,<br/>tool options"]
+    end
+    M["Menu bar: File · Edit · Image · View"] --- Window
+    Window --- B["Status bar: pixel · colour · size · zoom · tool · selection · messages"]
+```
+
+| Area | What it's for |
+| --- | --- |
+| **Menu bar** | **File** (export, quit), **Edit** (undo, clipboard, selection), **Image** (flip), **View** (grid, fit). |
+| **Tool strip** | The nine tools, top to bottom: pencil, eraser, fill, line, rectangle, ellipse, eyedropper, select, pan. Rest the pointer on one to see its name and key. |
+| **Canvas** | Your image, with a checkerboard showing transparent pixels and a grid when you're zoomed in. |
+| **Side panel** | Your two colours, the palette, and options for the current tool (brush size, fill tolerance, mirroring…). |
+| **Status bar** | The pixel under the pointer and its exact colour, the canvas size, the zoom level, the current tool, the selection, and short messages such as "Exported …". |
+
+## Draw your first sprite
+
+Pixel Forge opens with a blank, transparent 32×32 canvas.
+
+1. **Pick a colour.** Click a swatch in the palette. Your primary colour (the left-hand box under **Colour**) changes to match.
+2. **Draw an outline.** Press <kbd>O</kbd> for the ellipse tool, then drag across the canvas. The shape follows the pointer until you let go.
+3. **Fill it.** Pick another colour, press <kbd>G</kbd> for fill, and click inside the outline.
+4. **Add details.** Press <kbd>B</kbd> for the pencil and draw. Right-click paints the secondary colour, and <kbd>E</kbd> switches to the eraser.
+5. **Made a mistake?** <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the last stroke, shape or fill.
+6. **Export it.** Choose **File → Export PNG → 8×**, pick a file name, and save. You get a 256×256 PNG with sharp pixel edges and the transparency kept.
+
+> **Note:** saving and reopening projects arrives in the next milestone. Until then, export your work as a PNG before you quit.
+
+## Getting around
+
+- **Zoom:** scroll the mouse wheel over the canvas. It zooms toward the pointer.
+- **Pan:** drag with the middle mouse button, or hold <kbd>Space</kbd> and drag.
+- **Start over on the view:** press <kbd>0</kbd> to fit the canvas to the window.
+
+More in [The canvas](02-canvas.md).
+
+## Tips
+
+- **Every tool has a key**, shown when you rest the pointer on its button. Learning <kbd>B</kbd>, <kbd>E</kbd>, <kbd>G</kbd> and <kbd>I</kbd> covers most drawing.
+- **Hold Alt and click** with any drawing tool to pick up a colour from the canvas without switching tools.
+- The full list of keys is in [Keyboard shortcuts](10-shortcuts.md).

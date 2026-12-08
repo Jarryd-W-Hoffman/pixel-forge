@@ -2,11 +2,13 @@ mod app;
 mod canvas;
 mod devshot;
 mod document;
+mod edit;
 mod history;
 mod icons;
 mod io;
 mod palette;
 mod raster;
+mod selection;
 mod tools;
 
 fn main() -> eframe::Result {

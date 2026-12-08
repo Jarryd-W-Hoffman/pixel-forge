@@ -1,4 +1,8 @@
-<h1 align="center">🎨 Pixel Forge</h1>
+<p align="center">
+    <img src="assets/icon.png" alt="The Pixel Forge icon: a pixel-art anvil with sparks." width="96">
+</p>
+
+<h1 align="center">Pixel Forge</h1>
 
 <p align="center">
     <strong>A fast, focused desktop editor for pixel art.</strong><br>
@@ -145,32 +149,28 @@ The features above are the short version. The **[user manual](docs/manual/README
 
 ## Getting started
 
-There are no prebuilt downloads yet, so for now you build Pixel Forge from source. It takes a couple of minutes.
+### Download
 
-### Requirements
+Each [release](https://github.com/Jarryd-W-Hoffman/pixel-forge/releases) has builds for **Linux** (x86-64), **Windows** (x86-64) and **macOS** (Apple silicon). On Linux, extract the archive and run `./scripts/install.sh`: it adds Pixel Forge to your app launcher with its icon, and makes `.pxf` files open in it. The [getting started guide](docs/manual/01-getting-started.md#install) has the details for every platform.
+
+### Build from source
+
+#### Requirements
 
 - **[Rust](https://rustup.rs)**, stable toolchain, 1.95 or newer (egui needs it).
 - **Linux:** a Wayland or X11 desktop. Building on a fresh Debian or Ubuntu install may need `sudo apt install libwayland-dev libxkbcommon-dev`.
-- **Windows and macOS:** nothing extra. Pixel Forge is developed and tested on Linux. The libraries it uses support Windows and macOS, but builds there haven't been tested yet.
+- **Windows and macOS:** nothing extra. Pixel Forge is developed on Linux; CI builds and smoke-tests it on Windows and macOS too.
 
-### Install and run
+#### Install and run
 
 ```bash
 git clone https://github.com/Jarryd-W-Hoffman/pixel-forge.git
 cd pixel-forge
-cargo run --release
+./scripts/install.sh       # Linux: build, add to the launcher (~/.local, no sudo)
+cargo run --release        # or just run it
 ```
 
-The first build downloads and compiles the dependencies. After that, it starts in well under a second.
-
-### Build a binary
-
-```bash
-cargo build --release
-./target/release/pixel-forge
-```
-
-The binary is self-contained: copy it anywhere on your `PATH`.
+The first build downloads and compiles the dependencies, which takes a few minutes. After that, it starts in well under a second. The release binary is about 12 MB, self-contained, and can be copied anywhere on your `PATH`. `./scripts/install.sh --uninstall` removes everything the script installed.
 
 ## How it's built
 
@@ -184,7 +184,7 @@ The binary is self-contained: copy it anywhere on your `PATH`.
 
 ```mermaid
 flowchart TD
-    main["main.rs<br/>window + event loop"] --> app["app.rs<br/>state, panels, menus, shortcuts"]
+    main["main.rs<br/>command line, window,<br/>event loop"] --> app["app.rs<br/>state, panels, menus, shortcuts"]
     app --> canvas["canvas.rs<br/>view transform, rendering,<br/>pointer routing"]
     app --> panels["panels.rs<br/>layers panel, timeline"]
     panels --> timeline["timeline.rs<br/>layer + frame ops, playback"]
@@ -204,6 +204,7 @@ flowchart TD
     app --> tools["tools.rs<br/>tool catalogue + options"]
     app --> palette["palette.rs"]
     app --> icons["icons.rs<br/>painted pixel icons"]
+    main --> appicon["appicon.rs<br/>app icon, --write-icons"]
 ```
 
 The design keeps **pure logic apart from the UI**. `raster`, `document`, `history`, `selection`, `palette`, `anim`, `io` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
@@ -252,7 +253,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M1 | Fill, shapes, eyedropper, selections, clipboard, mirroring, pixel-perfect pencil | ✅ Done |
 | M2 | Saving and opening projects (`.pxf`), new canvas sizes, resize, autosave and recovery, recent files, palette files | ✅ Done |
 | M3 | Layers (visibility, opacity, lock, reorder, merge), animation frames, onion skin, playback, GIF and sprite-sheet export | ✅ Done |
-| M4 | App icon, release builds and a desktop launcher | 🔜 Next |
+| M4 | App icon, About dialog, command-line options, release builds for Linux, Windows and macOS, desktop launcher and `.pxf` file type | ✅ Done |
 
 ## Development
 
@@ -262,7 +263,7 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 
-CI runs all three on every push and pull request.
+CI runs all three on every push and pull request. The release workflow builds and smoke-tests Linux, Windows and macOS binaries.
 
 | Command | What it does |
 | --- | --- |
@@ -270,6 +271,8 @@ CI runs all three on every push and pull request.
 | `PF_DEMO=1 cargo run` | Open the demo potion sprite instead of a blank canvas |
 | `PF_SCENE=mirror cargo run` | Open one of the manual's screenshot scenes ([list](src/devshot.rs)) |
 | `./scripts/screenshots.sh` | Re-render every screenshot in [`docs/manual/images`](docs/manual/images) |
+| `pixel-forge --write-icons DIR` | Write the app icon as PNGs from 16 to 512 px (the art is in [`src/appicon.rs`](src/appicon.rs)) |
+| `git tag v0.2.0 && git push --tags` | Build every platform and publish a GitHub release ([workflow](.github/workflows/release.yml)) |
 
 The screenshots in this README and the manual are **rendered by the app itself**. Each scene drives the real tools with simulated presses and drags, then saves the window with egui's screenshot command. Whenever the interface changes, re-run the script and every image is up to date. A unit test checks that every scene still builds.
 

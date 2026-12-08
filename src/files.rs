@@ -37,6 +37,7 @@ pub enum Dialog {
         scale: u32,
         columns: usize,
     },
+    About,
 }
 
 pub fn display_name(path: &Path) -> String {

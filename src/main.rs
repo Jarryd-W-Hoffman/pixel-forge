@@ -1,5 +1,9 @@
+// No console window behind the app on Windows release builds.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod anim;
 mod app;
+mod appicon;
 mod canvas;
 mod devshot;
 mod dialogs;
@@ -17,13 +21,75 @@ mod settings;
 mod timeline;
 mod tools;
 
+const HELP: &str = "\
+Pixel Forge: a desktop pixel art editor
+
+Usage: pixel-forge [FILE]
+
+  FILE                 a .pxf project or a PNG image to open
+
+Options:
+  -h, --help           show this help
+  -V, --version        show the version
+  --write-icons DIR    write the app icon as PNGs (16 to 512 px) into DIR
+";
+
+/// What the command line asks for.
+#[derive(Debug, PartialEq)]
+enum Command {
+    Run,
+    Help,
+    Version,
+    WriteIcons(std::path::PathBuf),
+    Error(String),
+}
+
+fn parse_args(args: &[std::ffi::OsString]) -> Command {
+    match args.first().and_then(|a| a.to_str()) {
+        Some("-h" | "--help") => Command::Help,
+        Some("-V" | "--version") => Command::Version,
+        Some("--write-icons") => match args.get(1) {
+            Some(dir) => Command::WriteIcons(dir.into()),
+            None => Command::Error("--write-icons needs a folder".into()),
+        },
+        Some(a) if a.starts_with('-') && a.len() > 1 => {
+            Command::Error(format!("unknown option {a} (try --help)"))
+        }
+        _ => Command::Run,
+    }
+}
+
 fn main() -> eframe::Result {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    match parse_args(&args) {
+        Command::Run => {}
+        Command::Help => {
+            print!("{HELP}");
+            return Ok(());
+        }
+        Command::Version => {
+            println!("pixel-forge {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Command::WriteIcons(dir) => {
+            if let Err(e) = appicon::write_pngs(&dir) {
+                eprintln!("pixel-forge: {e}");
+                std::process::exit(1);
+            }
+            return Ok(());
+        }
+        Command::Error(e) => {
+            eprintln!("pixel-forge: {e}");
+            std::process::exit(2);
+        }
+    }
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title("Pixel Forge")
             .with_app_id("pixel-forge")
             .with_inner_size([1280.0, 800.0])
-            .with_min_inner_size([800.0, 500.0]),
+            .with_min_inner_size([800.0, 500.0])
+            .with_icon(appicon::window_icon()),
         ..Default::default()
     };
     eframe::run_native(
@@ -31,4 +97,29 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| Ok(Box::new(app::App::new(cc)))),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Command {
+        let args: Vec<_> = args.iter().map(std::ffi::OsString::from).collect();
+        parse_args(&args)
+    }
+
+    #[test]
+    fn command_line() {
+        assert_eq!(parse(&[]), Command::Run);
+        assert_eq!(parse(&["sprite.pxf"]), Command::Run);
+        assert_eq!(parse(&["-"]), Command::Run);
+        assert_eq!(parse(&["--help"]), Command::Help);
+        assert_eq!(parse(&["-V"]), Command::Version);
+        assert_eq!(
+            parse(&["--write-icons", "out"]),
+            Command::WriteIcons("out".into())
+        );
+        assert!(matches!(parse(&["--write-icons"]), Command::Error(_)));
+        assert!(matches!(parse(&["--frobnicate"]), Command::Error(_)));
+    }
 }

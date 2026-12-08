@@ -6,16 +6,49 @@ Pixel Forge is a desktop editor for pixel art: small images where every pixel is
 
 ## Install
 
-There are no prebuilt downloads yet, so you build it with Rust:
+### From a release
+
+Each [release](https://github.com/Jarryd-W-Hoffman/pixel-forge/releases) has ready-built downloads:
+
+| Platform | Download | Then |
+| --- | --- | --- |
+| Linux (x86-64) | `pixel-forge-<version>-linux-x86_64.tar.gz` | Extract it and run `./scripts/install.sh` |
+| Windows (x86-64) | `pixel-forge-<version>-windows-x86_64.zip` | Extract it and run `pixel-forge.exe` |
+| macOS (Apple silicon) | `pixel-forge-<version>-macos-arm64.tar.gz` | Extract it and run `pixel-forge` |
+
+On Linux, the install script puts Pixel Forge in your app launcher with its icon, and makes `.pxf` files open in it. Everything goes under `~/.local`, so it doesn't need `sudo`. `./scripts/install.sh --uninstall` removes it again.
+
+The Windows and macOS builds aren't signed, so the first launch shows a warning. On macOS, right-click the file and choose **Open**. On Windows, choose **More info → Run anyway**.
+
+### From source
 
 1. Install Rust from [rustup.rs](https://rustup.rs). You need version 1.95 or newer.
-2. Clone and run:
+2. Clone and install:
 
    ```bash
    git clone https://github.com/Jarryd-W-Hoffman/pixel-forge.git
    cd pixel-forge
-   cargo run --release
+   ./scripts/install.sh      # Linux: build, then add to your launcher
+   cargo run --release       # or just run it
    ```
+
+```mermaid
+flowchart LR
+    I["install.sh"] --> B{"binary next<br/>to the script?"}
+    B -- "yes (release)" --> C["copy it"]
+    B -- "no (source)" --> R["cargo build --release"] --> C
+    C --> D["~/.local/bin/pixel-forge"]
+    C --> E["launcher entry<br/>+ .pxf file type"]
+    C --> F["icons 16–512 px<br/>(pixel-forge --write-icons)"]
+```
+
+### From a terminal
+
+```text
+pixel-forge [FILE]           open a .pxf project or a PNG
+pixel-forge --help           usage
+pixel-forge --version        the version
+```
 
 On Linux, if the build complains about Wayland or xkbcommon, install the development packages: `sudo apt install libwayland-dev libxkbcommon-dev`.
 
@@ -36,7 +69,7 @@ flowchart LR
 
 | Area | What it's for |
 | --- | --- |
-| **Menu bar** | **File** (new, open, save, export PNG or animation, quit), **Edit** (undo, clipboard, selection), **Image** (flip, canvas size, palette), **View** (grid, fit). |
+| **Menu bar** | **File** (new, open, save, export PNG or animation, quit), **Edit** (undo, clipboard, selection), **Image** (flip, canvas size, palette), **View** (grid, fit), **Help** (about, the main shortcuts). |
 | **Tool strip** | The nine tools, top to bottom: pencil, eraser, fill, line, rectangle, ellipse, eyedropper, select, pan. Rest the pointer on one to see its name and key. |
 | **Canvas** | Your image, with a checkerboard showing transparent pixels and a grid when you're zoomed in. |
 | **Side panel** | Your two colours, the palette, options for the current tool (brush size, fill tolerance, mirroring…), and the [layers](09-layers-and-animation.md). |

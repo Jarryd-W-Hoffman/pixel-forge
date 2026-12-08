@@ -59,6 +59,7 @@ impl Document {
         (self.width * self.height) as usize
     }
 
+    #[allow(dead_code)] // clippy wants is_empty beside a public len
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
@@ -111,6 +112,50 @@ impl Document {
         for f in &mut self.frames {
             f.layers.swap(a, b);
         }
+    }
+
+    /// Copy layer `at` (in every frame) to just above it.
+    pub fn duplicate_layer(&mut self, at: usize) {
+        let mut info = self.layers[at].clone();
+        info.name = format!("{} copy", info.name);
+        let bufs = self.frames.iter().map(|f| f.layers[at].clone()).collect();
+        self.insert_layer(at + 1, info, bufs);
+    }
+
+    /// Blend layer `at` (with its opacity) onto the layer below and remove
+    /// it. The lower layer keeps its own name, opacity and visibility.
+    pub fn merge_down(&mut self, at: usize) {
+        assert!(at > 0, "no layer below");
+        let opacity = self.layers[at].opacity;
+        let (_, upper) = self.remove_layer(at);
+        for (frame, top) in self.frames.iter_mut().zip(upper) {
+            for (dst, src) in frame.layers[at - 1].iter_mut().zip(top) {
+                *dst = blend(*dst, src, opacity);
+            }
+        }
+    }
+
+    /// Insert a blank frame at `at`, timed like the frame before it.
+    pub fn add_frame(&mut self, at: usize) {
+        let delay_ms = self.frames[at.saturating_sub(1).min(self.frames.len() - 1)].delay_ms;
+        let len = self.len();
+        let layers = vec![vec![TRANSPARENT; len]; self.layers.len()];
+        self.frames.insert(at, Frame { layers, delay_ms });
+    }
+
+    pub fn duplicate_frame(&mut self, at: usize) {
+        let f = self.frames[at].clone();
+        self.frames.insert(at + 1, f);
+    }
+
+    pub fn remove_frame(&mut self, at: usize) {
+        assert!(self.frames.len() > 1, "a document always has a frame");
+        self.frames.remove(at);
+    }
+
+    /// Approximate memory used by the pixel data, in bytes.
+    pub fn byte_size(&self) -> usize {
+        self.len() * 4 * self.layers.len() * self.frames.len()
     }
 
     /// Change the canvas size, keeping pixels in place relative to
@@ -242,6 +287,45 @@ mod tests {
         let mut tl = d;
         tl.resize(1, 1, (0, 0));
         assert_eq!(tl.buffer(0, 0), &[[9, 9, 9, 255]]);
+    }
+
+    #[test]
+    fn duplicate_and_merge_layers() {
+        let mut d = Document::new(1, 1);
+        d.buffer_mut(0, 0)[0] = [255, 0, 0, 255];
+        d.duplicate_layer(0);
+        assert_eq!(d.layers.len(), 2);
+        assert_eq!(d.layers[1].name, "Layer 1 copy");
+        d.buffer_mut(0, 1)[0] = [0, 0, 255, 255];
+        d.layers[1].opacity = 0;
+        d.merge_down(1);
+        assert_eq!(d.layers.len(), 1);
+        assert_eq!(
+            d.buffer(0, 0)[0],
+            [255, 0, 0, 255],
+            "0% opacity merges nothing"
+        );
+        d.add_layer(1, "top");
+        d.buffer_mut(0, 1)[0] = [0, 0, 255, 255];
+        d.merge_down(1);
+        assert_eq!(d.buffer(0, 0)[0], [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn frames_add_duplicate_remove() {
+        let mut d = Document::new(2, 2);
+        d.frames[0].delay_ms = 80;
+        d.buffer_mut(0, 0)[0] = [1, 1, 1, 255];
+        d.duplicate_frame(0);
+        assert_eq!(d.frames.len(), 2);
+        assert_eq!(d.buffer(1, 0)[0], [1, 1, 1, 255]);
+        d.add_frame(2);
+        assert_eq!(d.frames[2].delay_ms, 80, "timed like the previous frame");
+        assert!(d.buffer(2, 0).iter().all(|p| *p == TRANSPARENT));
+        assert_eq!(d.frames[2].layers.len(), d.layers.len());
+        d.remove_frame(0);
+        assert_eq!(d.frames.len(), 2);
+        assert_eq!(d.byte_size(), 2 * 2 * 4 * 2);
     }
 
     #[test]

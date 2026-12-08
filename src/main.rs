@@ -1,3 +1,4 @@
+mod anim;
 mod app;
 mod canvas;
 mod devshot;
@@ -9,9 +10,11 @@ mod history;
 mod icons;
 mod io;
 mod palette;
+mod panels;
 mod raster;
 mod selection;
 mod settings;
+mod timeline;
 mod tools;
 
 fn main() -> eframe::Result {

@@ -19,7 +19,7 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 14] = [
+pub const SCENES: [&str; 17] = [
     "workspace",
     "zoomed-out",
     "brushes",
@@ -34,6 +34,9 @@ pub const SCENES: [&str; 14] = [
     "resize-dialog",
     "unsaved-dialog",
     "recover-dialog",
+    "layers",
+    "animation",
+    "export-dialog",
 ];
 
 pub fn demo_requested() -> bool {
@@ -64,7 +67,11 @@ pub fn demo_document() -> Document {
 }
 
 pub fn scene_requested() -> Option<String> {
-    std::env::var("PF_SCENE").ok()
+    let name = std::env::var("PF_SCENE").ok()?;
+    if !SCENES.contains(&name.as_str()) {
+        eprintln!("unknown scene {name:?}; scenes: {}", SCENES.join(", "));
+    }
+    Some(name)
 }
 
 /// Drag the current tool through `pts` like a user would.
@@ -114,15 +121,74 @@ fn staircase(pts: &[raster::Point]) -> Vec<raster::Point> {
     out
 }
 
+/// Split the demo potion into a few layers: a locked background, the
+/// potion, sparkles at 70% and a hidden sketch.
+fn layered(app: &mut App) {
+    app.rename_layer(0, "Potion");
+    app.add_layer();
+    app.rename_layer(1, "Sparkles");
+    use_tool(app, Tool::Pencil, rgb(0xfff2a0));
+    for (x, y) in [(4, 5), (26, 7), (25, 25), (6, 23)] {
+        gesture(app, &[(x - 1, y), (x + 1, y)]);
+        gesture(app, &[(x, y - 1), (x, y + 1)]);
+    }
+    app.set_opacity(1, 178);
+    app.add_layer();
+    app.rename_layer(2, "Sketch");
+    use_tool(app, Tool::Ellipse, rgb(0xe0543a));
+    gesture(app, &[(2, 2), (29, 29)]);
+    app.toggle_visible(2);
+    app.set_layer(0);
+    app.add_layer();
+    app.move_layer(false);
+    app.rename_layer(0, "Background");
+    use_tool(app, Tool::Fill, rgb(0x2a2440));
+    gesture(app, &[(0, 0)]);
+    app.toggle_locked(0);
+    app.set_layer(2);
+    app.tool = Tool::Pencil;
+}
+
+/// A six-frame bouncing ball, with a squash where it lands.
+fn bouncing(app: &mut App) {
+    let heights = [4, 9, 16, 21, 16, 9];
+    for (i, y) in heights.into_iter().enumerate() {
+        if i > 0 {
+            app.add_frame();
+        }
+        app.set_frame(i);
+        use_tool(app, Tool::Line, rgb(0x5a4a3a));
+        gesture(app, &[(2, 29), (29, 29)]);
+        app.opts.shape_filled = true;
+        use_tool(app, Tool::Ellipse, rgb(0xe0543a));
+        if y == 21 {
+            gesture(app, &[(10, 22), (21, 28)]); // squashed
+        } else {
+            gesture(app, &[(12, y), (19, y + 7)]);
+        }
+        use_tool(app, Tool::Pencil, rgb(0xffb0a0));
+        gesture(app, &[(14, y.min(23) + 2), (15, y.min(23) + 2)]);
+    }
+    app.opts.shape_filled = false;
+    app.set_delay(90, true);
+    app.set_frame(2);
+    app.tool = Tool::Pencil;
+}
+
 /// Build the app state for a named documentation scene.
 pub fn scene(name: &str) -> App {
     let mut app = match name {
         "shapes" => App::with_document(Document::new(48, 32)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
-        | "unsaved-dialog" | "recover-dialog" => App::with_document(demo_document()),
+        | "unsaved-dialog" | "recover-dialog" | "layers" => App::with_document(demo_document()),
         _ => App::with_document(Document::new(32, 32)),
     };
+    match name {
+        "layers" => layered(&mut app),
+        "animation" | "export-dialog" => bouncing(&mut app),
+        _ => {}
+    }
     match name {
         "zoomed-out" => {
             app.view.zoom = 4.0;
@@ -234,6 +300,13 @@ pub fn scene(name: &str) -> App {
                 palette: Vec::new(),
                 path: None,
             })));
+        }
+        "export-dialog" => {
+            app.dialog = Some(Dialog::ExportAnimation {
+                gif: false,
+                scale: 4,
+                columns: 3,
+            });
         }
         _ => {}
     }

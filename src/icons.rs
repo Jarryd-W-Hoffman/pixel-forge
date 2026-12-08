@@ -138,15 +138,52 @@ fn bitmap(tool: Tool) -> [&'static str; SIZE] {
     }
 }
 
+/// An open eye, for a visible layer.
+pub const EYE: [&str; SIZE] = [
+    "............",
+    "............",
+    "............",
+    "....####....",
+    "..##....##..",
+    ".#...##...#.",
+    "#...####...#",
+    ".#...##...#.",
+    "..##....##..",
+    "....####....",
+    "............",
+    "............",
+];
+
+/// A padlock, for a locked layer.
+pub const LOCK: [&str; SIZE] = [
+    "............",
+    "....####....",
+    "...#....#...",
+    "...#....#...",
+    "...#....#...",
+    "..########..",
+    "..########..",
+    "..###..###..",
+    "..###..###..",
+    "..########..",
+    "..########..",
+    "............",
+];
+
 /// Paint `tool`'s icon centred in `rect`, scaled to whole pixels.
 pub fn paint(painter: &Painter, rect: Rect, tool: Tool, fg: Color32) {
+    paint_bitmap(painter, rect, &bitmap(tool), fg);
+}
+
+/// Paint a 12×12 bitmap centred in `rect`, scaled to whole pixels.
+pub fn paint_bitmap(painter: &Painter, rect: Rect, rows: &[&str; SIZE], fg: Color32) {
     let px = (rect.width().min(rect.height()) / SIZE as f32)
         .floor()
         .max(1.0);
     let origin = rect.center() - Vec2::splat(px * SIZE as f32 / 2.0);
     let origin = Pos2::new(origin.x.round(), origin.y.round());
     let accent = fg.gamma_multiply(0.45);
-    for (y, row) in bitmap(tool).iter().enumerate() {
+    for (y, row) in rows.iter().enumerate() {
         for (x, ch) in row.bytes().enumerate() {
             let c = match ch {
                 b'#' => fg,
@@ -169,6 +206,9 @@ mod tests {
             for row in bitmap(t) {
                 assert_eq!(row.len(), SIZE, "{t:?}");
             }
+        }
+        for row in EYE.iter().chain(LOCK.iter()) {
+            assert_eq!(row.len(), SIZE);
         }
     }
 }

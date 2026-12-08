@@ -134,6 +134,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         (true, Some(pos)) => {
             let p = to_px(pos);
             if app.gesture.is_none() {
+                app.stop_playback();
                 app.picking_secondary = secondary_down;
                 app.press(p, secondary_down, mods);
             } else {
@@ -147,7 +148,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     // --- rendering ------------------------------------------------------
     let ctx = ui.ctx().clone();
     if app.dirty || app.texture.is_none() {
-        let px = app.doc.composite(app.frame);
+        let onion = app.onion && !app.playback.playing;
+        let px = crate::anim::onion_composite(&app.doc, app.frame, onion, true);
+        app.thumb_stale = true;
         let bytes: Vec<u8> = px.iter().flatten().copied().collect();
         let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &bytes);
         match &mut app.texture {

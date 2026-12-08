@@ -41,6 +41,11 @@ impl App {
                     anchor,
                 } => resize_ui(self, ui, width, height, anchor, enter, esc),
                 Dialog::Recover(_) => recover_ui(ui, enter, esc),
+                Dialog::ExportAnimation {
+                    gif,
+                    scale,
+                    columns,
+                } => export_ui(self, ui, gif, scale, columns, enter, esc),
             }
         });
         match (modal.inner, dialog) {
@@ -205,6 +210,69 @@ fn anchor_picker(ui: &mut egui::Ui, anchor: &mut (u8, u8)) {
             }
         }
     }
+}
+
+fn export_ui(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    gif: &mut bool,
+    scale: &mut u32,
+    columns: &mut usize,
+    enter: bool,
+    esc: bool,
+) -> Choice {
+    let n = app.doc.frames.len();
+    ui.heading("Export animation");
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.selectable_value(gif, true, "Animated GIF");
+        ui.selectable_value(gif, false, "Sprite sheet (PNG)");
+    });
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.label("Scale");
+        for s in [1, 2, 4, 8, 16] {
+            ui.selectable_value(scale, s, format!("{s}×"));
+        }
+    });
+    let (fw, fh) = (app.doc.width * *scale, app.doc.height * *scale);
+    if *gif {
+        ui.add_space(4.0);
+        ui.label(format!("{n} frames, {fw}×{fh}, looping"));
+        ui.weak(
+            "GIF has no partial transparency: pixels under 50% alpha become clear, the rest solid.",
+        );
+    } else {
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.label("Columns");
+            ui.add(egui::DragValue::new(columns).range(0..=n));
+            ui.weak(if *columns == 0 {
+                "(all in one row)"
+            } else {
+                ""
+            });
+        });
+        let (c, r) = crate::io::sheet_layout(n, *columns);
+        ui.label(format!(
+            "{n} frames in {c}×{r}, each {fw}×{fh}: {}×{} image",
+            fw * c as u32,
+            fh * r as u32
+        ));
+    }
+    ui.add_space(12.0);
+    let mut choice = Choice::Keep;
+    ui.horizontal(|ui| {
+        if ui.button(RichText::new("Export…").strong()).clicked() || enter {
+            app.export_scale = *scale;
+            app.export_animation(*gif, *scale, *columns);
+            choice = Choice::Close;
+        }
+        if ui.button("Cancel").clicked() || esc {
+            choice = Choice::Close;
+        }
+    });
+    choice
 }
 
 fn recover_ui(ui: &mut egui::Ui, enter: bool, esc: bool) -> Choice {

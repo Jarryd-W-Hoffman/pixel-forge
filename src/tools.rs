@@ -63,10 +63,6 @@ impl Tool {
             Tool::Pencil | Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse
         )
     }
-
-    pub fn is_shape(self) -> bool {
-        matches!(self, Tool::Line | Tool::Rect | Tool::Ellipse)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

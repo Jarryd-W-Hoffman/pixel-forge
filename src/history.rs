@@ -81,6 +81,14 @@ pub enum Edit {
 }
 
 impl Edit {
+    /// Approximate memory held by this edit.
+    fn byte_size(&self) -> usize {
+        match self {
+            Edit::Pixels(p) => (p.before.len() + p.after.len()) * 4,
+            Edit::Document { before, after } => before.byte_size() + after.byte_size(),
+        }
+    }
+
     fn undo(&self, doc: &mut Document) {
         match self {
             Edit::Pixels(p) => p.write(doc, &p.before),
@@ -96,10 +104,14 @@ impl Edit {
     }
 }
 
+/// Most memory the undo history may hold before dropping old steps.
+pub const BYTE_BUDGET: usize = 256 * 1024 * 1024;
+
 pub struct History {
     undo: Vec<Edit>,
     redo: Vec<Edit>,
     cap: usize,
+    budget: usize,
 }
 
 impl Default for History {
@@ -110,17 +122,34 @@ impl Default for History {
 
 impl History {
     pub fn new(cap: usize) -> Self {
+        Self::with_budget(cap, BYTE_BUDGET)
+    }
+
+    pub fn with_budget(cap: usize, budget: usize) -> Self {
         Self {
             undo: Vec::new(),
             redo: Vec::new(),
             cap,
+            budget,
         }
+    }
+
+    fn bytes(&self) -> usize {
+        self.undo
+            .iter()
+            .chain(&self.redo)
+            .map(Edit::byte_size)
+            .sum()
     }
 
     pub fn push(&mut self, edit: Edit) {
         self.redo.clear();
         self.undo.push(edit);
         if self.undo.len() > self.cap {
+            self.undo.remove(0);
+        }
+        // keep at least the newest step, however big
+        while self.undo.len() > 1 && self.bytes() > self.budget {
             self.undo.remove(0);
         }
     }
@@ -186,6 +215,23 @@ mod tests {
         assert!(h.redo(&mut doc));
         assert_eq!(doc.buffer(0, 0), &after[..]);
         assert!(!h.redo(&mut doc));
+    }
+
+    #[test]
+    fn byte_budget_drops_oldest_steps() {
+        let mut doc = Document::new(8, 8); // 256 bytes per snapshot
+        let mut h = History::with_budget(200, 1200);
+        for _ in 0..5 {
+            let before = doc.clone();
+            doc.add_frame(0);
+            h.push(Edit::Document {
+                before: Box::new(before),
+                after: Box::new(doc.clone()),
+            });
+        }
+        assert!(h.bytes() <= 1200 || h.undo.len() == 1);
+        assert!(h.undo.len() < 5);
+        assert!(h.undo(&mut doc));
     }
 
     #[test]

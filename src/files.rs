@@ -32,6 +32,11 @@ pub enum Dialog {
         anchor: (u8, u8),
     },
     Recover(Box<Recovery>),
+    ExportAnimation {
+        gif: bool,
+        scale: u32,
+        columns: usize,
+    },
 }
 
 pub fn display_name(path: &Path) -> String {
@@ -69,6 +74,8 @@ impl App {
         self.gesture = None;
         self.selection = None;
         self.floating = None;
+        self.playback = crate::anim::Playback::default();
+        self.thumbs.clear();
         self.texture = None;
         self.dirty = true;
         self.view.fit_pending = true;
@@ -234,6 +241,8 @@ impl App {
         self.frame = self.frame.min(self.doc.frames.len() - 1);
         self.layer = self.layer.min(self.doc.layers.len() - 1);
         self.texture = None;
+        self.thumbs.clear();
+        self.renaming = None;
         self.dirty = true;
     }
 

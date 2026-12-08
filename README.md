@@ -240,7 +240,7 @@ Pixel Forge is built in milestones, each a pull request:
 
 ```bash
 cargo test                                         # unit tests
-cargo clippy --all-targets -- -D warnings -A dead_code
+cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 

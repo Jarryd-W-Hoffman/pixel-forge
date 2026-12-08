@@ -60,20 +60,20 @@ flowchart LR
         direction LR
         T["Tool strip<br/>9 tools, one key each"]
         C["Canvas<br/>zoom, pan, grid"]
-        S["Side panel<br/>colours, palette,<br/>tool options, layers"]
+        S["Side panel<br/>colours, palette,<br/>tool options"]
     end
     M["Menu bar: File · Edit · Image · View"] --- Window
-    Window --- F["Timeline: frames, playback, onion skin"]
+    Window --- F["Timeline: layers × frames, tags, playback, onion skin"]
     F --- B["Status bar: pixel · colour · size · zoom · tool · layer · frame · messages"]
 ```
 
 | Area | What it's for |
 | --- | --- |
-| **Menu bar** | **File** (new, open, save, export PNG or animation, quit), **Edit** (undo, clipboard, selection), **Image** (flip, canvas size, palette), **View** (grid, fit), **Help** (about, the main shortcuts). |
+| **Menu bar** | **File** (new, open, save, export PNG or animation, quit), **Edit** (undo, clipboard, selection), **Image** (flip, canvas size, palette), **View** (grid, fit, preview window), **Help** (about, the main shortcuts). |
 | **Tool strip** | The nine tools, top to bottom: pencil, eraser, fill, line, rectangle, ellipse, eyedropper, select, pan. Rest the pointer on one to see its name and key. |
 | **Canvas** | Your image, with a checkerboard showing transparent pixels and a grid when you're zoomed in. |
-| **Side panel** | Your two colours, the palette, options for the current tool (brush size, fill tolerance, mirroring…), and the [layers](09-layers-and-animation.md). |
-| **Timeline** | A thumbnail of every [animation frame](09-layers-and-animation.md#how-animation-works), with playback, frame duration and onion skin. |
+| **Side panel** | Your two colours, the palette, and options for the current tool (brush size, fill tolerance, mirroring…). |
+| **Timeline** | Your [layers and frames](09-layers-and-animation.md#the-timeline) as a grid, with tags above, and playback, durations, onion skin and the preview window on top. |
 | **Status bar** | The pixel under the pointer and its exact colour, the canvas size, the zoom level, the current tool, the current layer and frame, the selection, and short messages such as "Exported …". |
 
 **Help → About Pixel Forge** shows the version and the shortcuts you'll use most:

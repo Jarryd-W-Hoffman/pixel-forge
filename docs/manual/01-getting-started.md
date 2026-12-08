@@ -35,7 +35,7 @@ flowchart LR
 
 | Area | What it's for |
 | --- | --- |
-| **Menu bar** | **File** (export, quit), **Edit** (undo, clipboard, selection), **Image** (flip), **View** (grid, fit). |
+| **Menu bar** | **File** (new, open, save, export, quit), **Edit** (undo, clipboard, selection), **Image** (flip, canvas size, palette), **View** (grid, fit). |
 | **Tool strip** | The nine tools, top to bottom: pencil, eraser, fill, line, rectangle, ellipse, eyedropper, select, pan. Rest the pointer on one to see its name and key. |
 | **Canvas** | Your image, with a checkerboard showing transparent pixels and a grid when you're zoomed in. |
 | **Side panel** | Your two colours, the palette, and options for the current tool (brush size, fill tolerance, mirroring…). |
@@ -43,16 +43,17 @@ flowchart LR
 
 ## Draw your first sprite
 
-Pixel Forge opens with a blank, transparent 32×32 canvas.
+Pixel Forge opens with a blank, transparent 32×32 canvas. (If it closed unexpectedly last time, it first offers to [recover your unsaved work](02-projects-and-files.md#autosave-and-recovery).)
 
 1. **Pick a colour.** Click a swatch in the palette. Your primary colour (the left-hand box under **Colour**) changes to match.
 2. **Draw an outline.** Press <kbd>O</kbd> for the ellipse tool, then drag across the canvas. The shape follows the pointer until you let go.
 3. **Fill it.** Pick another colour, press <kbd>G</kbd> for fill, and click inside the outline.
 4. **Add details.** Press <kbd>B</kbd> for the pencil and draw. Right-click paints the secondary colour, and <kbd>E</kbd> switches to the eraser.
 5. **Made a mistake?** <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the last stroke, shape or fill.
-6. **Export it.** Choose **File → Export PNG → 8×**, pick a file name, and save. You get a 256×256 PNG with sharp pixel edges and the transparency kept.
+6. **Save it.** Press <kbd>Ctrl</kbd>+<kbd>S</kbd> and choose a name. Pixel Forge saves a `.pxf` project that keeps everything editable.
+7. **Export it.** Choose **File → Export PNG → 8×**, pick a file name, and save. You get a 256×256 PNG with sharp pixel edges and the transparency kept.
 
-> **Note:** saving and reopening projects arrives in the next milestone. Until then, export your work as a PNG before you quit.
+Want a different size? **File → New…** (<kbd>Ctrl</kbd>+<kbd>N</kbd>) offers presets from 16×16 to 256×256, or any size up to 1024×1024. More in [Projects and files](02-projects-and-files.md).
 
 ## Getting around
 
@@ -60,10 +61,10 @@ Pixel Forge opens with a blank, transparent 32×32 canvas.
 - **Pan:** drag with the middle mouse button, or hold <kbd>Space</kbd> and drag.
 - **Start over on the view:** press <kbd>0</kbd> to fit the canvas to the window.
 
-More in [The canvas](02-canvas.md).
+More in [The canvas](03-canvas.md).
 
 ## Tips
 
 - **Every tool has a key**, shown when you rest the pointer on its button. Learning <kbd>B</kbd>, <kbd>E</kbd>, <kbd>G</kbd> and <kbd>I</kbd> covers most drawing.
 - **Hold Alt and click** with any drawing tool to pick up a colour from the canvas without switching tools.
-- The full list of keys is in [Keyboard shortcuts](10-shortcuts.md).
+- The full list of keys is in [Keyboard shortcuts](11-shortcuts.md).

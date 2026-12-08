@@ -32,11 +32,31 @@ The palette has 32 starter colours: a grey ramp, then ramps of warm, green, blue
 - **Left-click** a swatch to make it the primary colour (it gets a white outline).
 - **Right-click** a swatch to make it the secondary colour.
 
-Loading and saving `.hex` palette files (one `RRGGBB` per line, as used by most pixel art tools) is already built and tested, and arrives in the menus with saving and opening projects in the next milestone.
+Change it from **Image → Palette**:
+
+| Item | Does |
+| --- | --- |
+| **Add primary colour** | Adds your primary colour to the end of the palette (if it isn't there already) |
+| **Remove primary colour** | Removes the swatch matching your primary colour |
+| **Load .hex…** | Replaces the palette with a `.hex` file |
+| **Save .hex…** | Saves the palette as a `.hex` file |
+| **Reset to default** | Back to the 32 starter colours |
+
+A `.hex` palette is plain text with one `RRGGBB` colour per line. It's the format most pixel art tools and palette sites (such as Lospec) use. Blank lines, a leading `#`, and `;` comment lines are ignored.
+
+```text
+parse_hex(text):
+    for each line, trimmed and without a leading '#':
+        skip it if blank or starting with ';'
+        it must be exactly 6 hex digits → colour (R, G, B, alpha 255)
+        otherwise: error naming the line number
+```
+
+The palette is saved inside each `.pxf` project, and comes back when you open it.
 
 ## The eyedropper
 
-See [Drawing → Eyedropper](03-drawing.md#eyedropper). In short: <kbd>I</kbd> and click, or hold <kbd>Alt</kbd> and click with any drawing tool.
+See [Drawing → Eyedropper](04-drawing.md#eyedropper). In short: <kbd>I</kbd> and click, or hold <kbd>Alt</kbd> and click with any drawing tool.
 
 ## Checking a colour
 

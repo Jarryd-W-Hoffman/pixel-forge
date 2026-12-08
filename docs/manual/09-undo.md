@@ -18,6 +18,7 @@ Both are also in the **Edit** menu, greyed out when there's nothing to undo or r
 | Drag out one line, rectangle or ellipse | 1 |
 | Select, move (with any number of drags and nudges), commit | 1 |
 | Delete a selection, flip, paste and commit | 1 each |
+| Change the canvas size | 1 |
 
 The last **200** steps are kept. Doing something new after undoing clears the redo steps.
 
@@ -45,7 +46,7 @@ redo():  patch = redo_stack.pop();  write patch.after  into its box;  undo_stack
 
 A stroke that changes a 5×3 area of a 512×512 canvas stores 15 pixels twice, not 262,144. A click that changes nothing (painting a pixel the colour it already is) records no step at all.
 
-Changes to a document's structure, such as adding or removing a layer (coming in a later milestone), are stored as whole snapshots instead. They're rare, and simpler to get right that way.
+Changes to a document's structure, such as [resizing the canvas](02-projects-and-files.md#change-the-canvas-size) (and adding or removing layers, coming in a later milestone), are stored as whole snapshots instead. They're rare, and simpler to get right that way.
 
 ## Tips
 

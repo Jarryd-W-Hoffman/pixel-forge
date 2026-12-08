@@ -9,15 +9,16 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | | Page | What's in it |
 | --- | --- | --- |
 | 🎨 | [Getting started](01-getting-started.md) | Installing, a tour of the window, your first sprite |
-| 🔍 | [The canvas](02-canvas.md) | Zooming, panning, fitting, the pixel grid, transparency, the status bar |
-| ✏️ | [Drawing](03-drawing.md) | Pencil and eraser, brush sizes, pixel-perfect strokes, the eyedropper |
-| 🔷 | [Fills and shapes](04-fills-and-shapes.md) | Fill with tolerance, lines, rectangles and ellipses, Shift to constrain |
-| 🦋 | [Mirror drawing](05-mirror.md) | Drawing symmetrically on the X axis, the Y axis or both |
-| 🌈 | [Colour](06-colour.md) | Primary and secondary colours, the palette, the colour picker |
-| ⬚ | [Selections and the clipboard](07-selections.md) | Selecting, moving, nudging, flipping, cut/copy/paste, painting inside a selection |
-| ↩️ | [Undo and redo](08-undo.md) | What counts as a step, and how history stores changes |
-| 📤 | [Exporting](09-exporting.md) | Saving PNGs at 1× to 16× |
-| ⌨️ | [Keyboard shortcuts](10-shortcuts.md) | Every key, on one page |
+| 💾 | [Projects and files](02-projects-and-files.md) | New canvases, saving and opening, importing PNGs, resizing, autosave and recovery, the `.pxf` format |
+| 🔍 | [The canvas](03-canvas.md) | Zooming, panning, fitting, the pixel grid, transparency, the status bar |
+| ✏️ | [Drawing](04-drawing.md) | Pencil and eraser, brush sizes, pixel-perfect strokes, the eyedropper |
+| 🔷 | [Fills and shapes](05-fills-and-shapes.md) | Fill with tolerance, lines, rectangles and ellipses, Shift to constrain |
+| 🦋 | [Mirror drawing](06-mirror.md) | Drawing symmetrically on the X axis, the Y axis or both |
+| 🌈 | [Colour](07-colour.md) | Primary and secondary colours, the palette and `.hex` palette files, the colour picker |
+| ⬚ | [Selections and the clipboard](08-selections.md) | Selecting, moving, nudging, flipping, cut/copy/paste, painting inside a selection |
+| ↩️ | [Undo and redo](09-undo.md) | What counts as a step, and how history stores changes |
+| 📤 | [Exporting](10-exporting.md) | Saving PNGs at 1× to 16× |
+| ⌨️ | [Keyboard shortcuts](11-shortcuts.md) | Every key, on one page |
 
 ## Conventions
 

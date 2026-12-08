@@ -40,6 +40,10 @@
 
 | Shortcut | Does |
 | --- | --- |
+| <kbd>Ctrl</kbd>+<kbd>N</kbd> | New canvas |
+| <kbd>Ctrl</kbd>+<kbd>O</kbd> | Open a project or PNG |
+| <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Save as |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Redo |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Export PNG at the last scale |

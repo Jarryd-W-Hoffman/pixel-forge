@@ -16,7 +16,7 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | 🦋 | [Mirror drawing](06-mirror.md) | Drawing symmetrically on the X axis, the Y axis or both |
 | 🌈 | [Colour](07-colour.md) | Primary and secondary colours, the palette and `.hex` palette files, the colour picker |
 | ⬚ | [Selections and the clipboard](08-selections.md) | Selecting, moving, nudging, flipping, cut/copy/paste, painting inside a selection |
-| 🎞️ | [Layers and animation](09-layers-and-animation.md) | Layers, opacity, locking, merging, frames, durations, onion skin, playback |
+| 🎞️ | [Layers and animation](09-layers-and-animation.md) | The timeline, layers, frames, cels and links, tags, playback, the preview window, onion skin |
 | ↩️ | [Undo and redo](10-undo.md) | What counts as a step, and how history stores changes |
 | 📤 | [Exporting](11-exporting.md) | PNGs at 1× to 16×, animated GIFs and sprite sheets |
 | ⌨️ | [Keyboard shortcuts](12-shortcuts.md) | Every key, on one page |

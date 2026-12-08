@@ -105,19 +105,21 @@
 
 ### 🎞️ Layers and animation
 
-- **Layers** with visibility, lock, opacity and names. Add, duplicate, reorder, delete and merge down.
-- **Frames** on a timeline with thumbnails, each with its own duration. Duplicate a frame and change what moves.
-- **Onion skin** shows the previous and next frames faintly, tinted red and blue, and **playback** loops the animation at its real speed.
+- **A timeline grid** with layers as rows and frames as columns. Layers have visibility, lock, opacity and names, and can be duplicated, reordered and merged.
+- **Linked cels:** draw a background once and link it through every frame. Each cel also has its own opacity.
+- **Tags** name parts of an animation (walk, jump, attack) and loop forward, in reverse or ping-pong.
+- **Playback** of any tag at real speed, a floating **preview window** that plays while you draw, and **onion skin** of the previous and next frames.
 
 <p align="center">
-    <img src="docs/manual/images/animation.png" alt="A six-frame bouncing ball on the timeline, with onion skin showing the frames before and after the current one." width="700">
+    <img src="docs/manual/images/animation.png" alt="A bouncing ball in the timeline: Ground and Ball layers, six frames, the ground linked through every frame, and Fall, Land and Rise tags." width="700">
 </p>
 
 ### ↩️ Undo and export
 
-- **Undo everything:** every stroke, shape, fill, move, flip, resize and layer or frame change is one step. The last 200 steps are kept, up to 256 MB.
+- **Undo everything:** every stroke, shape, fill, move, flip, resize, and layer, frame, cel or tag change is one step. The last 200 steps are kept, up to 256 MB.
 - **PNG export** at 1×, 2×, 4×, 8× or 16×, scaled with hard pixel edges and keeping transparency.
-- **Animated GIF** (looping, with each frame's timing) and **sprite sheet** export, laid out in as many columns as you like.
+- **Animated GIF** export of any tag, in its loop direction, with each frame's timing.
+- **Sprite sheets** in as many columns as you like, with **JSON in Aseprite's format**, so existing importers for Godot, Unity, GameMaker and Phaser read the frames, durations and tags.
 
 ## User manual
 
@@ -186,19 +188,19 @@ The first build downloads and compiles the dependencies, which takes a few minut
 flowchart TD
     main["main.rs<br/>command line, window,<br/>event loop"] --> app["app.rs<br/>state, panels, menus, shortcuts"]
     app --> canvas["canvas.rs<br/>view transform, rendering,<br/>pointer routing"]
-    app --> panels["panels.rs<br/>layers panel, timeline"]
-    panels --> timeline["timeline.rs<br/>layer + frame ops, playback"]
-    timeline --> anim["anim.rs<br/>onion skin, timing"]
+    app --> panels["panels.rs<br/>timeline grid, preview window"]
+    panels --> timeline["timeline.rs<br/>layer, frame, cel + tag ops"]
+    timeline --> anim["anim.rs<br/>onion skin, tag loops, playback"]
     canvas --> anim
     anim --> document
     app --> files["files.rs + dialogs.rs<br/>new, open, save, resize,<br/>autosave, unsaved prompt"]
-    files --> io["io.rs<br/>.pxf, PNG import/export,<br/>GIF, sprite sheet"]
+    files --> io["io.rs<br/>.pxf, PNG import/export,<br/>GIF, sprite sheet + JSON"]
     files --> settings["settings.rs<br/>recent files, autosave"]
     canvas --> edit["edit.rs<br/>tool gestures, selection,<br/>clipboard, flips"]
     edit --> raster["raster.rs<br/>lines, shapes, stamps,<br/>flood fill"]
     edit --> selection["selection.rs<br/>marquee, floating pixels"]
     edit --> history["history.rs<br/>undo patches"]
-    edit --> document["document.rs<br/>frames, layers, compositing"]
+    edit --> document["document.rs<br/>layers, frames, cels,<br/>image pool, tags"]
     selection --> document
     history --> document
     app --> tools["tools.rs<br/>tool catalogue + options"]
@@ -254,8 +256,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M2 | Saving and opening projects (`.pxf`), new canvas sizes, resize, autosave and recovery, recent files, palette files | ✅ Done |
 | M3 | Layers (visibility, opacity, lock, reorder, merge), animation frames, onion skin, playback, GIF and sprite-sheet export | ✅ Done |
 | M4 | App icon, About dialog, command-line options, release builds for Linux, Windows and macOS, desktop launcher and `.pxf` file type | ✅ Done |
-| M5 | Animation workflow: a layers × frames timeline, per-cel opacity, linked cels, tags with forward, reverse and ping-pong loops, a preview window, and sprite sheet + JSON export in Aseprite's format | 🔜 Next |
-| M6 | Switching made painless: open `.aseprite` / `.ase` files, import GIFs and sprite sheets, batch export from the command line | Planned |
+| M5 | Animation workflow: a layers × frames timeline, per-cel opacity, linked cels, tags with forward, reverse and ping-pong loops, a preview window, and sprite sheet + JSON export in Aseprite's format | ✅ Done |
+| M6 | Switching made painless: open `.aseprite` / `.ase` files, import GIFs and sprite sheets, batch export from the command line | 🔜 Next |
 | M7 | Colour: indexed (palette) mode, a shading brush that walks palette ramps, replace colour, dithered gradients, Lospec palettes | Planned |
 | M8 | Selection and transform: lasso, magic wand, RotSprite rotate and scale, outline, tiled preview for seamless textures | Planned |
 | M9 | Comfort: tabs for several files, preferences and rebindable shortcuts, pen pressure, canvases beyond 1024 px | Planned |
@@ -285,7 +287,7 @@ CI runs all three on every push and pull request. The release workflow builds an
 | `cargo run` | Run a development build. Dependencies are optimised even in dev builds, so it stays responsive. |
 | `PF_DEMO=1 cargo run` | Open the demo potion sprite instead of a blank canvas |
 | `PF_SCENE=mirror cargo run` | Open one of the manual's screenshot scenes ([list](src/devshot.rs)) |
-| `./scripts/screenshots.sh` | Re-render every screenshot in [`docs/manual/images`](docs/manual/images) |
+| `./scripts/screenshots.sh` | Re-render every screenshot in [`docs/manual/images`](docs/manual/images). With `xvfb` installed it renders into a virtual display, so it works with the screen locked. |
 | `pixel-forge --write-icons DIR` | Write the app icon as PNGs from 16 to 512 px (the art is in [`src/appicon.rs`](src/appicon.rs)) |
 | `git tag v0.2.0 && git push --tags` | Build every platform and publish a GitHub release ([workflow](.github/workflows/release.yml)) |
 

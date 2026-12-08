@@ -1,6 +1,6 @@
 //! Animation helpers: onion skinning and playback timing.
 
-use crate::document::{blend, Document, Rgba, TRANSPARENT};
+use crate::document::{blend, Direction, Document, Rgba, TRANSPARENT};
 
 /// Tint for the previous frame's ghost (warm) and the next frame's (cool).
 pub const ONION_PREV: Rgba = [255, 90, 90, 255];
@@ -56,31 +56,71 @@ pub fn onion_composite(doc: &Document, frame: usize, onion: bool, wrap: bool) ->
     out
 }
 
-/// Playback state: which frame is showing and when it started.
-#[derive(Clone, Debug, Default)]
-pub struct Playback {
-    pub playing: bool,
-    pub frame_started: f64,
-}
-
-/// Given the current frame, when it started and the time now, return the
-/// frame that should be showing and when it started. Skips several frames
-/// if the app was busy, so playback keeps real time.
-pub fn advance(doc: &Document, mut frame: usize, mut started: f64, now: f64) -> (usize, f64) {
-    loop {
-        let delay = doc.frames[frame].delay_ms.max(10) as f64 / 1000.0;
-        if now - started < delay {
-            return (frame, started);
-        }
-        started += delay;
-        frame = (frame + 1) % doc.frames.len();
+/// The frames of `tag` (or of the whole document), in order.
+pub fn frames_of(doc: &Document, tag: Option<usize>) -> Vec<usize> {
+    match tag.and_then(|t| doc.tags.get(t)) {
+        Some(t) => (t.from..=t.to).collect(),
+        None => (0..doc.frames.len()).collect(),
     }
 }
 
-/// Seconds until the frame showing now should change.
-pub fn time_left(doc: &Document, frame: usize, started: f64, now: f64) -> f64 {
-    let delay = doc.frames[frame].delay_ms.max(10) as f64 / 1000.0;
-    (started + delay - now).max(0.0)
+/// One loop of `tag` (or the whole document) in playing order:
+/// forward, reversed, or there and back without repeating the ends.
+pub fn sequence(doc: &Document, tag: Option<usize>) -> Vec<usize> {
+    let frames = frames_of(doc, tag);
+    let direction = tag
+        .and_then(|t| doc.tags.get(t))
+        .map(|t| t.direction)
+        .unwrap_or_default();
+    match direction {
+        Direction::Forward => frames,
+        Direction::Reverse => frames.into_iter().rev().collect(),
+        Direction::PingPong => {
+            let back = frames.iter().rev().skip(1);
+            let back: Vec<usize> = back.take(frames.len().saturating_sub(2)).copied().collect();
+            frames.into_iter().chain(back).collect()
+        }
+    }
+}
+
+/// Playback state: the loop being played, where in it, and when that
+/// step started.
+#[derive(Clone, Debug, Default)]
+pub struct Playback {
+    pub playing: bool,
+    pub sequence: Vec<usize>,
+    pub step: usize,
+    pub step_started: f64,
+}
+
+impl Playback {
+    /// Start playing `sequence` from the step showing `frame` (or its start).
+    pub fn start(&mut self, sequence: Vec<usize>, frame: usize, now: f64) {
+        self.step = sequence.iter().position(|f| *f == frame).unwrap_or(0);
+        self.sequence = sequence;
+        self.step_started = now;
+        self.playing = !self.sequence.is_empty();
+    }
+
+    pub fn frame(&self) -> Option<usize> {
+        self.sequence.get(self.step).copied()
+    }
+
+    /// Move on to the step that should be showing `now`, skipping steps if
+    /// the app was busy so playback keeps real time. Returns seconds until
+    /// the next change.
+    pub fn advance(&mut self, doc: &Document, now: f64) -> f64 {
+        let delay = |p: &Self| doc.frames[p.sequence[p.step]].delay_ms.max(10) as f64 / 1000.0;
+        if self.sequence.iter().any(|f| *f >= doc.frames.len()) {
+            self.playing = false; // frames changed under us
+            return 0.0;
+        }
+        while now - self.step_started >= delay(self) {
+            self.step_started += delay(self);
+            self.step = (self.step + 1) % self.sequence.len();
+        }
+        (self.step_started + delay(self) - now).max(0.0)
+    }
 }
 
 #[cfg(test)]
@@ -123,13 +163,55 @@ mod tests {
     }
 
     #[test]
-    fn advance_keeps_real_time_and_loops() {
+    fn playback_keeps_real_time_and_loops() {
         let d = three_frames();
-        assert_eq!(advance(&d, 0, 0.0, 0.05), (0, 0.0));
-        assert_eq!(advance(&d, 0, 0.0, 0.1), (1, 0.1));
-        let (f, s) = advance(&d, 0, 0.0, 0.35); // three frames later: loops to 0
-        assert_eq!(f, 0);
-        assert!((s - 0.3).abs() < 1e-9);
-        assert!((time_left(&d, 0, 0.0, 0.04) - 0.06).abs() < 1e-9);
+        let mut p = Playback::default();
+        p.start(sequence(&d, None), 0, 0.0);
+        assert!((p.advance(&d, 0.05) - 0.05).abs() < 1e-9);
+        assert_eq!(p.frame(), Some(0));
+        p.advance(&d, 0.1);
+        assert_eq!(p.frame(), Some(1));
+        p.advance(&d, 0.35); // three frames in: looped back to 0
+        assert_eq!(p.frame(), Some(0));
+        assert!((p.step_started - 0.3).abs() < 1e-9);
+    }
+
+    #[test]
+    fn sequences_follow_tag_direction() {
+        use crate::document::{Tag, TAG_COLOURS};
+        let mut d = three_frames();
+        d.add_frame(3);
+        d.add_frame(4);
+        let mut tag = Tag {
+            name: "t".into(),
+            from: 1,
+            to: 4,
+            direction: Direction::Forward,
+            colour: TAG_COLOURS[0],
+        };
+        d.tags.push(tag.clone());
+        assert_eq!(sequence(&d, None), vec![0, 1, 2, 3, 4]);
+        assert_eq!(sequence(&d, Some(0)), vec![1, 2, 3, 4]);
+        tag.direction = Direction::Reverse;
+        d.tags[0] = tag.clone();
+        assert_eq!(sequence(&d, Some(0)), vec![4, 3, 2, 1]);
+        tag.direction = Direction::PingPong;
+        d.tags[0] = tag.clone();
+        assert_eq!(sequence(&d, Some(0)), vec![1, 2, 3, 4, 3, 2]);
+        tag.to = 1; // one frame ping-pong is just that frame
+        d.tags[0] = tag;
+        assert_eq!(sequence(&d, Some(0)), vec![1]);
+        assert_eq!(frames_of(&d, Some(0)), vec![1]);
+    }
+
+    #[test]
+    fn playback_starts_at_the_current_frame_and_stops_if_frames_vanish() {
+        let mut d = three_frames();
+        let mut p = Playback::default();
+        p.start(sequence(&d, None), 2, 0.0);
+        assert_eq!(p.frame(), Some(2));
+        d.remove_frame(2);
+        p.advance(&d, 0.0);
+        assert!(!p.playing);
     }
 }

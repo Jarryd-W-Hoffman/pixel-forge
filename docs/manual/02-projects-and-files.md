@@ -112,33 +112,45 @@ A `.pxf` file is gzip-compressed JSON, so it's small on disk and easy for other 
 ```json
 {
   "format": "pixel-forge",
-  "version": 1,
+  "version": 2,
   "width": 32,
   "height": 32,
   "layers": [
-    { "name": "Layer 1", "visible": true, "opacity": 255, "locked": false }
+    { "name": "Ground", "visible": true, "opacity": 255, "locked": false },
+    { "name": "Ball", "visible": true, "opacity": 255, "locked": false }
   ],
   "frames": [
-    { "delay_ms": 100, "layers": ["AAAAAAAAAAA…"] }
+    { "delay_ms": 90, "cels": [{ "image": 0, "opacity": 255 }, { "image": 1, "opacity": 255 }] },
+    { "delay_ms": 90, "cels": [{ "image": 0, "opacity": 255 }, { "image": 2, "opacity": 255 }] }
+  ],
+  "images": ["AAAAAAAAAAA…", "AAAAAAAAAAA…", "AAAAAAAAAAA…"],
+  "tags": [
+    { "name": "Fall", "from": 0, "to": 2, "direction": "forward", "colour": "#e0543a" }
   ],
   "palette": ["#000000", "#1c1c24", "…"]
 }
 ```
 
-- **Pixels** are stored per frame and layer as base64 of raw RGBA bytes, 4 per pixel, row by row from the top-left.
-- **Layers** are listed bottom to top, and every frame has one buffer per layer, in the same order.
+- **Images** are base64 of raw RGBA bytes, 4 per pixel, row by row from the top-left, each the size of the canvas.
+- **Layers** are listed bottom to top. Every frame has one **cel** per layer, in the same order. A cel names the image it shows and its own opacity.
+- **Linked cels** name the same image. In the example, both frames' Ground cels use image 0.
+- **Tags** give a frame range (counted from 0, inclusive) and a direction: `forward`, `reverse` or `pingpong`.
 - Pixel Forge reads **plain (uncompressed) JSON** as well, which is handy for generating or hand-editing files.
-- Opening a file checks the format name, the version, sizes from 1 to 1024, and that every buffer has exactly `width × height × 4` bytes. A damaged file is refused with a message rather than opened half-broken.
+- **Version 1 files** (from Pixel Forge 0.1, with each frame's pixels under `"layers"` instead of cels) still open. They're saved as version 2.
+- Opening a file checks the format name, the version, sizes from 1 to 1024, that every image has exactly `width × height × 4` bytes, and that every cel points at an image that exists. A damaged file is refused with a message rather than opened half-broken.
 
 ```text
 load(bytes):
     json = gunzip(bytes) if bytes start with 1f 8b, else bytes
-    check format == "pixel-forge" and version ≤ 1
+    check format == "pixel-forge" and version ≤ 2
     check 1 ≤ width, height ≤ 1024, at least one layer and one frame
-    for each frame, for each layer:
+    for each image:
         raw = base64_decode(data)
         check len(raw) == width × height × 4
         pixels = raw in groups of 4 bytes (R, G, B, A)
+    for each frame:
+        check one cel per layer, each naming an image that exists
+    keep tags whose range fits the frames
 ```
 
 ## Tips

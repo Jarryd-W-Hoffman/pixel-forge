@@ -6,7 +6,16 @@ out=docs/manual/images
 mkdir -p "$out"
 cargo build --quiet
 scenes=$(sed -n '/pub const SCENES/,/^];/p' src/devshot.rs | grep -o '"[a-z-]*"' | tr -d '"')
+# Render into a virtual X display when Xvfb is installed: it works with the
+# screen locked (a locked Wayland session stops redrawing windows) and gives
+# every image the same size and 100% scaling.
+run=()
+if command -v xvfb-run >/dev/null; then
+    run=(xvfb-run -a -s "-screen 0 1600x1000x24" env -u WAYLAND_DISPLAY)
+else
+    echo "(xvfb-run not found: rendering on the desktop, which must stay unlocked)"
+fi
 for scene in $scenes; do
     echo "  $scene"
-    PF_SCENE="$scene" PF_SCREENSHOT="$out/$scene.png" ./target/debug/pixel-forge
+    PF_SCENE="$scene" PF_SCREENSHOT="$out/$scene.png" "${run[@]}" ./target/debug/pixel-forge
 done

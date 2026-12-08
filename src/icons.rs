@@ -176,10 +176,12 @@ pub fn paint(painter: &Painter, rect: Rect, tool: Tool, fg: Color32) {
 }
 
 /// Paint a 12×12 bitmap centred in `rect`, scaled to whole pixels.
+/// Each bitmap pixel is at least 2 screen pixels: egui's anti-aliasing
+/// fades 1-pixel squares to nothing at 100% display scaling.
 pub fn paint_bitmap(painter: &Painter, rect: Rect, rows: &[&str; SIZE], fg: Color32) {
     let px = (rect.width().min(rect.height()) / SIZE as f32)
         .floor()
-        .max(1.0);
+        .max(2.0);
     let origin = rect.center() - Vec2::splat(px * SIZE as f32 / 2.0);
     let origin = Pos2::new(origin.x.round(), origin.y.round());
     let accent = fg.gamma_multiply(0.45);

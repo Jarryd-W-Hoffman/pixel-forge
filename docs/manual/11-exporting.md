@@ -1,6 +1,6 @@
 # Exporting
 
-Export your image as a PNG, at its real size or scaled up with hard pixel edges for sharing. Export an animation as a looping GIF or a sprite sheet.
+Export your image as a PNG, at its real size or scaled up with hard pixel edges for sharing. Export an animation, or one tag of it, as a looping GIF or as a sprite sheet with data for game engines.
 
 ## Export a PNG
 
@@ -39,23 +39,25 @@ If there's a floating selection, it's committed before the export so the file ma
 
 ## Export an animation
 
-![The Export animation dialog set to a sprite sheet: six frames in a 3×2 grid at 4×.](images/export-dialog.png)
+![The Export animation dialog set to a sprite sheet of all six frames, 3 columns at 4×, with Aseprite-format JSON.](images/export-dialog.png)
 
 1. Choose **File → Export animation…** or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>.
-2. Pick **Animated GIF** or **Sprite sheet (PNG)**, and a scale.
-3. For a sprite sheet, set **Columns**: how many frames go in each row. **0** puts them all in one row. The dialog shows the size of the image you'll get.
-4. Press **Export…** and choose where to save.
+2. Pick **Animated GIF** or **Sprite sheet (PNG)**.
+3. Under **Frames**, choose **All frames** or one [tag](09-layers-and-animation.md#tags). It starts on the loop chosen in the timeline.
+4. Pick a scale.
+5. For a sprite sheet, set **Columns**: how many frames go in each row. **0** puts them all in one row. The dialog shows the size of the image you'll get. Leave **Also write JSON data** on for game engines.
+6. Press **Export…** and choose where to save. The suggested name includes the tag, such as `hero-walk-sheet.png`.
 
 ### Animated GIF
 
-The GIF loops forever and keeps each frame's duration. GIF has two limits worth knowing:
+The GIF loops forever, keeps each frame's duration, and plays in the tag's direction: a ping-pong tag is written there and back, so it loops correctly in any viewer. GIF has two limits worth knowing:
 
 - **Transparency is all or nothing.** Pixels at least half opaque become solid, and the rest become clear. Soft, semi-transparent edges turn hard.
 - **Durations are in hundredths of a second**, so 95 ms is stored as 90 ms. Most browsers also slow any frame under 20 ms down to about 100 ms.
 
 ```text
-to_gif(doc, scale):
-    for each frame:
+to_gif(doc, tag, scale):
+    for each frame in sequence(tag):                     # ping-pong: 1 2 3 4 3 2
         image = upscale(composite(frame), scale)
         alpha = 255 if alpha ≥ 128 else 0                 # 1-bit transparency
         palette = the image's colours, or 256 quantised   # if there are more
@@ -64,7 +66,7 @@ to_gif(doc, scale):
 
 ### Sprite sheet
 
-A sprite sheet is one PNG with every frame laid out in a grid, left to right, then top to bottom. Game engines slice it back into frames. Full transparency is kept.
+A sprite sheet is one PNG with every frame (or every frame of the tag) laid out in a grid, left to right, then top to bottom, each frame once. Full transparency is kept.
 
 ```mermaid
 flowchart LR
@@ -83,9 +85,56 @@ sheet_layout(n, columns):
 frame i goes at (i mod cols, i div cols) × (frame width, frame height)
 ```
 
+### JSON data for game engines
+
+With **Also write JSON data** on, a `.json` file is written beside the sheet (`hero-sheet.png` → `hero-sheet.json`). It tells a game engine where each frame is, how long it shows, and which frames make up each tag.
+
+It uses **Aseprite's JSON format** (the "array" layout), so the importers and plugins already written for Aseprite read it: Godot, Unity, GameMaker, Phaser, LÖVE and others.
+
+```json
+{
+  "frames": [
+    {
+      "filename": "hero-sheet 0.pxf",
+      "frame": { "x": 0, "y": 0, "w": 32, "h": 32 },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": { "x": 0, "y": 0, "w": 32, "h": 32 },
+      "sourceSize": { "w": 32, "h": 32 },
+      "duration": 90
+    }
+  ],
+  "meta": {
+    "app": "https://github.com/Jarryd-W-Hoffman/pixel-forge",
+    "image": "hero-sheet.png",
+    "format": "RGBA8888",
+    "size": { "w": 96, "h": 64 },
+    "scale": "1",
+    "frameTags": [
+      { "name": "Fall", "from": 0, "to": 2, "direction": "forward", "color": "#e0543aff" }
+    ],
+    "layers": [ { "name": "Ball", "opacity": 255, "blendMode": "normal" } ],
+    "slices": []
+  }
+}
+```
+
+- `frame` is where the frame sits in the PNG, in pixels, after scaling.
+- `duration` is in milliseconds.
+- `frameTags` count frames from 0 within the sheet. Exporting one tag renumbers the tags that overlap it to match, and drops the rest.
+
+```text
+sheet_json(frames, tags):
+    first, last = frames[0], frames[-1]
+    for tag overlapping first..=last:
+        from = max(tag.from, first) − first
+        to   = min(tag.to, last) − first
+```
+
 ## Tips
 
 - **Export at 1× for game engines**, and set the engine's texture filtering to "nearest" (or "point") so it stays crisp.
 - **Share at 8× or more:** websites and chat apps often blur small images when they enlarge them, and pre-scaling avoids that.
 - **Exporting doesn't save your project.** Keep a [`.pxf`](02-projects-and-files.md) to carry on editing later, and export PNGs from it.
-- **For game engines, prefer the sprite sheet** at 1×: it keeps soft transparency, and you choose the timing in the engine.
+- **For game engines, export a sprite sheet with JSON** at 1×. It keeps soft transparency, and the engine gets the timing and tags from the JSON.
+- **One sheet or one per tag?** One sheet of all frames with JSON suits most engines, which read every tag from it. Export a tag on its own when an engine or a teammate wants one animation per file.

@@ -8,7 +8,7 @@ use eframe::egui::{
 use crate::app::App;
 use crate::raster::Point;
 use crate::selection::Sel;
-use crate::tools::Tool;
+use crate::tools::{Mirror, Tool};
 
 pub const ZOOM_LEVELS: [f32; 14] = [
     1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0, 64.0, 96.0, 128.0,
@@ -126,6 +126,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         && !space
         && app.tool != Tool::Pan
         && !response.dragged_by(PointerButton::Middle);
+    if !pressing {
+        app.wait_for_release = false;
+    }
+    let pressing = pressing && !app.wait_for_release;
     match (pressing, response.interact_pointer_pos()) {
         (true, Some(pos)) => {
             let p = to_px(pos);
@@ -192,6 +196,34 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         Stroke::new(1.0, Color32::from_gray(90)),
         StrokeKind::Outside,
     );
+
+    // mirror axes
+    if app.opts.mirror != Mirror::Off && app.tool.uses_brush() {
+        let guide = Stroke::new(1.0, Color32::from_rgb(80, 200, 230));
+        let c = canvas.center();
+        if matches!(app.opts.mirror, Mirror::X | Mirror::Both) {
+            painter.extend(egui::Shape::dashed_line(
+                &[
+                    Pos2::new(c.x, canvas.top()),
+                    Pos2::new(c.x, canvas.bottom()),
+                ],
+                guide,
+                6.0,
+                4.0,
+            ));
+        }
+        if matches!(app.opts.mirror, Mirror::Y | Mirror::Both) {
+            painter.extend(egui::Shape::dashed_line(
+                &[
+                    Pos2::new(canvas.left(), c.y),
+                    Pos2::new(canvas.right(), c.y),
+                ],
+                guide,
+                6.0,
+                4.0,
+            ));
+        }
+    }
 
     // selection marquee
     if let Some(sel) = app.selection {

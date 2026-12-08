@@ -293,6 +293,7 @@ impl App {
 
     /// Abandon an in-progress gesture, restoring the layer.
     pub fn cancel_gesture(&mut self) {
+        self.wait_for_release |= self.gesture.is_some();
         match self.gesture.take() {
             Some(Gesture::Brush { before, .. }) | Some(Gesture::Shape { before, .. }) => {
                 let (frame, layer) = (self.frame, self.layer);
@@ -655,6 +656,19 @@ mod tests {
         a.doc.buffer_mut(0, 0)[0] = RED;
         a.flip(true);
         assert_eq!(a.doc.buffer(0, 0)[2], RED);
+    }
+
+    #[test]
+    fn cancel_restores_layer_and_waits_for_release() {
+        let mut a = app(8, 8);
+        a.tool = Tool::Rect;
+        a.press((0, 0), false, Modifiers::NONE);
+        a.drag((5, 5), Modifiers::NONE);
+        assert!(painted(&a) > 0);
+        a.cancel_gesture();
+        assert_eq!(painted(&a), 0);
+        assert!(a.wait_for_release);
+        assert!(!a.history.can_undo());
     }
 
     #[test]

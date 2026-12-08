@@ -26,6 +26,9 @@ pub struct App {
 
     pub gesture: Option<Gesture>,
     pub picking_secondary: bool,
+    /// Set when a gesture is cancelled mid-drag (Esc, undo): ignore the
+    /// pointer until the button is released, so no new stroke starts.
+    pub wait_for_release: bool,
     pub selection: Option<Sel>,
     pub floating: Option<Floating>,
     /// Copied pixels and where they came from.
@@ -46,6 +49,9 @@ pub struct App {
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        if let Some(name) = devshot::scene_requested() {
+            return devshot::scene(&name);
+        }
         let doc = if devshot::demo_requested() {
             devshot::demo_document()
         } else {
@@ -69,6 +75,7 @@ impl App {
             palette,
             gesture: None,
             picking_secondary: false,
+            wait_for_release: false,
             selection: None,
             floating: None,
             clipboard: None,

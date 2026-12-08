@@ -1,0 +1,37 @@
+# Pixel Forge user manual
+
+Everything Pixel Forge does, one feature at a time: what it's for, how it works (with a diagram and the algorithm in pseudocode), and how to use it, step by step. New to Pixel Forge? Start with **Getting started**, then dip into whatever you need.
+
+![Pixel Forge with a 32×32 potion sprite open: the tool strip on the left, the canvas in the middle, and the palette and tool options on the right.](images/workspace.png)
+
+## Contents
+
+| | Page | What's in it |
+| --- | --- | --- |
+| 🎨 | [Getting started](01-getting-started.md) | Installing, a tour of the window, your first sprite |
+| 🔍 | [The canvas](02-canvas.md) | Zooming, panning, fitting, the pixel grid, transparency, the status bar |
+| ✏️ | [Drawing](03-drawing.md) | Pencil and eraser, brush sizes, pixel-perfect strokes, the eyedropper |
+| 🔷 | [Fills and shapes](04-fills-and-shapes.md) | Fill with tolerance, lines, rectangles and ellipses, Shift to constrain |
+| 🦋 | [Mirror drawing](05-mirror.md) | Drawing symmetrically on the X axis, the Y axis or both |
+| 🌈 | [Colour](06-colour.md) | Primary and secondary colours, the palette, the colour picker |
+| ⬚ | [Selections and the clipboard](07-selections.md) | Selecting, moving, nudging, flipping, cut/copy/paste, painting inside a selection |
+| ↩️ | [Undo and redo](08-undo.md) | What counts as a step, and how history stores changes |
+| 📤 | [Exporting](09-exporting.md) | Saving PNGs at 1× to 16× |
+| ⌨️ | [Keyboard shortcuts](10-shortcuts.md) | Every key, on one page |
+
+## Conventions
+
+- `Ctrl` means <kbd>Ctrl</kbd> on Linux and Windows, and <kbd>⌘</kbd> on macOS.
+- **Bold** names a menu item, button or option as it appears in Pixel Forge, e.g. **File → Export PNG → 8×**.
+- **Primary** and **secondary** are your two current colours: left click paints the primary, right click the secondary.
+- Pseudocode in "How it works" sections is a readable version of the real code in [`src/`](../../src), with the same names where it helps.
+
+## About the screenshots
+
+The screenshots are rendered by Pixel Forge itself, from scenes that drive the real tools with simulated presses and drags (see [`src/devshot.rs`](../../src/devshot.rs)). So they can be brought up to date whenever the app changes:
+
+```bash
+./scripts/screenshots.sh
+```
+
+That writes every image into [`images/`](images).

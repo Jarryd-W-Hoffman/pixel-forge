@@ -1,0 +1,256 @@
+<h1 align="center">🎨 Pixel Forge</h1>
+
+<p align="center">
+    <strong>A fast, focused desktop editor for pixel art.</strong><br>
+    One small native binary, written in Rust. Draw with pixel-perfect pencils, shapes, fills and mirroring,<br>
+    move things around with selections, and export crisp, scaled PNGs.
+</p>
+
+<p align="center">
+    <a href="https://github.com/Jarryd-W-Hoffman/pixel-forge/actions/workflows/ci.yml"><img src="https://github.com/Jarryd-W-Hoffman/pixel-forge/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <img src="https://img.shields.io/badge/platform-Linux%20·%20Windows%20·%20macOS-6366f1" alt="Linux, Windows and macOS">
+    <img src="https://img.shields.io/badge/Rust-stable-dea584" alt="Rust stable">
+    <img src="https://img.shields.io/badge/license-MIT-22c55e" alt="MIT license">
+</p>
+
+<p align="center">
+    <img src="docs/manual/images/workspace.png" alt="Pixel Forge with a 32×32 potion sprite open: the tool strip on the left, the canvas with its pixel grid in the middle, and the palette and tool options on the right." width="900">
+</p>
+
+<p align="center">
+    <a href="#why-pixel-forge">Why Pixel Forge?</a> ·
+    <a href="#features">Features</a> ·
+    <a href="#user-manual">User manual</a> ·
+    <a href="#keyboard-shortcuts">Keyboard shortcuts</a> ·
+    <a href="#getting-started">Getting started</a> ·
+    <a href="#how-its-built">How it's built</a> ·
+    <a href="#roadmap">Roadmap</a> ·
+    <a href="#development">Development</a> ·
+    <a href="#license">License</a>
+</p>
+
+---
+
+## Why Pixel Forge?
+
+- **Made for pixels.** Every tool works on whole pixels. There's no anti-aliasing to fight and no blurry zoom, and the pencil can clean up its own corners as you draw.
+- **Instant.** It's a native app that starts in a blink, redraws only when something changes, and runs comfortably on modest hardware.
+- **Keyboard-friendly.** One key per tool, brackets for brush size, and the usual undo, clipboard and selection shortcuts.
+- **Plays well with others.** Copied pixels go to the system clipboard as an image, and images pasted from other apps land as a selection you can move.
+
+## Features
+
+> 📖 **New to Pixel Forge?** The [user manual](docs/manual/README.md) covers every feature step by step, with diagrams and pseudocode showing how each one works.
+
+### ✏️ Drawing
+
+- **Pencil and eraser** with square brushes from 1 to 8 pixels. Fast strokes never leave gaps, because each one is joined up with a Bresenham line.
+- **Pixel perfect:** at 1 px, the pencil removes the doubled "L" corners that make hand-drawn curves look jagged.
+- **Two colours:** left click paints the primary colour, right click the secondary. Press <kbd>X</kbd> to swap them.
+- **Eyedropper:** pick a colour from the canvas, or hold <kbd>Alt</kbd> and click with any drawing tool.
+
+<p align="center">
+    <img src="docs/manual/images/pixel-perfect.png" alt="Two pencil curves: the top one drawn with pixel perfect off has doubled corner pixels; the bottom one drawn with it on is a clean staircase." width="700">
+</p>
+
+### 🔷 Fills and shapes
+
+- **Fill:** fills the connected area, or every matching pixel on the layer, with a tolerance for near-matches.
+- **Line, rectangle and ellipse:** previewed live as you drag. Hold <kbd>Shift</kbd> to snap lines to 45° or make perfect squares and circles. Rectangles and ellipses can be outlined or filled.
+
+<p align="center">
+    <img src="docs/manual/images/shapes.png" alt="A little house scene built from filled rectangles, an ellipse sun and two thick lines for the roof." width="700">
+</p>
+
+### 🦋 Symmetry
+
+- **Mirror drawing** on the X axis, the Y axis or both. Dashed guides show the mirror lines, and the pencil, eraser and shapes all follow them.
+
+<p align="center">
+    <img src="docs/manual/images/mirror.png" alt="A butterfly drawn with X mirroring: one half is drawn, the other appears automatically, with a dashed guide down the middle." width="700">
+</p>
+
+### ⬚ Selections
+
+- **Select, move and nudge:** drag a marquee, then drag inside it to pick the pixels up. Arrow keys move them a pixel at a time, or 8 with <kbd>Shift</kbd>.
+- **Cut, copy, paste, delete and flip**, with the system clipboard as well as Pixel Forge's own.
+- **Paint inside the lines:** while there's a selection, drawing tools only touch the pixels inside it.
+
+<p align="center">
+    <img src="docs/manual/images/floating.png" alt="The potion's cork lifted out of the sprite and moved to the right, inside a dashed marching-ants selection." width="700">
+</p>
+
+### 🔍 Canvas
+
+- **Crisp zoom** from 1× to 128×, centred on the pointer. You can pan with the middle button, <kbd>Space</kbd>+drag or the hand tool.
+- **A pixel grid** that appears once pixels are big enough to need it, plus a checkerboard that shows transparency.
+- **A status bar** with the pixel under the pointer, its exact colour, the canvas size, the zoom and the selection.
+
+### ↩️ Undo and export
+
+- **Undo everything:** every stroke, shape, fill, move and flip is one step, and the last 200 steps are kept.
+- **PNG export** at 1×, 2×, 4×, 8× or 16×, scaled with hard pixel edges and keeping transparency.
+
+## User manual
+
+The features above are the short version. The **[user manual](docs/manual/README.md)** takes each one in turn: what it's for, a diagram of how it works, the algorithm in pseudocode, screenshots, and step-by-step instructions, with tips at the end.
+
+| | | |
+| --- | --- | --- |
+| [Getting started](docs/manual/01-getting-started.md) | [The canvas](docs/manual/02-canvas.md) | [Drawing](docs/manual/03-drawing.md) |
+| [Fills and shapes](docs/manual/04-fills-and-shapes.md) | [Mirror drawing](docs/manual/05-mirror.md) | [Colour](docs/manual/06-colour.md) |
+| [Selections and the clipboard](docs/manual/07-selections.md) | [Undo and redo](docs/manual/08-undo.md) | [Exporting](docs/manual/09-exporting.md) |
+| [Keyboard shortcuts](docs/manual/10-shortcuts.md) | | |
+
+## Keyboard shortcuts
+
+`Ctrl` is <kbd>⌘</kbd> on macOS. The [full list](docs/manual/10-shortcuts.md) is in the manual.
+
+| Key | Tool | | Shortcut | Action |
+| --- | --- | --- | --- | --- |
+| <kbd>B</kbd> | Pencil | | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo |
+| <kbd>E</kbd> | Eraser | | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Redo |
+| <kbd>G</kbd> | Fill | | <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd> | Cut, copy, paste |
+| <kbd>L</kbd> | Line | | <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>D</kbd> | Select all, deselect |
+| <kbd>U</kbd> | Rectangle | | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Export PNG again |
+| <kbd>O</kbd> | Ellipse | | <kbd>[</kbd> <kbd>]</kbd> | Brush size |
+| <kbd>I</kbd> | Eyedropper | | <kbd>X</kbd> | Swap colours |
+| <kbd>M</kbd> | Select | | <kbd>0</kbd> | Fit canvas to window |
+| <kbd>H</kbd> | Pan | | <kbd>#</kbd> | Toggle pixel grid |
+
+## Getting started
+
+There are no prebuilt downloads yet, so for now you build Pixel Forge from source. It takes a couple of minutes.
+
+### Requirements
+
+- **[Rust](https://rustup.rs)**, stable toolchain, 1.95 or newer (egui needs it).
+- **Linux:** a Wayland or X11 desktop. Building on a fresh Debian or Ubuntu install may need `sudo apt install libwayland-dev libxkbcommon-dev`.
+- **Windows and macOS:** nothing extra. Pixel Forge is developed and tested on Linux. The libraries it uses support Windows and macOS, but builds there haven't been tested yet.
+
+### Install and run
+
+```bash
+git clone https://github.com/Jarryd-W-Hoffman/pixel-forge.git
+cd pixel-forge
+cargo run --release
+```
+
+The first build downloads and compiles the dependencies. After that, it starts in well under a second.
+
+### Build a binary
+
+```bash
+cargo build --release
+./target/release/pixel-forge
+```
+
+The binary is self-contained: copy it anywhere on your `PATH`.
+
+## How it's built
+
+| Layer | Technology |
+| --- | --- |
+| Language | [Rust](https://www.rust-lang.org), stable, 2021 edition |
+| Window and UI | [eframe / egui](https://github.com/emilk/egui) 0.38, the OpenGL (glow) renderer, native Wayland and X11 |
+| Images | [`image`](https://crates.io/crates/image) for PNG |
+| File dialogs | [`rfd`](https://crates.io/crates/rfd) through the XDG desktop portal (no GTK needed) |
+
+```mermaid
+flowchart TD
+    main["main.rs<br/>window + event loop"] --> app["app.rs<br/>state, panels, menus, shortcuts"]
+    app --> canvas["canvas.rs<br/>view transform, rendering,<br/>pointer routing"]
+    app --> io["io.rs<br/>PNG export"]
+    canvas --> edit["edit.rs<br/>tool gestures, selection,<br/>clipboard, flips"]
+    edit --> raster["raster.rs<br/>lines, shapes, stamps,<br/>flood fill"]
+    edit --> selection["selection.rs<br/>marquee, floating pixels"]
+    edit --> history["history.rs<br/>undo patches"]
+    edit --> document["document.rs<br/>frames, layers, compositing"]
+    selection --> document
+    history --> document
+    app --> tools["tools.rs<br/>tool catalogue + options"]
+    app --> palette["palette.rs"]
+    app --> icons["icons.rs<br/>painted pixel icons"]
+```
+
+The design keeps **pure logic apart from the UI**. `raster`, `document`, `history`, `selection` and `palette` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
+
+Each frame works like this:
+
+```mermaid
+sequenceDiagram
+    participant OS as Window system
+    participant App as app.rs
+    participant Canvas as canvas.rs
+    participant Edit as edit.rs
+    participant Doc as Document
+    participant GPU as Texture
+    OS->>App: input events
+    App->>App: shortcuts, menus, side panels
+    App->>Canvas: show(ui)
+    Canvas->>Canvas: zoom / pan
+    Canvas->>Edit: press / drag / release (pixel coords)
+    Edit->>Doc: write pixels, set dirty
+    Canvas->>Doc: composite() if dirty
+    Canvas->>GPU: upload once, draw with nearest filtering
+```
+
+The canvas is a single texture, re-uploaded only when pixels change and drawn with nearest-neighbour filtering. That keeps zooming crisp and cheap. The grid, marquee, mirror guides and brush outline are drawn as vector shapes on top.
+
+### Why Rust and egui?
+
+For a small creative tool, startup time and responsiveness *are* the user experience. A native binary built with egui starts instantly, uses little memory, and has no runtime or browser to ship. Rust's ownership rules also make it hard to get undo wrong, which matters in an editor: an edit can't quietly alias a buffer it's meant to have copied.
+
+egui is **immediate-mode**: the whole interface is redrawn from the app's state each frame. A tool-heavy UI ends up as plain code with no widget tree to keep in sync. The trade-offs are honest ones:
+
+- **It doesn't look native.** egui draws its own widgets, so menus and buttons look the same on every platform rather than matching the OS.
+- **Accessibility is limited** compared with native toolkits. Pixel Forge is built without egui's accessibility feature for now, to keep the build small.
+- **It's still pre-1.0.** egui changes its API between releases (0.38 replaced `App::update` with `App::ui`), so upgrades take some work.
+
+For a focused pixel editor, those are good trades.
+
+## Roadmap
+
+Pixel Forge is built in milestones, each a pull request:
+
+| Milestone | What it adds | Status |
+| --- | --- | --- |
+| M0 | Window, canvas, zoom and pan, pencil and eraser, PNG export | ✅ Done |
+| M1 | Fill, shapes, eyedropper, selections, clipboard, mirroring, pixel-perfect pencil | ✅ Done |
+| M2 | Saving and opening projects (`.pxf`), new canvas sizes, resize, autosave and recovery, recent files | 🔜 Next |
+| M3 | Layers (visibility, opacity, lock, reorder, merge), animation frames, onion skin, playback, GIF and sprite-sheet export | Planned |
+| M4 | App icon, release builds and a desktop launcher | Planned |
+
+Until M2 lands, Pixel Forge always opens a new 32×32 canvas, and export is the only way to keep your work.
+
+## Development
+
+```bash
+cargo test                                         # unit tests
+cargo clippy --all-targets -- -D warnings -A dead_code
+cargo fmt --check
+```
+
+CI runs all three on every push and pull request.
+
+| Command | What it does |
+| --- | --- |
+| `cargo run` | Run a development build. Dependencies are optimised even in dev builds, so it stays responsive. |
+| `PF_DEMO=1 cargo run` | Open the demo potion sprite instead of a blank canvas |
+| `PF_SCENE=mirror cargo run` | Open one of the manual's screenshot scenes ([list](src/devshot.rs)) |
+| `./scripts/screenshots.sh` | Re-render every screenshot in [`docs/manual/images`](docs/manual/images) |
+
+The screenshots in this README and the manual are **rendered by the app itself**. Each scene drives the real tools with simulated presses and drags, then saves the window with egui's screenshot command. Whenever the interface changes, re-run the script and every image is up to date. A unit test checks that every scene still builds.
+
+### Contributing
+
+Pull requests are welcome.
+
+- Work on a feature branch, and keep commits small.
+- Sign off every commit (`git commit -s`): the repository checks the [Developer Certificate of Origin](https://developercertificate.org).
+- Every change comes with tests, and `cargo test`, `cargo clippy` and `cargo fmt --check` should pass before you open a PR.
+- If you change the interface, update the screenshots with `./scripts/screenshots.sh`.
+
+## License
+
+Pixel Forge is open-source software licensed under the [MIT license](LICENSE).

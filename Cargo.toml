@@ -2,6 +2,7 @@
 name = "pixel-forge"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.95"
 description = "A desktop pixel art editor"
 license = "MIT"
 

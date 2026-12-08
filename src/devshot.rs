@@ -1,13 +1,34 @@
 //! Dev hooks for headless-ish verification and README screenshots.
 //!
 //! * `PF_DEMO=1` opens a small demo sprite instead of a blank canvas.
+//! * `PF_SCENE=name` sets up one of the documentation scenes in [`scene`],
+//!   driving the real tools so screenshots show real behaviour.
 //! * `PF_SCREENSHOT=out.png` saves the window after a few frames and exits.
+//!
+//! `scripts/screenshots.sh` renders every scene into `docs/manual/images/`.
 
 use eframe::egui;
 
-use crate::document::Document;
+use crate::app::App;
+use crate::document::{Document, Rgba};
 use crate::palette::rgb;
 use crate::raster;
+use crate::selection::Sel;
+use crate::tools::{Mirror, Tool};
+
+/// Every documentation scene, in the order the script renders them.
+pub const SCENES: [&str; 10] = [
+    "workspace",
+    "zoomed-out",
+    "brushes",
+    "pixel-perfect",
+    "fill",
+    "shapes",
+    "mirror",
+    "selection",
+    "floating",
+    "eyedropper",
+];
 
 pub fn demo_requested() -> bool {
     std::env::var_os("PF_DEMO").is_some()
@@ -34,6 +55,161 @@ pub fn demo_document() -> Document {
     put(raster::line((11, 14), (9, 19)), 0xe2e2ea); // highlight
     put(vec![(10, 21), (12, 13)], 0xffffff);
     d
+}
+
+pub fn scene_requested() -> Option<String> {
+    std::env::var("PF_SCENE").ok()
+}
+
+/// Drag the current tool through `pts` like a user would.
+fn gesture(app: &mut App, pts: &[raster::Point]) {
+    let m = egui::Modifiers::NONE;
+    app.press(pts[0], false, m);
+    for p in &pts[1..] {
+        app.drag(*p, m);
+    }
+    app.release();
+}
+
+fn use_tool(app: &mut App, tool: Tool, colour: Rgba) {
+    app.tool = tool;
+    app.primary = colour;
+}
+
+/// Points along an arc, sampled finely so the stroke steps one pixel at a
+/// time (which is what produces L-corners).
+fn arc(cx: f32, cy: f32, r: f32, from: f32, to: f32) -> Vec<raster::Point> {
+    let mut pts: Vec<raster::Point> = Vec::new();
+    let steps = ((to - from).abs() * r * 4.0) as usize;
+    for i in 0..=steps {
+        let a = from + (to - from) * i as f32 / steps as f32;
+        let p = (
+            (cx + r * a.cos()).round() as i32,
+            (cy + r * a.sin()).round() as i32,
+        );
+        if pts.last() != Some(&p) {
+            pts.push(p);
+        }
+    }
+    pts
+}
+
+/// Insert the orthogonal in-between pixel wherever the path steps
+/// diagonally, like a mouse passing through neighbouring pixels does.
+fn staircase(pts: &[raster::Point]) -> Vec<raster::Point> {
+    let mut out = vec![pts[0]];
+    for w in pts.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        if a.0 != b.0 && a.1 != b.1 {
+            out.push((b.0, a.1));
+        }
+        out.push(b);
+    }
+    out
+}
+
+/// Build the app state for a named documentation scene.
+pub fn scene(name: &str) -> App {
+    let mut app = match name {
+        "shapes" => App::with_document(Document::new(48, 32)),
+        "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" => {
+            App::with_document(demo_document())
+        }
+        _ => App::with_document(Document::new(32, 32)),
+    };
+    match name {
+        "zoomed-out" => {
+            app.view.zoom = 4.0;
+            app.view.fit_pending = false;
+        }
+        "brushes" => {
+            use_tool(&mut app, Tool::Pencil, rgb(0x3a78d0));
+            for (size, y) in [(1u32, 4), (2, 10), (3, 17), (4, 25)] {
+                app.opts.brush = size;
+                gesture(&mut app, &[(4, y), (11, y + 2), (19, y - 1), (27, y + 1)]);
+            }
+            app.opts.brush = 3;
+        }
+        "pixel-perfect" => {
+            use_tool(&mut app, Tool::Pencil, rgb(0xe0543a));
+            app.opts.pixel_perfect = false;
+            gesture(&mut app, &staircase(&arc(4.0, 15.0, 12.0, -1.5, 0.0)));
+            app.primary = rgb(0x5cbf4a);
+            app.opts.pixel_perfect = true;
+            gesture(&mut app, &staircase(&arc(4.0, 30.0, 12.0, -1.5, 0.0)));
+        }
+        "fill" => {
+            use_tool(&mut app, Tool::Ellipse, rgb(0x1c1c24));
+            gesture(&mut app, &[(3, 3), (28, 28)]);
+            use_tool(&mut app, Tool::Line, rgb(0x1c1c24));
+            gesture(&mut app, &[(3, 16), (28, 16)]);
+            use_tool(&mut app, Tool::Fill, rgb(0xf6c060));
+            gesture(&mut app, &[(16, 10)]);
+            app.primary = rgb(0x3a78d0);
+            app.opts.fill_tolerance = 12;
+        }
+        "shapes" => {
+            use_tool(&mut app, Tool::Fill, rgb(0xa8dcff));
+            gesture(&mut app, &[(0, 0)]);
+            app.opts.shape_filled = true;
+            use_tool(&mut app, Tool::Ellipse, rgb(0xf6c060));
+            gesture(&mut app, &[(35, 3), (42, 10)]);
+            use_tool(&mut app, Tool::Rect, rgb(0x2e8a3c));
+            gesture(&mut app, &[(0, 24), (47, 31)]);
+            app.primary = rgb(0xe2e2ea);
+            gesture(&mut app, &[(8, 15), (21, 24)]);
+            app.primary = rgb(0x7a4a30);
+            gesture(&mut app, &[(13, 18), (16, 24)]);
+            app.opts.shape_filled = false;
+            app.primary = rgb(0x3a3a48);
+            gesture(&mut app, &[(8, 15), (21, 24)]);
+            use_tool(&mut app, Tool::Line, rgb(0xa83a2c));
+            app.opts.brush = 2;
+            gesture(&mut app, &[(6, 15), (14, 8)]);
+            gesture(&mut app, &[(15, 8), (23, 15)]);
+            app.opts.brush = 1;
+            app.tool = Tool::Rect;
+            app.opts.shape_filled = true;
+        }
+        "mirror" => {
+            use_tool(&mut app, Tool::Pencil, rgb(0x5a2c78));
+            app.opts.mirror = Mirror::X;
+            app.opts.brush = 2;
+            gesture(&mut app, &[(15, 8), (15, 24)]);
+            app.opts.brush = 1;
+            gesture(&mut app, &arc(15.0, 15.0, 9.0, -2.6, -0.4));
+            app.primary = rgb(0x9a48b0);
+            gesture(&mut app, &arc(9.0, 11.0, 4.0, 0.0, 6.3));
+            app.primary = rgb(0xd87ac8);
+            gesture(&mut app, &arc(9.0, 20.0, 3.0, 0.0, 6.3));
+            use_tool(&mut app, Tool::Fill, rgb(0xd87ac8));
+            app.opts.mirror = Mirror::Off;
+            gesture(&mut app, &[(9, 11)]);
+            gesture(&mut app, &[(22, 11)]);
+            app.primary = rgb(0xf6c060);
+            gesture(&mut app, &[(9, 20)]);
+            gesture(&mut app, &[(22, 20)]);
+            app.tool = Tool::Pencil;
+            app.opts.mirror = Mirror::X;
+        }
+        "selection" => {
+            app.tool = Tool::Select;
+            gesture(&mut app, &[(11, 1), (20, 11)]);
+        }
+        "floating" => {
+            app.tool = Tool::Select;
+            app.selection = Sel::from_corners((11, 1), (20, 4), 32, 32);
+            gesture(&mut app, &[(14, 2), (19, 2), (23, 2)]);
+        }
+        "eyedropper" => {
+            app.tool = Tool::Eyedropper;
+            gesture(&mut app, &[(16, 22)]);
+        }
+        _ => {}
+    }
+    app.history.clear();
+    app.modified = false;
+    app
 }
 
 /// Call once per frame. Requests a screenshot on frame `AT` when
@@ -67,5 +243,25 @@ pub fn tick(ctx: &egui::Context, frame_no: &mut u32) {
             std::process::exit(0);
         });
         ctx.request_repaint();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_scene_builds_with_clean_history() {
+        for name in SCENES {
+            let app = scene(name);
+            assert!(!app.history.can_undo(), "{name}");
+            assert!(app.gesture.is_none(), "{name}");
+        }
+    }
+
+    #[test]
+    fn staircase_only_moves_orthogonally() {
+        let s = staircase(&[(0, 0), (1, 1), (2, 1)]);
+        assert_eq!(s, vec![(0, 0), (1, 0), (1, 1), (2, 1)]);
     }
 }

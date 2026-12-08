@@ -254,6 +254,21 @@ Pixel Forge is built in milestones, each a pull request:
 | M2 | Saving and opening projects (`.pxf`), new canvas sizes, resize, autosave and recovery, recent files, palette files | ✅ Done |
 | M3 | Layers (visibility, opacity, lock, reorder, merge), animation frames, onion skin, playback, GIF and sprite-sheet export | ✅ Done |
 | M4 | App icon, About dialog, command-line options, release builds for Linux, Windows and macOS, desktop launcher and `.pxf` file type | ✅ Done |
+| M5 | Animation workflow: a layers × frames timeline, per-cel opacity, linked cels, tags with forward, reverse and ping-pong loops, a preview window, and sprite sheet + JSON export in Aseprite's format | 🔜 Next |
+| M6 | Switching made painless: open `.aseprite` / `.ase` files, import GIFs and sprite sheets, batch export from the command line | Planned |
+| M7 | Colour: indexed (palette) mode, a shading brush that walks palette ramps, replace colour, dithered gradients, Lospec palettes | Planned |
+| M8 | Selection and transform: lasso, magic wand, RotSprite rotate and scale, outline, tiled preview for seamless textures | Planned |
+| M9 | Comfort: tabs for several files, preferences and rebindable shortcuts, pen pressure, canvases beyond 1024 px | Planned |
+| M10 | Tilemap layers, and a scripting and plugin API | Planned |
+
+### Where Pixel Forge aims to be different
+
+Matching established editors feature for feature is only half the goal. These are the places Pixel Forge means to be better, and they shape the milestones above:
+
+- **Free and open source**, under the MIT license, for everyone to use, change and build on.
+- **Runs in the browser too.** egui compiles to WebAssembly, so the same editor can run on the web with nothing to install.
+- **Friendly to version control.** An optional uncompressed `.pxf` keeps projects readable in git diffs, so teams can review art changes like code.
+- **Live game-engine sync.** Exports update an open Godot or Unity project as you save, so you see the sprite in the game straight away.
 
 ## Development
 

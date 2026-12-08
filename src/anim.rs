@@ -8,9 +8,10 @@ pub const ONION_NEXT: Rgba = [90, 200, 255, 255];
 /// Ghost strength, 0–255.
 pub const ONION_ALPHA: u8 = 80;
 
-/// Mix a pixel's colour halfway towards `tint`, keeping its alpha.
+/// Mix a pixel's colour three quarters of the way towards `tint`, keeping
+/// its alpha: enough that red and blue ghosts stay distinct on any colour.
 fn tinted(p: Rgba, tint: Rgba) -> Rgba {
-    let mix = |a: u8, b: u8| ((a as u16 + b as u16) / 2) as u8;
+    let mix = |a: u8, b: u8| ((a as u16 + 3 * b as u16) / 4) as u8;
     [
         mix(p[0], tint[0]),
         mix(p[1], tint[1]),

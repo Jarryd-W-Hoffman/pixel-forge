@@ -87,7 +87,7 @@ onion_composite(frame):
     for (neighbour, tint) in [(frame − 1, red), (frame + 1, blue)]:   # wrapping
         if neighbour != frame:
             for each pixel p of composite(neighbour) that isn't transparent:
-                out = blend(out, halfway(p, tint), 80 / 255)
+                out = blend(out, ¾ of the way from p to tint, 80 / 255)
     return blend(out, composite(frame), fully)
 ```
 

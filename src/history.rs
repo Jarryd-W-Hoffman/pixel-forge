@@ -1,0 +1,209 @@
+//! Undo/redo. Pixel edits are stored as patches covering only the changed
+//! bounding box of one layer in one frame.
+
+use crate::document::{Document, Rgba};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Patch {
+    pub frame: usize,
+    pub layer: usize,
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+    pub before: Vec<Rgba>,
+    pub after: Vec<Rgba>,
+}
+
+impl Patch {
+    /// Diff two full-size buffers. Returns `None` when they are identical.
+    pub fn diff(
+        doc_w: u32,
+        frame: usize,
+        layer: usize,
+        before: &[Rgba],
+        after: &[Rgba],
+    ) -> Option<Self> {
+        let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
+        for (i, (a, b)) in before.iter().zip(after).enumerate() {
+            if a != b {
+                let (x, y) = (i as u32 % doc_w, i as u32 / doc_w);
+                x0 = x0.min(x);
+                y0 = y0.min(y);
+                x1 = x1.max(x);
+                y1 = y1.max(y);
+            }
+        }
+        if x0 == u32::MAX {
+            return None;
+        }
+        let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
+        let crop = |buf: &[Rgba]| {
+            let mut v = Vec::with_capacity((w * h) as usize);
+            for y in y0..=y1 {
+                let s = (y * doc_w + x0) as usize;
+                v.extend_from_slice(&buf[s..s + w as usize]);
+            }
+            v
+        };
+        Some(Self {
+            frame,
+            layer,
+            x: x0,
+            y: y0,
+            w,
+            h,
+            before: crop(before),
+            after: crop(after),
+        })
+    }
+
+    fn write(&self, doc: &mut Document, src: &[Rgba]) {
+        let dw = doc.width;
+        let buf = doc.buffer_mut(self.frame, self.layer);
+        for row in 0..self.h {
+            let d = ((self.y + row) * dw + self.x) as usize;
+            let s = (row * self.w) as usize;
+            buf[d..d + self.w as usize].copy_from_slice(&src[s..s + self.w as usize]);
+        }
+    }
+}
+
+/// Anything that can be undone. Structural edits store whole snapshots,
+/// which keeps them simple and is cheap at pixel-art sizes.
+#[derive(Clone, Debug)]
+pub enum Edit {
+    Pixels(Patch),
+    Document {
+        before: Box<Document>,
+        after: Box<Document>,
+    },
+}
+
+impl Edit {
+    fn undo(&self, doc: &mut Document) {
+        match self {
+            Edit::Pixels(p) => p.write(doc, &p.before),
+            Edit::Document { before, .. } => *doc = (**before).clone(),
+        }
+    }
+
+    fn redo(&self, doc: &mut Document) {
+        match self {
+            Edit::Pixels(p) => p.write(doc, &p.after),
+            Edit::Document { after, .. } => *doc = (**after).clone(),
+        }
+    }
+}
+
+pub struct History {
+    undo: Vec<Edit>,
+    redo: Vec<Edit>,
+    cap: usize,
+}
+
+impl Default for History {
+    fn default() -> Self {
+        Self::new(200)
+    }
+}
+
+impl History {
+    pub fn new(cap: usize) -> Self {
+        Self {
+            undo: Vec::new(),
+            redo: Vec::new(),
+            cap,
+        }
+    }
+
+    pub fn push(&mut self, edit: Edit) {
+        self.redo.clear();
+        self.undo.push(edit);
+        if self.undo.len() > self.cap {
+            self.undo.remove(0);
+        }
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    pub fn undo(&mut self, doc: &mut Document) -> bool {
+        let Some(e) = self.undo.pop() else {
+            return false;
+        };
+        e.undo(doc);
+        self.redo.push(e);
+        true
+    }
+
+    pub fn redo(&mut self, doc: &mut Document) -> bool {
+        let Some(e) = self.redo.pop() else {
+            return false;
+        };
+        e.redo(doc);
+        self.undo.push(e);
+        true
+    }
+
+    pub fn clear(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn diff_crops_to_changed_box() {
+        let before = vec![[0; 4]; 16];
+        let mut after = before.clone();
+        after[5] = [1, 1, 1, 255]; // (1,1)
+        after[10] = [2, 2, 2, 255]; // (2,2)
+        let p = Patch::diff(4, 0, 0, &before, &after).unwrap();
+        assert_eq!((p.x, p.y, p.w, p.h), (1, 1, 2, 2));
+        assert_eq!(p.after.len(), 4);
+        assert!(Patch::diff(4, 0, 0, &before, &before).is_none());
+    }
+
+    #[test]
+    fn undo_redo_round_trip() {
+        let mut doc = Document::new(4, 4);
+        let before = doc.buffer(0, 0).to_vec();
+        doc.buffer_mut(0, 0)[7] = [9, 9, 9, 255];
+        let after = doc.buffer(0, 0).to_vec();
+        let mut h = History::default();
+        h.push(Edit::Pixels(Patch::diff(4, 0, 0, &before, &after).unwrap()));
+        assert!(h.undo(&mut doc));
+        assert_eq!(doc.buffer(0, 0), &before[..]);
+        assert!(h.redo(&mut doc));
+        assert_eq!(doc.buffer(0, 0), &after[..]);
+        assert!(!h.redo(&mut doc));
+    }
+
+    #[test]
+    fn document_edits_and_cap() {
+        let mut doc = Document::new(2, 2);
+        let mut h = History::new(2);
+        for i in 0..3 {
+            let before = doc.clone();
+            doc.add_layer(doc.layers.len(), format!("L{i}"));
+            h.push(Edit::Document {
+                before: Box::new(before),
+                after: Box::new(doc.clone()),
+            });
+        }
+        assert_eq!(doc.layers.len(), 4);
+        assert!(h.undo(&mut doc));
+        assert!(h.undo(&mut doc));
+        assert!(!h.undo(&mut doc));
+        assert_eq!(doc.layers.len(), 2);
+    }
+}

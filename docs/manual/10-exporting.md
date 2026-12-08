@@ -5,7 +5,7 @@ Export your image as a PNG, at its real size or scaled up with hard pixel edges 
 ## Export a PNG
 
 1. Choose **File → Export PNG**, then a scale: **1×**, **2×**, **4×**, **8×** or **16×**.
-2. Pick a folder and file name in the save dialog (it suggests `sprite.png`).
+2. Pick a folder and file name in the save dialog (it suggests the project's name).
 3. The status bar confirms where the file went, or says what went wrong.
 
 <kbd>Ctrl</kbd>+<kbd>E</kbd> exports again at the last scale you used (8× to begin with), opening the save dialog.
@@ -41,4 +41,5 @@ If there's a floating selection, it's committed before the export so the file ma
 
 - **Export at 1× for game engines**, and set the engine's texture filtering to "nearest" (or "point") so it stays crisp.
 - **Share at 8× or more:** websites and chat apps often blur small images when they enlarge them, and pre-scaling avoids that.
-- Coming in later milestones: saving and reopening projects with their layers (`.pxf`), and exporting animations as GIFs and sprite sheets.
+- **Exporting doesn't save your project.** Keep a [`.pxf`](02-projects-and-files.md) to carry on editing later, and export PNGs from it.
+- Coming in a later milestone: exporting animations as GIFs and sprite sheets.

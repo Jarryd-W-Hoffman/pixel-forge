@@ -1,0 +1,236 @@
+//! Modal dialogs: new canvas, canvas size, unsaved changes, recovery.
+
+use eframe::egui::{self, Color32, Key, RichText, Sense, Vec2};
+
+use crate::app::App;
+use crate::files::{Dialog, Pending};
+use crate::io::MAX_SIZE;
+use crate::settings;
+
+const PRESETS: [u32; 6] = [16, 32, 48, 64, 128, 256];
+
+/// What a dialog decided this frame.
+enum Choice {
+    /// Still open.
+    Keep,
+    /// Done (any action has already run).
+    Close,
+    /// Recovery prompt: restore the autosave.
+    Recover,
+    /// Recovery prompt: delete the autosave.
+    Discard,
+}
+
+impl App {
+    pub fn show_dialogs(&mut self, ctx: &egui::Context) {
+        let Some(mut dialog) = self.dialog.take() else {
+            return;
+        };
+        let modal = egui::Modal::new(egui::Id::unique("pf-dialog")).show(ctx, |ui| {
+            ui.set_width(360.0);
+            let (enter, esc) =
+                ui.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
+            match &mut dialog {
+                Dialog::Unsaved(action) => unsaved_ui(self, ui, action.clone(), enter, esc),
+                Dialog::NewDocument { width, height } => {
+                    new_ui(self, ui, width, height, enter, esc)
+                }
+                Dialog::Resize {
+                    width,
+                    height,
+                    anchor,
+                } => resize_ui(self, ui, width, height, anchor, enter, esc),
+                Dialog::Recover(_) => recover_ui(ui, enter, esc),
+            }
+        });
+        match (modal.inner, dialog) {
+            (Choice::Recover, Dialog::Recover(r)) => self.recover(*r),
+            (Choice::Discard, _) => {
+                if let Some(st) = &self.storage {
+                    settings::clear_autosave(st);
+                }
+            }
+            // an action may have opened a different dialog: don't clobber it
+            (Choice::Keep, d) if self.dialog.is_none() => self.dialog = Some(d),
+            _ => {}
+        }
+    }
+}
+
+fn unsaved_ui(app: &mut App, ui: &mut egui::Ui, action: Pending, enter: bool, esc: bool) -> Choice {
+    let before = match action {
+        Pending::New => "starting a new canvas",
+        Pending::Open(_) => "opening another file",
+        Pending::Quit => "quitting",
+    };
+    ui.heading(format!("Save changes to “{}”?", app.name));
+    ui.add_space(4.0);
+    ui.label(format!(
+        "You have unsaved changes. Save them before {before}?"
+    ));
+    ui.add_space(12.0);
+    let mut choice = Choice::Keep;
+    ui.horizontal(|ui| {
+        if ui.button(RichText::new("Save").strong()).clicked() || enter {
+            // if the save dialog is cancelled, nothing happens and the work stays
+            if app.save() {
+                app.run(action.clone());
+            }
+            choice = Choice::Close;
+        }
+        if ui.button("Don't save").clicked() {
+            app.run(action.clone());
+            choice = Choice::Close;
+        }
+        if ui.button("Cancel").clicked() || esc {
+            choice = Choice::Close;
+        }
+    });
+    choice
+}
+
+fn size_fields(ui: &mut egui::Ui, width: &mut u32, height: &mut u32) {
+    egui::Grid::new("size").num_columns(2).show(ui, |ui| {
+        ui.label("Width");
+        ui.add(
+            egui::DragValue::new(width)
+                .range(1..=MAX_SIZE)
+                .suffix(" px"),
+        );
+        ui.end_row();
+        ui.label("Height");
+        ui.add(
+            egui::DragValue::new(height)
+                .range(1..=MAX_SIZE)
+                .suffix(" px"),
+        );
+        ui.end_row();
+    });
+}
+
+fn new_ui(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    width: &mut u32,
+    height: &mut u32,
+    enter: bool,
+    esc: bool,
+) -> Choice {
+    ui.heading("New canvas");
+    ui.add_space(6.0);
+    ui.horizontal_wrapped(|ui| {
+        for s in PRESETS {
+            let on = *width == s && *height == s;
+            if ui.selectable_label(on, format!("{s}×{s}")).clicked() {
+                (*width, *height) = (s, s);
+            }
+        }
+    });
+    ui.add_space(6.0);
+    size_fields(ui, width, height);
+    ui.add_space(12.0);
+    let mut choice = Choice::Keep;
+    ui.horizontal(|ui| {
+        if ui.button(RichText::new("Create").strong()).clicked() || enter {
+            app.new_document(*width, *height);
+            choice = Choice::Close;
+        }
+        if ui.button("Cancel").clicked() || esc {
+            choice = Choice::Close;
+        }
+    });
+    choice
+}
+
+fn resize_ui(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    width: &mut u32,
+    height: &mut u32,
+    anchor: &mut (u8, u8),
+    enter: bool,
+    esc: bool,
+) -> Choice {
+    ui.heading("Canvas size");
+    ui.add_space(4.0);
+    ui.label(format!("Currently {}×{}", app.doc.width, app.doc.height));
+    ui.add_space(6.0);
+    ui.horizontal_top(|ui| {
+        ui.vertical(|ui| size_fields(ui, width, height));
+        ui.add_space(24.0);
+        ui.vertical(|ui| {
+            ui.label("Anchor");
+            anchor_picker(ui, anchor);
+        });
+    });
+    if *width < app.doc.width || *height < app.doc.height {
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new("Pixels outside the new size will be cropped.")
+                .color(Color32::from_rgb(240, 200, 120)),
+        );
+    }
+    ui.add_space(12.0);
+    let mut choice = Choice::Keep;
+    ui.horizontal(|ui| {
+        if ui.button(RichText::new("Resize").strong()).clicked() || enter {
+            app.resize_canvas(*width, *height, *anchor);
+            choice = Choice::Close;
+        }
+        if ui.button("Cancel").clicked() || esc {
+            choice = Choice::Close;
+        }
+    });
+    choice
+}
+
+/// A 3×3 grid choosing which edge or corner stays put.
+fn anchor_picker(ui: &mut egui::Ui, anchor: &mut (u8, u8)) {
+    let cell = 22.0;
+    let gap = 2.0;
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(cell * 3.0 + gap * 2.0), Sense::hover());
+    for y in 0..3u8 {
+        for x in 0..3u8 {
+            let min = rect.min + Vec2::new(x as f32, y as f32) * (cell + gap);
+            let r = egui::Rect::from_min_size(min, Vec2::splat(cell));
+            let resp = ui.interact(r, ui.scope_id().with(("anchor", x, y)), Sense::click());
+            let on = *anchor == (x, y);
+            let visuals = ui.style().interact_selectable(&resp, on);
+            ui.painter().rect_filled(r, 3.0, visuals.weak_bg_fill);
+            if on {
+                ui.painter().rect_filled(r.shrink(6.0), 2.0, Color32::WHITE);
+            }
+            if resp.clicked() {
+                *anchor = (x, y);
+            }
+        }
+    }
+}
+
+fn recover_ui(ui: &mut egui::Ui, enter: bool, esc: bool) -> Choice {
+    ui.heading("Recover unsaved work?");
+    ui.add_space(4.0);
+    ui.label(
+        "Pixel Forge didn't close cleanly last time. \
+         An autosave of your unsaved work is available.",
+    );
+    ui.add_space(12.0);
+    let mut choice = Choice::Keep;
+    ui.horizontal(|ui| {
+        if ui.button(RichText::new("Recover").strong()).clicked() || enter {
+            choice = Choice::Recover;
+        }
+        if ui.button("Discard").clicked() {
+            choice = Choice::Discard;
+        }
+        if ui
+            .button("Decide later")
+            .on_hover_text("Keeps the autosave for next time")
+            .clicked()
+            || esc
+        {
+            choice = Choice::Close;
+        }
+    });
+    choice
+}

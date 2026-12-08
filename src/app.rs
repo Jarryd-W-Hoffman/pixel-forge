@@ -5,9 +5,11 @@ use eframe::egui::{self, Color32, Key, RichText, TextureHandle, Ui, Vec2};
 use crate::canvas::{self, View};
 use crate::document::{Document, Rgba};
 use crate::edit::Gesture;
+use crate::files::{Dialog, Pending};
 use crate::history::History;
 use crate::raster::Point;
 use crate::selection::{Clip, Floating, Sel};
+use crate::settings::{self, Settings, Storage};
 use crate::tools::{Mirror, Tool, ToolOptions};
 use crate::{devshot, icons, io, palette};
 
@@ -17,6 +19,23 @@ pub struct App {
     pub layer: usize,
     pub history: History,
     pub modified: bool,
+    /// The project file, once saved or opened.
+    pub path: Option<std::path::PathBuf>,
+    /// Shown in the title bar and save dialogs.
+    pub name: String,
+    /// Bumped on every change; autosave compares it with `autosaved_revision`.
+    pub revision: u64,
+    pub autosaved_revision: u64,
+    /// When the oldest change not yet autosaved happened (egui time).
+    pub dirty_since: Option<f64>,
+    /// Where settings and autosaves live; `None` in tests and scenes.
+    pub storage: Option<Storage>,
+    pub settings: Settings,
+    pub dialog: Option<Dialog>,
+    /// Quit was confirmed: close the window on the next frame.
+    pub close_now: bool,
+    allow_close: bool,
+    title: String,
 
     pub tool: Tool,
     pub opts: ToolOptions,
@@ -57,7 +76,19 @@ impl App {
         } else {
             Document::new(32, 32)
         };
-        Self::with_document(doc)
+        let mut app = Self::with_document(doc);
+        app.storage = Storage::platform();
+        if let Some(st) = &app.storage {
+            app.settings = Settings::load(st);
+            if let Some(r) = settings::read_autosave(st) {
+                app.dialog = Some(Dialog::Recover(Box::new(r)));
+            }
+        }
+        // `pixel-forge some.pxf` opens a file
+        if let Some(path) = std::env::args_os().nth(1) {
+            app.open_path(std::path::Path::new(&path));
+        }
+        app
     }
 
     pub fn with_document(doc: Document) -> Self {
@@ -68,6 +99,17 @@ impl App {
             layer: 0,
             history: History::default(),
             modified: false,
+            path: None,
+            name: "Untitled".into(),
+            revision: 0,
+            autosaved_revision: 0,
+            dirty_since: None,
+            storage: None,
+            settings: Settings::default(),
+            dialog: None,
+            close_now: false,
+            allow_close: false,
+            title: String::new(),
             tool: Tool::Pencil,
             opts: ToolOptions::default(),
             primary: palette[0],
@@ -99,8 +141,8 @@ impl App {
         self.cancel_gesture();
         self.commit_floating();
         if self.history.undo(&mut self.doc) {
-            self.dirty = true;
-            self.modified = true;
+            self.after_structural_change();
+            self.mark_modified();
         }
     }
 
@@ -108,8 +150,8 @@ impl App {
         self.cancel_gesture();
         self.commit_floating();
         if self.history.redo(&mut self.doc) {
-            self.dirty = true;
-            self.modified = true;
+            self.after_structural_change();
+            self.mark_modified();
         }
     }
 
@@ -125,7 +167,7 @@ impl App {
         self.export_scale = scale;
         let Some(path) = rfd::FileDialog::new()
             .add_filter("PNG image", &["png"])
-            .set_file_name("sprite.png")
+            .set_file_name(format!("{}.png", self.name))
             .save_file()
         else {
             return;
@@ -205,6 +247,19 @@ impl App {
             if pressed(Key::E) {
                 self.export_png(self.export_scale);
             }
+            if pressed(Key::N) {
+                self.request(Pending::New);
+            }
+            if pressed(Key::O) {
+                self.request(Pending::Open(None));
+            }
+            if pressed(Key::S) {
+                if shift {
+                    self.save_as();
+                } else {
+                    self.save();
+                }
+            }
             if pressed(Key::A) {
                 self.select_all();
             }
@@ -261,6 +316,53 @@ impl App {
     fn menu_bar(&mut self, ui: &mut Ui) {
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("File", |ui| {
+                if ui
+                    .add(egui::Button::new("New…").shortcut_text("Ctrl+N"))
+                    .clicked()
+                {
+                    self.request(Pending::New);
+                }
+                if ui
+                    .add(egui::Button::new("Open…").shortcut_text("Ctrl+O"))
+                    .clicked()
+                {
+                    self.request(Pending::Open(None));
+                }
+                ui.add_enabled_ui(!self.settings.recent.is_empty(), |ui| {
+                    ui.menu_button("Open recent", |ui| {
+                        for path in self.settings.recent.clone() {
+                            let label = format!(
+                                "{}  —  {}",
+                                crate::files::display_name(&path),
+                                path.parent()
+                                    .map(|p| p.display().to_string())
+                                    .unwrap_or_default()
+                            );
+                            if ui.button(label).clicked() {
+                                self.request(Pending::Open(Some(path)));
+                            }
+                        }
+                        ui.separator();
+                        if ui.button("Clear recent").clicked() {
+                            self.settings.recent.clear();
+                            self.save_settings();
+                        }
+                    });
+                });
+                ui.separator();
+                if ui
+                    .add(egui::Button::new("Save").shortcut_text("Ctrl+S"))
+                    .clicked()
+                {
+                    self.save();
+                }
+                if ui
+                    .add(egui::Button::new("Save as…").shortcut_text("Ctrl+Shift+S"))
+                    .clicked()
+                {
+                    self.save_as();
+                }
+                ui.separator();
                 ui.menu_button("Export PNG", |ui| {
                     for s in [1, 2, 4, 8, 16] {
                         if ui.button(format!("{s}×")).clicked() {
@@ -270,7 +372,7 @@ impl App {
                 });
                 ui.separator();
                 if ui.button("Quit").clicked() {
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    self.request(Pending::Quit);
                 }
             });
             ui.menu_button("Edit", |ui| {
@@ -349,6 +451,36 @@ impl App {
                 if ui.button(format!("Flip {target} vertically")).clicked() {
                     self.flip(false);
                 }
+                ui.separator();
+                if ui.button("Canvas size…").clicked() {
+                    self.dialog = Some(Dialog::Resize {
+                        width: self.doc.width,
+                        height: self.doc.height,
+                        anchor: (1, 1),
+                    });
+                }
+                ui.separator();
+                ui.menu_button("Palette", |ui| {
+                    if ui.button("Add primary colour").clicked()
+                        && !self.palette.contains(&self.primary)
+                    {
+                        self.palette.push(self.primary);
+                    }
+                    if ui.button("Remove primary colour").clicked() {
+                        let c = self.primary;
+                        self.palette.retain(|p| *p != c);
+                    }
+                    ui.separator();
+                    if ui.button("Load .hex…").clicked() {
+                        self.load_palette();
+                    }
+                    if ui.button("Save .hex…").clicked() {
+                        self.save_palette();
+                    }
+                    if ui.button("Reset to default").clicked() {
+                        self.palette = palette::default_palette();
+                    }
+                });
             });
             ui.menu_button("View", |ui| {
                 ui.checkbox(&mut self.show_grid, "Pixel grid  (#)");
@@ -502,6 +634,42 @@ impl App {
         });
     }
 
+    /// Close requests, dropped files and the window title.
+    fn handle_window(&mut self, ctx: &egui::Context) {
+        if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
+            if self.modified {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.request(Pending::Quit);
+            } else if let Some(st) = &self.storage {
+                settings::clear_autosave(st);
+            }
+        }
+        if self.close_now {
+            self.close_now = false;
+            self.allow_close = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        let dropped = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .first()
+                .map(|f| f.path().to_path_buf())
+                .filter(|p| !p.as_os_str().is_empty())
+        });
+        if let Some(path) = dropped {
+            self.request(Pending::Open(Some(path)));
+        }
+        let title = format!(
+            "{}{} — Pixel Forge",
+            self.name,
+            if self.modified { " •" } else { "" }
+        );
+        if title != self.title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+    }
+
     fn tick_toast(&mut self, ctx: &egui::Context) {
         let now = ctx.input(|i| i.time);
         if let Some((_, started)) = &mut self.toast {
@@ -520,8 +688,12 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        self.shortcuts(&ctx);
+        self.handle_window(&ctx);
+        if self.dialog.is_none() {
+            self.shortcuts(&ctx);
+        }
         self.tick_toast(&ctx);
+        self.tick_autosave(&ctx);
         devshot::tick(&ctx, &mut self.frame_no);
 
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));
@@ -534,5 +706,6 @@ impl eframe::App for App {
             .default_size(240.0)
             .show(ui, |ui| self.side_panel(ui));
         egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(self, ui));
+        self.show_dialogs(&ctx);
     }
 }

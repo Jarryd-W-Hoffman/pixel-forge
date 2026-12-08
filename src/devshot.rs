@@ -11,13 +11,15 @@ use eframe::egui;
 
 use crate::app::App;
 use crate::document::{Document, Rgba};
+use crate::files::{Dialog, Pending};
 use crate::palette::rgb;
 use crate::raster;
 use crate::selection::Sel;
+use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 10] = [
+pub const SCENES: [&str; 14] = [
     "workspace",
     "zoomed-out",
     "brushes",
@@ -28,6 +30,10 @@ pub const SCENES: [&str; 10] = [
     "selection",
     "floating",
     "eyedropper",
+    "new-dialog",
+    "resize-dialog",
+    "unsaved-dialog",
+    "recover-dialog",
 ];
 
 pub fn demo_requested() -> bool {
@@ -112,9 +118,9 @@ fn staircase(pts: &[raster::Point]) -> Vec<raster::Point> {
 pub fn scene(name: &str) -> App {
     let mut app = match name {
         "shapes" => App::with_document(Document::new(48, 32)),
-        "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" => {
-            App::with_document(demo_document())
-        }
+        "new-dialog" => App::with_document(Document::new(32, 32)),
+        "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
+        | "unsaved-dialog" | "recover-dialog" => App::with_document(demo_document()),
         _ => App::with_document(Document::new(32, 32)),
     };
     match name {
@@ -205,6 +211,30 @@ pub fn scene(name: &str) -> App {
             app.tool = Tool::Eyedropper;
             gesture(&mut app, &[(16, 22)]);
         }
+        "new-dialog" => {
+            app.dialog = Some(Dialog::NewDocument {
+                width: 64,
+                height: 64,
+            });
+        }
+        "resize-dialog" => {
+            app.dialog = Some(Dialog::Resize {
+                width: 48,
+                height: 40,
+                anchor: (1, 2),
+            });
+        }
+        "unsaved-dialog" => {
+            app.name = "potion".into();
+            app.dialog = Some(Dialog::Unsaved(Pending::Quit));
+        }
+        "recover-dialog" => {
+            app.dialog = Some(Dialog::Recover(Box::new(Recovery {
+                doc: demo_document(),
+                palette: Vec::new(),
+                path: None,
+            })));
+        }
         _ => {}
     }
     app.history.clear();
@@ -212,17 +242,21 @@ pub fn scene(name: &str) -> App {
     app
 }
 
-/// Call once per frame. Requests a screenshot on frame `AT` when
-/// `PF_SCREENSHOT` is set; the callback writes the PNG and exits.
+/// Call once per frame. When `PF_SCREENSHOT` is set, waits for
+/// animations (dialog fade-in) to settle, then requests a screenshot;
+/// the callback writes the PNG and exits.
 pub fn tick(ctx: &egui::Context, frame_no: &mut u32) {
-    const AT: u32 = 5;
+    const SETTLE_SECS: f64 = 1.0;
     let Some(path) = std::env::var_os("PF_SCREENSHOT") else {
         return;
     };
-    *frame_no += 1;
-    if *frame_no < AT {
+    if *frame_no > 0 {
+        return; // already requested
+    }
+    if ctx.input(|i| i.time) < SETTLE_SECS {
         ctx.request_repaint();
-    } else if *frame_no == AT {
+    } else {
+        *frame_no = 1;
         ctx.request_screenshot(move |img| {
             let [w, h] = img.resolution();
             let bytes: Vec<u8> = img

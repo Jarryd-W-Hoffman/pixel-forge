@@ -3,7 +3,7 @@
 <p align="center">
     <strong>A fast, focused desktop editor for pixel art.</strong><br>
     One small native binary, written in Rust. Draw with pixel-perfect pencils, shapes, fills and mirroring,<br>
-    move things around with selections, and export crisp, scaled PNGs.
+    move things around with selections, save projects, and export crisp, scaled PNGs.
 </p>
 
 <p align="center">
@@ -86,9 +86,21 @@
 - **A pixel grid** that appears once pixels are big enough to need it, plus a checkerboard that shows transparency.
 - **A status bar** with the pixel under the pointer, its exact colour, the canvas size, the zoom and the selection.
 
+### 💾 Projects
+
+- **Save and open projects** (`.pxf`): a small, documented format that keeps pixels, layers, frames and your palette. Saves are atomic, so a crash mid-save can't corrupt a file.
+- **Any canvas size** up to 1024×1024, with presets, and **resize** later with an anchor for which edge stays put.
+- **Open PNGs** to edit them. You can drag and drop files onto the window or pass them on the command line, and **Open recent** remembers your last 10 files.
+- **Never lose work:** you're asked before unsaved changes are discarded, and an autosave brings your work back after a crash.
+- **Palettes:** add colours, and load or save `.hex` palette files.
+
+<p align="center">
+    <img src="docs/manual/images/resize-dialog.png" alt="The Canvas size dialog growing a 32×32 canvas to 48×40, anchored at the bottom centre." width="700">
+</p>
+
 ### ↩️ Undo and export
 
-- **Undo everything:** every stroke, shape, fill, move and flip is one step, and the last 200 steps are kept.
+- **Undo everything:** every stroke, shape, fill, move, flip and resize is one step, and the last 200 steps are kept.
 - **PNG export** at 1×, 2×, 4×, 8× or 16×, scaled with hard pixel edges and keeping transparency.
 
 ## User manual
@@ -97,14 +109,14 @@ The features above are the short version. The **[user manual](docs/manual/README
 
 | | | |
 | --- | --- | --- |
-| [Getting started](docs/manual/01-getting-started.md) | [The canvas](docs/manual/02-canvas.md) | [Drawing](docs/manual/03-drawing.md) |
-| [Fills and shapes](docs/manual/04-fills-and-shapes.md) | [Mirror drawing](docs/manual/05-mirror.md) | [Colour](docs/manual/06-colour.md) |
-| [Selections and the clipboard](docs/manual/07-selections.md) | [Undo and redo](docs/manual/08-undo.md) | [Exporting](docs/manual/09-exporting.md) |
-| [Keyboard shortcuts](docs/manual/10-shortcuts.md) | | |
+| [Getting started](docs/manual/01-getting-started.md) | [Projects and files](docs/manual/02-projects-and-files.md) | [The canvas](docs/manual/03-canvas.md) |
+| [Drawing](docs/manual/04-drawing.md) | [Fills and shapes](docs/manual/05-fills-and-shapes.md) | [Mirror drawing](docs/manual/06-mirror.md) |
+| [Colour](docs/manual/07-colour.md) | [Selections and the clipboard](docs/manual/08-selections.md) | [Undo and redo](docs/manual/09-undo.md) |
+| [Exporting](docs/manual/10-exporting.md) | [Keyboard shortcuts](docs/manual/11-shortcuts.md) | |
 
 ## Keyboard shortcuts
 
-`Ctrl` is <kbd>⌘</kbd> on macOS. The [full list](docs/manual/10-shortcuts.md) is in the manual.
+`Ctrl` is <kbd>⌘</kbd> on macOS. The [full list](docs/manual/11-shortcuts.md) is in the manual.
 
 | Key | Tool | | Shortcut | Action |
 | --- | --- | --- | --- | --- |
@@ -112,11 +124,11 @@ The features above are the short version. The **[user manual](docs/manual/README
 | <kbd>E</kbd> | Eraser | | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Redo |
 | <kbd>G</kbd> | Fill | | <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd> | Cut, copy, paste |
 | <kbd>L</kbd> | Line | | <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>D</kbd> | Select all, deselect |
-| <kbd>U</kbd> | Rectangle | | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Export PNG again |
-| <kbd>O</kbd> | Ellipse | | <kbd>[</kbd> <kbd>]</kbd> | Brush size |
-| <kbd>I</kbd> | Eyedropper | | <kbd>X</kbd> | Swap colours |
-| <kbd>M</kbd> | Select | | <kbd>0</kbd> | Fit canvas to window |
-| <kbd>H</kbd> | Pan | | <kbd>#</kbd> | Toggle pixel grid |
+| <kbd>U</kbd> | Rectangle | | <kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>Ctrl</kbd>+<kbd>O</kbd> / <kbd>Ctrl</kbd>+<kbd>N</kbd> | Save, open, new |
+| <kbd>O</kbd> | Ellipse | | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Export PNG again |
+| <kbd>I</kbd> | Eyedropper | | <kbd>[</kbd> <kbd>]</kbd> | Brush size |
+| <kbd>M</kbd> | Select | | <kbd>X</kbd> | Swap colours |
+| <kbd>H</kbd> | Pan | | <kbd>0</kbd> / <kbd>#</kbd> | Fit to window, toggle grid |
 
 ## Getting started
 
@@ -155,12 +167,15 @@ The binary is self-contained: copy it anywhere on your `PATH`.
 | Window and UI | [eframe / egui](https://github.com/emilk/egui) 0.38, the OpenGL (glow) renderer, native Wayland and X11 |
 | Images | [`image`](https://crates.io/crates/image) for PNG |
 | File dialogs | [`rfd`](https://crates.io/crates/rfd) through the XDG desktop portal (no GTK needed) |
+| Projects | [`serde`](https://serde.rs) JSON, gzipped with [`flate2`](https://crates.io/crates/flate2), pixels as base64 |
 
 ```mermaid
 flowchart TD
     main["main.rs<br/>window + event loop"] --> app["app.rs<br/>state, panels, menus, shortcuts"]
     app --> canvas["canvas.rs<br/>view transform, rendering,<br/>pointer routing"]
-    app --> io["io.rs<br/>PNG export"]
+    app --> files["files.rs + dialogs.rs<br/>new, open, save, resize,<br/>autosave, unsaved prompt"]
+    files --> io["io.rs<br/>.pxf format, PNG<br/>import + export"]
+    files --> settings["settings.rs<br/>recent files, autosave"]
     canvas --> edit["edit.rs<br/>tool gestures, selection,<br/>clipboard, flips"]
     edit --> raster["raster.rs<br/>lines, shapes, stamps,<br/>flood fill"]
     edit --> selection["selection.rs<br/>marquee, floating pixels"]
@@ -173,7 +188,7 @@ flowchart TD
     app --> icons["icons.rs<br/>painted pixel icons"]
 ```
 
-The design keeps **pure logic apart from the UI**. `raster`, `document`, `history`, `selection` and `palette` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
+The design keeps **pure logic apart from the UI**. `raster`, `document`, `history`, `selection`, `palette`, `io` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
 
 Each frame works like this:
 
@@ -217,11 +232,9 @@ Pixel Forge is built in milestones, each a pull request:
 | --- | --- | --- |
 | M0 | Window, canvas, zoom and pan, pencil and eraser, PNG export | ✅ Done |
 | M1 | Fill, shapes, eyedropper, selections, clipboard, mirroring, pixel-perfect pencil | ✅ Done |
-| M2 | Saving and opening projects (`.pxf`), new canvas sizes, resize, autosave and recovery, recent files | 🔜 Next |
-| M3 | Layers (visibility, opacity, lock, reorder, merge), animation frames, onion skin, playback, GIF and sprite-sheet export | Planned |
+| M2 | Saving and opening projects (`.pxf`), new canvas sizes, resize, autosave and recovery, recent files, palette files | ✅ Done |
+| M3 | Layers (visibility, opacity, lock, reorder, merge), animation frames, onion skin, playback, GIF and sprite-sheet export | 🔜 Next |
 | M4 | App icon, release builds and a desktop launcher | Planned |
-
-Until M2 lands, Pixel Forge always opens a new 32×32 canvas, and export is the only way to keep your work.
 
 ## Development
 

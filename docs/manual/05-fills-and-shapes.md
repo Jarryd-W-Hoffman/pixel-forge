@@ -44,7 +44,7 @@ flood_fill(start):
     return result
 ```
 
-If there's a [selection](07-selections.md), only pixels inside it are filled.
+If there's a [selection](08-selections.md), only pixels inside it are filled.
 
 ## Line
 
@@ -98,4 +98,4 @@ ellipse(box, filled):
 - **Press Esc mid-drag** to cancel a shape.
 - **Fill recolours a whole sprite** in one click: turn **Contiguous** off and click a colour.
 - A little **tolerance** helps when filling over an imported image with slight colour noise.
-- Shapes and lines honour [mirror drawing](05-mirror.md) and the [selection](07-selections.md).
+- Shapes and lines honour [mirror drawing](06-mirror.md) and the [selection](08-selections.md).

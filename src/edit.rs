@@ -123,8 +123,16 @@ impl App {
         }
     }
 
-    fn layer_locked(&self) -> bool {
-        self.doc.layers[self.layer].locked
+    /// Why the current layer can't be painted on, if it can't.
+    fn layer_blocked(&self) -> Option<&'static str> {
+        let l = &self.doc.layers[self.layer];
+        if l.locked {
+            Some("Layer is locked")
+        } else if !l.visible {
+            Some("Layer is hidden")
+        } else {
+            None
+        }
     }
 
     // --- gestures --------------------------------------------------------
@@ -149,8 +157,8 @@ impl App {
             return;
         }
         self.commit_floating();
-        if self.layer_locked() {
-            self.notify("Layer is locked");
+        if let Some(why) = self.layer_blocked() {
+            self.notify(why);
             self.gesture = Some(Gesture::Idle);
             return;
         }
@@ -352,8 +360,8 @@ impl App {
         let Some(sel) = self.selection else {
             return false;
         };
-        if self.layer_locked() {
-            self.notify("Layer is locked");
+        if let Some(why) = self.layer_blocked() {
+            self.notify(why);
             return false;
         }
         self.floating = Some(Floating::lift(&mut self.doc, self.frame, self.layer, sel));
@@ -412,8 +420,8 @@ impl App {
         let Some(sel) = self.selection else {
             return;
         };
-        if self.layer_locked() {
-            self.notify("Layer is locked");
+        if let Some(why) = self.layer_blocked() {
+            self.notify(why);
             return;
         }
         let before = self.layer_buf().to_vec();
@@ -459,8 +467,8 @@ impl App {
             return;
         };
         self.commit_floating();
-        if self.layer_locked() {
-            self.notify("Layer is locked");
+        if let Some(why) = self.layer_blocked() {
+            self.notify(why);
             return;
         }
         let fits =
@@ -483,8 +491,8 @@ impl App {
             }
             return;
         }
-        if self.layer_locked() {
-            self.notify("Layer is locked");
+        if let Some(why) = self.layer_blocked() {
+            self.notify(why);
             return;
         }
         let before = self.layer_buf().to_vec();

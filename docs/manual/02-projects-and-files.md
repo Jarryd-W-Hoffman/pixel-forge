@@ -46,7 +46,7 @@ Saving is **atomic**: the new file is written alongside the old one and only swa
 - **Drag and drop** a file onto the window.
 - **From a terminal:** `pixel-forge path/to/sprite.pxf`.
 
-**Opening a PNG** imports it as a new, unsaved canvas the same size as the image (up to 1024×1024), named after the file. **Save** then asks where to save it as a project, so the original PNG is never overwritten. To update the PNG itself, [export](10-exporting.md) over it.
+**Opening a PNG** imports it as a new, unsaved canvas the same size as the image (up to 1024×1024), named after the file. **Save** then asks where to save it as a project, so the original PNG is never overwritten. To update the PNG itself, [export](11-exporting.md) over it.
 
 ## Change the canvas size
 
@@ -57,7 +57,7 @@ Saving is **atomic**: the new file is written alongside the old one and only swa
 3. Pick an **anchor**: the edge or corner that stays put. Space is added (or cropped) on the opposite sides.
 4. Press **Resize**.
 
-New space is transparent. If the new size is smaller in either direction, the dialog warns that pixels will be cropped. Resizing is one step you can [undo](09-undo.md).
+New space is transparent. If the new size is smaller in either direction, the dialog warns that pixels will be cropped. Resizing is one step you can [undo](10-undo.md).
 
 ```text
 resize(new_w, new_h, anchor):           # anchor.x, anchor.y ∈ {0 left/top, 1 centre, 2 right/bottom}

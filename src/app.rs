@@ -57,6 +57,16 @@ pub struct App {
     pub show_grid: bool,
     pub export_scale: u32,
 
+    /// Show faint previous/next frames on the canvas.
+    pub onion: bool,
+    pub playback: crate::anim::Playback,
+    /// Timeline thumbnails, one per frame; `None` means rebuild.
+    pub thumbs: Vec<Option<TextureHandle>>,
+    /// The current frame's thumbnail needs refreshing after an edit.
+    pub thumb_stale: bool,
+    /// Layer being renamed and the text typed so far.
+    pub renaming: Option<(usize, String)>,
+
     pub texture: Option<TextureHandle>,
     pub checker: Option<TextureHandle>,
     pub dirty: bool,
@@ -124,6 +134,11 @@ impl App {
             view: View::default(),
             show_grid: true,
             export_scale: 8,
+            onion: true,
+            playback: crate::anim::Playback::default(),
+            thumbs: Vec::new(),
+            thumb_stale: false,
+            renaming: None,
             texture: None,
             checker: None,
             dirty: true,
@@ -245,7 +260,15 @@ impl App {
                 self.redo();
             }
             if pressed(Key::E) {
-                self.export_png(self.export_scale);
+                if shift {
+                    self.dialog = Some(Dialog::ExportAnimation {
+                        gif: true,
+                        scale: self.export_scale,
+                        columns: 0,
+                    });
+                } else {
+                    self.export_png(self.export_scale);
+                }
             }
             if pressed(Key::N) {
                 self.request(Pending::New);
@@ -275,6 +298,16 @@ impl App {
         }
         if pressed(Key::X) {
             std::mem::swap(&mut self.primary, &mut self.secondary);
+        }
+        if pressed(Key::Comma) {
+            self.step_frame(-1);
+        }
+        if pressed(Key::Period) {
+            self.step_frame(1);
+        }
+        if pressed(Key::P) {
+            let now = ctx.input(|i| i.time);
+            self.toggle_playback(now);
         }
         if pressed(Key::OpenBracket) {
             self.opts.brush = self.opts.brush.saturating_sub(1).max(1);
@@ -363,13 +396,23 @@ impl App {
                     self.save_as();
                 }
                 ui.separator();
-                ui.menu_button("Export PNG", |ui| {
+                ui.menu_button("Export PNG (this frame)", |ui| {
                     for s in [1, 2, 4, 8, 16] {
                         if ui.button(format!("{s}×")).clicked() {
                             self.export_png(s);
                         }
                     }
                 });
+                if ui
+                    .add(egui::Button::new("Export animation…").shortcut_text("Ctrl+Shift+E"))
+                    .clicked()
+                {
+                    self.dialog = Some(Dialog::ExportAnimation {
+                        gif: true,
+                        scale: self.export_scale,
+                        columns: 0,
+                    });
+                }
                 ui.separator();
                 if ui.button("Quit").clicked() {
                     self.request(Pending::Quit);
@@ -541,6 +584,9 @@ impl App {
         ui.add_space(10.0);
         ui.heading(self.tool.label());
         self.tool_options(ui);
+        ui.add_space(10.0);
+        ui.separator();
+        self.layers_panel(ui);
     }
 
     fn swatch(&mut self, ui: &mut Ui, c: Rgba) {
@@ -623,6 +669,15 @@ impl App {
             ui.monospace(format!("{:.0}%", self.view.zoom * 100.0));
             ui.separator();
             ui.label(self.tool.label());
+            ui.separator();
+            ui.label(format!(
+                "{}  ·  layer {}/{}  ·  frame {}/{}",
+                self.doc.layers[self.layer].name,
+                self.layer + 1,
+                self.doc.layers.len(),
+                self.frame + 1,
+                self.doc.frames.len()
+            ));
             if let Some(s) = self.selection {
                 ui.separator();
                 ui.monospace(format!("sel {}×{} @ {},{}", s.w, s.h, s.x, s.y));
@@ -694,10 +749,17 @@ impl eframe::App for App {
         }
         self.tick_toast(&ctx);
         self.tick_autosave(&ctx);
+        let now = ctx.input(|i| i.time);
+        if let Some(wait) = self.tick_playback(now) {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
+        }
         devshot::tick(&ctx, &mut self.frame_no);
 
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
+        egui::Panel::bottom("timeline")
+            .resizable(false)
+            .show(ui, |ui| self.timeline(ui));
         egui::Panel::left("tools")
             .resizable(false)
             .exact_size(52.0)

@@ -240,6 +240,73 @@ pub fn export_png(doc: &Document, frame: usize, scale: u32, path: &Path) -> Resu
     .map_err(|e| e.to_string())
 }
 
+/// Columns and rows for `n` frames laid out with up to `columns` per row
+/// (0 = all in one row).
+pub fn sheet_layout(n: usize, columns: usize) -> (usize, usize) {
+    let cols = if columns == 0 { n } else { columns.min(n) }.max(1);
+    (cols, n.div_ceil(cols))
+}
+
+/// Every frame side by side (left to right, then top to bottom), scaled.
+/// Returns (width, height, RGBA bytes).
+pub fn render_sheet(doc: &Document, scale: u32, columns: usize) -> (u32, u32, Vec<u8>) {
+    let s = scale.max(1);
+    let (fw, fh) = (doc.width * s, doc.height * s);
+    let (cols, rows) = sheet_layout(doc.frames.len(), columns);
+    let (w, h) = (fw * cols as u32, fh * rows as u32);
+    let mut out = vec![0u8; (w * h * 4) as usize];
+    for i in 0..doc.frames.len() {
+        let frame = upscale(&doc.composite(i), doc.width, doc.height, s);
+        let (ox, oy) = ((i % cols) as u32 * fw, (i / cols) as u32 * fh);
+        for y in 0..fh {
+            let src = (y * fw * 4) as usize;
+            let dst = (((oy + y) * w + ox) * 4) as usize;
+            out[dst..dst + (fw * 4) as usize].copy_from_slice(&frame[src..src + (fw * 4) as usize]);
+        }
+    }
+    (w, h, out)
+}
+
+pub fn export_sheet(doc: &Document, scale: u32, columns: usize, path: &Path) -> Result<(), String> {
+    let (w, h, bytes) = render_sheet(doc, scale, columns);
+    image::save_buffer(path, &bytes, w, h, image::ExtendedColorType::Rgba8)
+        .map_err(|e| e.to_string())
+}
+
+/// Encode every frame as a looping animated GIF. GIF has 1-bit
+/// transparency, so pixels under 50% alpha become transparent and the
+/// rest opaque; frames with over 256 colours are quantised.
+pub fn to_gif(doc: &Document, scale: u32) -> Result<Vec<u8>, String> {
+    let s = scale.max(1);
+    let (w, h) = (doc.width * s, doc.height * s);
+    let (w16, h16) = (
+        u16::try_from(w).map_err(|_| "GIF is too wide")?,
+        u16::try_from(h).map_err(|_| "GIF is too tall")?,
+    );
+    let mut out = Vec::new();
+    {
+        let mut enc = gif::Encoder::new(&mut out, w16, h16, &[]).map_err(|e| e.to_string())?;
+        enc.set_repeat(gif::Repeat::Infinite)
+            .map_err(|e| e.to_string())?;
+        for (i, f) in doc.frames.iter().enumerate() {
+            let mut rgba = upscale(&doc.composite(i), doc.width, doc.height, s);
+            for px in rgba.as_chunks_mut::<4>().0 {
+                px[3] = if px[3] >= 128 { 255 } else { 0 };
+            }
+            let mut frame = gif::Frame::from_rgba_speed(w16, h16, &mut rgba, 10);
+            // GIF delays are in hundredths of a second
+            frame.delay = (f.delay_ms / 10).clamp(1, u16::MAX as u32) as u16;
+            frame.dispose = gif::DisposalMethod::Background;
+            enc.write_frame(&frame).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(out)
+}
+
+pub fn export_gif(doc: &Document, scale: u32, path: &Path) -> Result<(), String> {
+    write_atomic(path, &to_gif(doc, scale)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -340,6 +407,57 @@ mod tests {
         assert!(from_pxf(short.as_bytes())
             .unwrap_err()
             .contains("wrong amount"));
+    }
+
+    fn animated() -> Document {
+        let mut d = Document::new(2, 1);
+        d.buffer_mut(0, 0)[0] = [255, 0, 0, 255];
+        d.add_frame(1);
+        d.buffer_mut(1, 0)[1] = [0, 0, 255, 255];
+        d.add_frame(2);
+        d.frames[1].delay_ms = 250;
+        d
+    }
+
+    #[test]
+    fn sheet_layouts() {
+        assert_eq!(sheet_layout(5, 0), (5, 1));
+        assert_eq!(sheet_layout(5, 2), (2, 3));
+        assert_eq!(sheet_layout(3, 8), (3, 1));
+        assert_eq!(sheet_layout(1, 0), (1, 1));
+    }
+
+    #[test]
+    fn sheet_places_frames_in_grid() {
+        let d = animated();
+        let (w, h, px) = render_sheet(&d, 2, 2); // 2 columns, 2 rows of 4x2
+        assert_eq!((w, h), (8, 4));
+        let at = |x: u32, y: u32| &px[((y * w + x) * 4) as usize..][..4];
+        assert_eq!(at(0, 0), &[255, 0, 0, 255]); // frame 0, left pixel
+        assert_eq!(at(6, 1), &[0, 0, 255, 255]); // frame 1, right pixel
+        assert_eq!(at(0, 2)[3], 0); // frame 2 is empty
+        assert_eq!(at(4, 3)[3], 0); // unused fourth cell
+    }
+
+    #[test]
+    fn gif_has_every_frame_with_delays() {
+        let d = animated();
+        let bytes = to_gif(&d, 3).unwrap();
+        assert_eq!(&bytes[..6], b"GIF89a");
+        let mut opts = gif::DecodeOptions::new();
+        opts.set_color_output(gif::ColorOutput::RGBA);
+        let mut dec = opts.read_info(&bytes[..]).unwrap();
+        assert_eq!((dec.width(), dec.height()), (6, 3));
+        let mut delays = Vec::new();
+        let mut first = None;
+        while let Some(f) = dec.read_next_frame().unwrap() {
+            delays.push(f.delay);
+            first.get_or_insert_with(|| f.buffer.to_vec());
+        }
+        assert_eq!(delays, vec![10, 25, 10]);
+        let first = first.unwrap();
+        assert_eq!(&first[..4], &[255, 0, 0, 255], "top-left is red");
+        assert_eq!(first[3 * 4 + 3], 0, "right half of frame 0 is transparent");
     }
 
     #[test]

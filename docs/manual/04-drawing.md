@@ -112,4 +112,4 @@ The eyedropper picks the **visible** colour: what you see on the canvas, with al
 
 - **Draw outlines with a 1-pixel pencil and pixel perfect on**, then fill.
 - **Undo is per stroke**, so it's safe to draw in long strokes and undo the one that went wrong.
-- **Locked layers** (coming with layers in a later milestone) refuse to be painted, and the status bar says why.
+- **Locked and hidden [layers](09-layers-and-animation.md)** refuse to be painted, and the status bar says why.

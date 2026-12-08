@@ -27,19 +27,21 @@ flowchart LR
         direction LR
         T["Tool strip<br/>9 tools, one key each"]
         C["Canvas<br/>zoom, pan, grid"]
-        S["Side panel<br/>colours, palette,<br/>tool options"]
+        S["Side panel<br/>colours, palette,<br/>tool options, layers"]
     end
     M["Menu bar: File · Edit · Image · View"] --- Window
-    Window --- B["Status bar: pixel · colour · size · zoom · tool · selection · messages"]
+    Window --- F["Timeline: frames, playback, onion skin"]
+    F --- B["Status bar: pixel · colour · size · zoom · tool · layer · frame · messages"]
 ```
 
 | Area | What it's for |
 | --- | --- |
-| **Menu bar** | **File** (new, open, save, export, quit), **Edit** (undo, clipboard, selection), **Image** (flip, canvas size, palette), **View** (grid, fit). |
+| **Menu bar** | **File** (new, open, save, export PNG or animation, quit), **Edit** (undo, clipboard, selection), **Image** (flip, canvas size, palette), **View** (grid, fit). |
 | **Tool strip** | The nine tools, top to bottom: pencil, eraser, fill, line, rectangle, ellipse, eyedropper, select, pan. Rest the pointer on one to see its name and key. |
 | **Canvas** | Your image, with a checkerboard showing transparent pixels and a grid when you're zoomed in. |
-| **Side panel** | Your two colours, the palette, and options for the current tool (brush size, fill tolerance, mirroring…). |
-| **Status bar** | The pixel under the pointer and its exact colour, the canvas size, the zoom level, the current tool, the selection, and short messages such as "Exported …". |
+| **Side panel** | Your two colours, the palette, options for the current tool (brush size, fill tolerance, mirroring…), and the [layers](09-layers-and-animation.md). |
+| **Timeline** | A thumbnail of every [animation frame](09-layers-and-animation.md#how-animation-works), with playback, frame duration and onion skin. |
+| **Status bar** | The pixel under the pointer and its exact colour, the canvas size, the zoom level, the current tool, the current layer and frame, the selection, and short messages such as "Exported …". |
 
 ## Draw your first sprite
 
@@ -67,4 +69,4 @@ More in [The canvas](03-canvas.md).
 
 - **Every tool has a key**, shown when you rest the pointer on its button. Learning <kbd>B</kbd>, <kbd>E</kbd>, <kbd>G</kbd> and <kbd>I</kbd> covers most drawing.
 - **Hold Alt and click** with any drawing tool to pick up a colour from the canvas without switching tools.
-- The full list of keys is in [Keyboard shortcuts](11-shortcuts.md).
+- The full list of keys is in [Keyboard shortcuts](12-shortcuts.md).

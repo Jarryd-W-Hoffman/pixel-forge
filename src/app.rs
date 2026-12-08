@@ -162,6 +162,29 @@ impl App {
         self.toast = Some((msg.into(), 0.0));
     }
 
+    /// Pick a sheet image, then ask how to cut it.
+    fn import_sheet_dialog(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("Sprite sheet image", &["png", "gif"])
+            .pick_file()
+        else {
+            return;
+        };
+        match crate::import::image_size(&path) {
+            Ok(size) => {
+                let has_json = crate::import::json_beside(&path).is_some();
+                self.dialog = Some(Dialog::ImportSheet {
+                    path,
+                    size,
+                    grid: crate::import::Grid::guess(size.0, size.1),
+                    use_json: has_json,
+                    has_json,
+                });
+            }
+            Err(e) => self.notify(format!("Couldn't read {}: {e}", path.display())),
+        }
+    }
+
     /// The Export animation dialog, set up for the current loop.
     pub fn export_dialog(&self) -> Dialog {
         Dialog::ExportAnimation {
@@ -399,6 +422,13 @@ impl App {
                         }
                     });
                 });
+                if ui
+                    .button("Import sprite sheet…")
+                    .on_hover_text("Cut a sheet image into frames, by a grid or by its JSON")
+                    .clicked()
+                {
+                    self.import_sheet_dialog();
+                }
                 ui.separator();
                 if ui
                     .add(egui::Button::new("Save").shortcut_text("Ctrl+S"))

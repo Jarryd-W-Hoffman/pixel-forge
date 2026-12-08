@@ -103,6 +103,16 @@
     <img src="docs/manual/images/resize-dialog.png" alt="The Canvas size dialog growing a 32×32 canvas to 48×40, anchored at the bottom centre." width="700">
 </p>
 
+### 🔁 Coming from Aseprite
+
+- **Open `.aseprite` and `.ase` files** directly: layers, frames, timing, cel opacity, linked cels, tags and palette all come across. Anything without an equivalent (layer groups, blend modes) is flattened and reported, not refused.
+- **Import animated GIFs** frame by frame with their timing, and **sprite sheets** by a grid or by their Aseprite JSON.
+- **Batch export from the command line**: `pixel-forge --export --as sheet --json --split-tags -o build/ art/*.aseprite` turns a folder of art into sheets for your game, in a build script or CI.
+
+<p align="center">
+    <img src="docs/manual/images/import-sheet.png" alt="The Import sprite sheet dialog cutting a 192×64 image into 32×32 frames." width="700">
+</p>
+
 ### 🎞️ Layers and animation
 
 - **A timeline grid** with layers as rows and frames as columns. Layers have visibility, lock, opacity and names, and can be duplicated, reordered and merged.
@@ -180,7 +190,8 @@ The first build downloads and compiles the dependencies, which takes a few minut
 | --- | --- |
 | Language | [Rust](https://www.rust-lang.org), stable, 2021 edition |
 | Window and UI | [eframe / egui](https://github.com/emilk/egui) 0.38, the OpenGL (glow) renderer, native Wayland and X11 |
-| Images | [`image`](https://crates.io/crates/image) for PNG, [`gif`](https://crates.io/crates/gif) for animated GIFs |
+| Images | [`image`](https://crates.io/crates/image) for PNG and GIF reading, [`gif`](https://crates.io/crates/gif) for writing animated GIFs |
+| Aseprite files | Read directly from the [published spec](https://github.com/aseprite/aseprite/blob/main/docs/ase-file-specs.md), no extra dependency |
 | File dialogs | [`rfd`](https://crates.io/crates/rfd) through the XDG desktop portal (no GTK needed) |
 | Projects | [`serde`](https://serde.rs) JSON, gzipped with [`flate2`](https://crates.io/crates/flate2), pixels as base64 |
 
@@ -194,7 +205,11 @@ flowchart TD
     canvas --> anim
     anim --> document
     app --> files["files.rs + dialogs.rs<br/>new, open, save, resize,<br/>autosave, unsaved prompt"]
-    files --> io["io.rs<br/>.pxf, PNG import/export,<br/>GIF, sprite sheet + JSON"]
+    files --> import["import.rs<br/>open any file: GIF,<br/>sheets by grid or JSON"]
+    import --> ase["ase.rs<br/>Aseprite reader"]
+    import --> io["io.rs<br/>.pxf, PNG import/export,<br/>GIF, sprite sheet + JSON"]
+    main --> cli["cli.rs<br/>--export batch export"]
+    cli --> import
     files --> settings["settings.rs<br/>recent files, autosave"]
     canvas --> edit["edit.rs<br/>tool gestures, selection,<br/>clipboard, flips"]
     edit --> raster["raster.rs<br/>lines, shapes, stamps,<br/>flood fill"]
@@ -209,7 +224,7 @@ flowchart TD
     main --> appicon["appicon.rs<br/>app icon, --write-icons"]
 ```
 
-The design keeps **pure logic apart from the UI**. `raster`, `document`, `history`, `selection`, `palette`, `anim`, `io` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
+The design keeps **pure logic apart from the UI**. `raster`, `document`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
 
 Each frame works like this:
 
@@ -257,8 +272,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M3 | Layers (visibility, opacity, lock, reorder, merge), animation frames, onion skin, playback, GIF and sprite-sheet export | ✅ Done |
 | M4 | App icon, About dialog, command-line options, release builds for Linux, Windows and macOS, desktop launcher and `.pxf` file type | ✅ Done |
 | M5 | Animation workflow: a layers × frames timeline, per-cel opacity, linked cels, tags with forward, reverse and ping-pong loops, a preview window, and sprite sheet + JSON export in Aseprite's format | ✅ Done |
-| M6 | Switching made painless: open `.aseprite` / `.ase` files, import GIFs and sprite sheets, batch export from the command line | 🔜 Next |
-| M7 | Colour: indexed (palette) mode, a shading brush that walks palette ramps, replace colour, dithered gradients, Lospec palettes | Planned |
+| M6 | Switching made painless: open `.aseprite` / `.ase` files, import GIFs and sprite sheets, batch export from the command line | ✅ Done |
+| M7 | Colour: indexed (palette) mode, a shading brush that walks palette ramps, replace colour, dithered gradients, Lospec palettes | 🔜 Next |
 | M8 | Selection and transform: lasso, magic wand, RotSprite rotate and scale, outline, tiled preview for seamless textures | Planned |
 | M9 | Comfort: tabs for several files, preferences and rebindable shortcuts, pen pressure, canvases beyond 1024 px | Planned |
 | M10 | Tilemap layers, and a scripting and plugin API | Planned |
@@ -288,6 +303,7 @@ CI runs all three on every push and pull request. The release workflow builds an
 | `PF_DEMO=1 cargo run` | Open the demo potion sprite instead of a blank canvas |
 | `PF_SCENE=mirror cargo run` | Open one of the manual's screenshot scenes ([list](src/devshot.rs)) |
 | `./scripts/screenshots.sh` | Re-render every screenshot in [`docs/manual/images`](docs/manual/images). With `xvfb` installed it renders into a virtual display, so it works with the screen locked. |
+| `pixel-forge --export --as sheet --json -o build/ art/*.aseprite` | Batch export without a window ([options](docs/manual/11-exporting.md#batch-export-from-the-command-line)) |
 | `pixel-forge --write-icons DIR` | Write the app icon as PNGs from 16 to 512 px (the art is in [`src/appicon.rs`](src/appicon.rs)) |
 | `git tag v0.2.0 && git push --tags` | Build every platform and publish a GitHub release ([workflow](.github/workflows/release.yml)) |
 
@@ -305,3 +321,5 @@ Pull requests are welcome.
 ## License
 
 Pixel Forge is open-source software licensed under the [MIT license](LICENSE).
+
+The Aseprite test files in [`tests/fixtures/aseprite`](tests/fixtures/aseprite) come from [asefile](https://github.com/alpine-alpaca/asefile), also MIT licensed ([notice](tests/fixtures/aseprite/LICENSE-asefile)).

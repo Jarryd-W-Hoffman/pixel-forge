@@ -131,10 +131,54 @@ sheet_json(frames, tags):
         to   = min(tag.to, last) − first
 ```
 
+## Batch export from the command line
+
+Export without opening a window, from a terminal, a build script or CI. Any file Pixel Forge opens can be exported: `.pxf`, `.aseprite`/`.ase`, `.gif`, `.png` and sheet `.json`.
+
+```sh
+# every Aseprite file into sprite sheets with JSON, one per tag, at 2×
+pixel-forge --export --as sheet --json --scale 2 --split-tags -o build/ art/*.aseprite
+
+# one GIF of the "walk" tag
+pixel-forge --export --tag walk -o walk.gif hero.pxf
+
+# frame 3 as an 8× PNG, written beside the project as hero.png
+pixel-forge --export --frame 3 --scale 8 hero.pxf
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--as png\|gif\|sheet` | What to write. Without it, it follows `-o`'s extension (`.gif` → GIF), else a PNG of one frame |
+| `-o`, `--out PATH` | A file name (one input) or a folder (created if needed). Without it, output goes beside each input |
+| `--scale N` | 1 to 16 |
+| `--tag NAME` | Only that tag's frames (the name is matched ignoring case) |
+| `--split-tags` | One file per tag, named `FILE-TAG`, e.g. `hero-run-fast-sheet.png` |
+| `--frame N` | For a PNG: which frame, from 1 |
+| `--columns N` | For a sheet: frames per row (default: one row) |
+| `--json` | For a sheet: Aseprite-format JSON beside the PNG |
+
+Each file written is printed on its own line, so the output can feed other tools. A file that can't be read is reported and skipped and the rest carry on. The exit code is 0 when every input worked, 1 when any failed and 2 for bad options. Anything that didn't come across exactly (such as flattened layer groups in an Aseprite file) is printed as a note.
+
+### How it works
+
+```
+for each input:
+    doc = open_any(input)                  // same readers as File → Open
+    jobs = split tags ? one per tag : [the --tag, or everything]
+    for each job:
+        png   → the tag's first frame, or --frame
+        gif   → the tag's frames in playing order (reverse, ping-pong)
+        sheet → the tag's frames left to right, + JSON
+        write to -o, or the folder, or beside the input
+```
+
+It uses exactly the same export code as the menus, so a sheet exported from the command line is identical to one from **File → Export animation…**.
+
 ## Tips
 
 - **Export at 1× for game engines**, and set the engine's texture filtering to "nearest" (or "point") so it stays crisp.
 - **Share at 8× or more:** websites and chat apps often blur small images when they enlarge them, and pre-scaling avoids that.
 - **Exporting doesn't save your project.** Keep a [`.pxf`](02-projects-and-files.md) to carry on editing later, and export PNGs from it.
 - **For game engines, export a sprite sheet with JSON** at 1×. It keeps soft transparency, and the engine gets the timing and tags from the JSON.
+- **Automate it:** run [batch export](#batch-export-from-the-command-line) in your game's build so art is re-exported whenever a `.pxf` or `.aseprite` changes.
 - **One sheet or one per tag?** One sheet of all frames with JSON suits most engines, which read every tag from it. Export a tag on its own when an engine or a teammate wants one animation per file.

@@ -1,0 +1,442 @@
+//! `pixel-forge --export`: render files without opening a window, for
+//! build scripts and game asset pipelines.
+//!
+//! ```text
+//! pixel-forge --export --as sheet --json --scale 2 --split-tags -o build/ art/*.aseprite
+//! ```
+
+use std::path::{Path, PathBuf};
+
+use crate::document::Document;
+use crate::{anim, import, io};
+
+/// What to write.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum Format {
+    /// One frame as a PNG.
+    #[default]
+    Png,
+    Gif,
+    /// All frames in one PNG, optionally with Aseprite-format JSON.
+    Sheet,
+}
+
+#[derive(Debug, PartialEq, Default)]
+pub struct Export {
+    pub inputs: Vec<PathBuf>,
+    /// Format; guessed from `out`'s extension when not given.
+    pub format: Option<Format>,
+    /// A file (one input, no --split-tags) or a folder. Default: beside
+    /// each input.
+    pub out: Option<PathBuf>,
+    pub scale: u32,
+    /// Only this tag's frames.
+    pub tag: Option<String>,
+    /// One output per tag.
+    pub split_tags: bool,
+    /// PNG: which frame, counted from 1.
+    pub frame: usize,
+    /// Sheet: frames per row (0 = one row).
+    pub columns: usize,
+    pub json: bool,
+}
+
+pub const HELP: &str = "\
+Export without opening a window:
+
+  pixel-forge --export [OPTIONS] FILE...
+
+  FILE                 .pxf, .aseprite/.ase, .gif, .png or sheet .json files
+  --as png|gif|sheet   what to write (default: from -o's extension, else png)
+  -o, --out PATH       output file (one input) or folder (default: beside
+                       each input)
+  --scale N            scale each pixel up 1 to 16 times (default 1)
+  --tag NAME           only the frames of this tag
+  --split-tags         write one file per tag, named FILE-TAG
+  --frame N            png: which frame to write, from 1 (default 1)
+  --columns N          sheet: frames per row (default: all in one row)
+  --json               sheet: also write Aseprite-format JSON beside it
+";
+
+fn number(
+    v: Option<&str>,
+    flag: &str,
+    range: std::ops::RangeInclusive<usize>,
+) -> Result<usize, String> {
+    let v = v.ok_or_else(|| format!("{flag} needs a number"))?;
+    v.parse::<usize>()
+        .ok()
+        .filter(|n| range.contains(n))
+        .ok_or_else(|| {
+            format!(
+                "{flag} must be {} to {}, not {v}",
+                range.start(),
+                range.end()
+            )
+        })
+}
+
+/// Parse the arguments after `--export`.
+pub fn parse(args: &[std::ffi::OsString]) -> Result<Export, String> {
+    let mut e = Export {
+        scale: 1,
+        frame: 1,
+        ..Default::default()
+    };
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        let s = arg.to_str().unwrap_or("");
+        let mut value = |flag: &str| {
+            it.next()
+                .and_then(|v| v.to_str())
+                .map(str::to_string)
+                .ok_or_else(|| format!("{flag} needs a value"))
+        };
+        match s {
+            "--as" => {
+                e.format = Some(match value("--as")?.as_str() {
+                    "png" => Format::Png,
+                    "gif" => Format::Gif,
+                    "sheet" => Format::Sheet,
+                    f => return Err(format!("--as must be png, gif or sheet, not {f}")),
+                })
+            }
+            "-o" | "--out" => e.out = Some(value(s)?.into()),
+            "--scale" => e.scale = number(Some(&value(s)?), s, 1..=16)? as u32,
+            "--tag" => e.tag = Some(value(s)?),
+            "--split-tags" => e.split_tags = true,
+            "--frame" => e.frame = number(Some(&value(s)?), s, 1..=usize::MAX)?,
+            "--columns" => e.columns = number(Some(&value(s)?), s, 0..=10_000)?,
+            "--json" => e.json = true,
+            "--" => e.inputs.extend(it.by_ref().map(PathBuf::from)),
+            f if f.starts_with('-') && f.len() > 1 => {
+                return Err(format!("unknown export option {f} (try --help)"))
+            }
+            _ => e.inputs.push(arg.into()),
+        }
+    }
+    if e.inputs.is_empty() {
+        return Err("--export needs at least one file".into());
+    }
+    if e.tag.is_some() && e.split_tags {
+        return Err("use --tag or --split-tags, not both".into());
+    }
+    if e.format.is_none() {
+        let ext = e
+            .out
+            .as_deref()
+            .and_then(Path::extension)
+            .map(|x| x.to_string_lossy().to_lowercase());
+        e.format = Some(match ext.as_deref() {
+            Some("gif") => Format::Gif,
+            Some("png") if e.json || e.columns > 0 => Format::Sheet,
+            _ => Format::Png,
+        });
+    }
+    if e.json && e.format != Some(Format::Sheet) {
+        return Err("--json only goes with --as sheet".into());
+    }
+    Ok(e)
+}
+
+impl Export {
+    fn format(&self) -> Format {
+        self.format.unwrap_or_default()
+    }
+
+    /// Is `out` one file (rather than a folder to write into)?
+    fn out_is_file(&self) -> bool {
+        match &self.out {
+            Some(p) => !p.is_dir() && p.extension().is_some(),
+            None => false,
+        }
+    }
+
+    /// Where the output for `input` (and `tag`, when splitting) goes.
+    fn target(&self, input: &Path, tag: Option<&str>) -> PathBuf {
+        if self.out_is_file() {
+            return self.out.clone().expect("checked");
+        }
+        let dir = match &self.out {
+            Some(d) => d.clone(),
+            None => input.parent().map(Path::to_path_buf).unwrap_or_default(),
+        };
+        let mut name = import::stem(input);
+        if let Some(t) = tag {
+            name.push('-');
+            name.push_str(&slug(t));
+        }
+        let ext = match self.format() {
+            Format::Gif => "gif",
+            Format::Png => "png",
+            Format::Sheet => {
+                name.push_str("-sheet");
+                "png"
+            }
+        };
+        dir.join(format!("{name}.{ext}"))
+    }
+}
+
+/// A tag name as part of a file name.
+fn slug(s: &str) -> String {
+    s.trim()
+        .to_lowercase()
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect()
+}
+
+/// Write one output: a frame, the GIF of a tag (or everything), or a sheet.
+fn write(e: &Export, doc: &Document, tag: Option<usize>, path: &Path) -> Result<(), String> {
+    match e.format() {
+        Format::Png => {
+            let frame = match tag {
+                Some(t) => doc.tags[t].from,
+                None => e.frame - 1,
+            };
+            if frame >= doc.frames.len() {
+                return Err(format!(
+                    "there's no frame {} (it has {})",
+                    frame + 1,
+                    doc.frames.len()
+                ));
+            }
+            io::export_png(doc, frame, e.scale, path)
+        }
+        Format::Gif => io::export_gif(doc, &anim::sequence(doc, tag), e.scale, path),
+        Format::Sheet => io::export_sheet(
+            doc,
+            &anim::frames_of(doc, tag),
+            e.scale,
+            e.columns,
+            e.json,
+            path,
+        ),
+    }
+}
+
+/// Export every input. Prints each file written; returns how many inputs
+/// failed (each failure is printed and the rest carry on).
+pub fn run(e: &Export) -> usize {
+    if e.inputs.len() > 1 && e.out_is_file() && !e.split_tags {
+        eprintln!("pixel-forge: with several files, -o must be a folder");
+        return e.inputs.len();
+    }
+    if let Some(dir) = e.out.as_ref().filter(|_| !e.out_is_file()) {
+        if let Err(err) = std::fs::create_dir_all(dir) {
+            eprintln!("pixel-forge: can't create {}: {err}", dir.display());
+            return e.inputs.len();
+        }
+    }
+    let mut failed = 0;
+    for input in &e.inputs {
+        match export_one(e, input) {
+            Ok(written) => {
+                for p in written {
+                    println!("{}", p.display());
+                }
+            }
+            Err(err) => {
+                eprintln!("pixel-forge: {}: {err}", input.display());
+                failed += 1;
+            }
+        }
+    }
+    failed
+}
+
+fn export_one(e: &Export, input: &Path) -> Result<Vec<PathBuf>, String> {
+    let loaded = import::open_any(input)?;
+    for w in &loaded.warnings {
+        eprintln!("pixel-forge: {}: note: {w}", input.display());
+    }
+    let doc = loaded.doc;
+    let mut jobs: Vec<(Option<usize>, PathBuf)> = Vec::new();
+    if e.split_tags {
+        if doc.tags.is_empty() {
+            return Err("it has no tags to split by".into());
+        }
+        if e.out_is_file() {
+            return Err("with --split-tags, -o must be a folder".into());
+        }
+        for (i, t) in doc.tags.iter().enumerate() {
+            jobs.push((Some(i), e.target(input, Some(&t.name))));
+        }
+    } else {
+        let tag = match &e.tag {
+            Some(name) => Some(
+                doc.tags
+                    .iter()
+                    .position(|t| t.name.eq_ignore_ascii_case(name))
+                    .ok_or_else(|| {
+                        let names: Vec<_> = doc.tags.iter().map(|t| t.name.as_str()).collect();
+                        format!(
+                            "no tag called \"{name}\" (it has: {})",
+                            if names.is_empty() {
+                                "none".into()
+                            } else {
+                                names.join(", ")
+                            }
+                        )
+                    })?,
+            ),
+            None => None,
+        };
+        jobs.push((tag, e.target(input, None)));
+    }
+    let mut written = Vec::new();
+    for (tag, path) in jobs {
+        write(e, &doc, tag, &path)?;
+        let json = (e.json && e.format() == Format::Sheet).then(|| path.with_extension("json"));
+        written.push(path);
+        written.extend(json);
+    }
+    Ok(written)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document::{Direction, Tag};
+
+    fn parse_str(args: &[&str]) -> Result<Export, String> {
+        let args: Vec<_> = args.iter().map(std::ffi::OsString::from).collect();
+        parse(&args)
+    }
+
+    #[test]
+    fn options_parse_and_check() {
+        let e = parse_str(&[
+            "--as",
+            "sheet",
+            "--json",
+            "--scale",
+            "4",
+            "--columns",
+            "3",
+            "-o",
+            "out",
+            "a.ase",
+            "b.pxf",
+        ])
+        .unwrap();
+        assert_eq!(e.format, Some(Format::Sheet));
+        assert_eq!((e.scale, e.columns, e.json), (4, 3, true));
+        assert_eq!(e.inputs.len(), 2);
+        assert_eq!(
+            parse_str(&["-o", "x.gif", "a.pxf"]).unwrap().format,
+            Some(Format::Gif)
+        );
+        assert_eq!(parse_str(&["a.pxf"]).unwrap().format, Some(Format::Png));
+        assert_eq!(
+            parse_str(&["--", "-odd.pxf"]).unwrap().inputs,
+            [PathBuf::from("-odd.pxf")]
+        );
+        for bad in [
+            vec![],
+            vec!["--scale", "40", "a.pxf"],
+            vec!["--scale"],
+            vec!["--as", "bmp", "a.pxf"],
+            vec!["--json", "a.pxf"],
+            vec!["--tag", "x", "--split-tags", "a.pxf"],
+            vec!["--frame", "0", "a.pxf"],
+            vec!["--bogus", "a.pxf"],
+        ] {
+            assert!(parse_str(&bad).is_err(), "{bad:?} should fail");
+        }
+    }
+
+    fn dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("pf-cli-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn walker() -> Document {
+        let mut d = Document::new(2, 2);
+        for f in 1..4 {
+            d.add_frame(f);
+        }
+        for (name, from, to) in [("Idle", 0, 1), ("Run Fast", 2, 3)] {
+            d.tags.push(Tag {
+                name: name.into(),
+                from,
+                to,
+                direction: Direction::Forward,
+                colour: [1, 2, 3, 255],
+            });
+        }
+        d
+    }
+
+    #[test]
+    fn batch_export_writes_every_file() {
+        let d = dir("batch");
+        let input = d.join("hero.pxf");
+        io::save_pxf(&input, &walker(), &[]).unwrap();
+        let ase = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/aseprite/basic-16x16.aseprite");
+        let out = d.join("build");
+        let e = parse_str(&[
+            "--as",
+            "sheet",
+            "--json",
+            "--scale",
+            "2",
+            "--split-tags",
+            "-o",
+            out.to_str().unwrap(),
+            input.to_str().unwrap(),
+        ])
+        .unwrap();
+        assert_eq!(run(&e), 0);
+        for f in [
+            "hero-idle-sheet.png",
+            "hero-idle-sheet.json",
+            "hero-run-fast-sheet.png",
+            "hero-run-fast-sheet.json",
+        ] {
+            assert!(out.join(f).exists(), "{f}");
+        }
+        let (w, h) = image::image_dimensions(out.join("hero-idle-sheet.png")).unwrap();
+        assert_eq!((w, h), (8, 4), "two 2×2 frames at 2×");
+
+        // several inputs into a folder, one of them broken
+        let e = parse_str(&[
+            "--as",
+            "gif",
+            "-o",
+            out.to_str().unwrap(),
+            input.to_str().unwrap(),
+            ase.to_str().unwrap(),
+            "missing.pxf",
+        ])
+        .unwrap();
+        assert_eq!(run(&e), 1, "only the missing file fails");
+        assert!(out.join("hero.gif").exists() && out.join("basic-16x16.gif").exists());
+
+        // one input, one named file; a tag that isn't there
+        let single = d.join("frame.png");
+        let e = parse_str(&[
+            "--frame",
+            "4",
+            "-o",
+            single.to_str().unwrap(),
+            input.to_str().unwrap(),
+        ])
+        .unwrap();
+        assert_eq!(run(&e), 0);
+        assert!(single.exists());
+        let e = parse_str(&["--tag", "jump", input.to_str().unwrap()]).unwrap();
+        assert_eq!(run(&e), 1);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+}

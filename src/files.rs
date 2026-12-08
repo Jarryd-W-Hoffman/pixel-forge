@@ -17,6 +17,11 @@ use crate::{io, palette};
 pub enum Pending {
     New,
     Open(Option<PathBuf>),
+    /// Import a sprite sheet, cut by a grid (or by its JSON when `None`).
+    ImportSheet {
+        path: PathBuf,
+        grid: Option<crate::import::Grid>,
+    },
     Quit,
 }
 
@@ -44,6 +49,15 @@ pub enum Dialog {
     EditTag {
         index: usize,
         tag: crate::document::Tag,
+    },
+    /// Choose how to cut a sprite sheet into frames.
+    ImportSheet {
+        path: PathBuf,
+        size: (u32, u32),
+        grid: crate::import::Grid,
+        /// Use the Aseprite-format JSON beside the image (when there is one).
+        use_json: bool,
+        has_json: bool,
     },
     About,
 }
@@ -117,12 +131,31 @@ impl App {
             Pending::Open(Some(path)) => self.open_path(&path),
             Pending::Open(None) => {
                 let picked = rfd::FileDialog::new()
-                    .add_filter("Pixel Forge or image", &["pxf", "png"])
+                    .add_filter(
+                        "Everything Pixel Forge opens",
+                        &["pxf", "aseprite", "ase", "png", "gif", "json"],
+                    )
                     .add_filter("Pixel Forge project", &["pxf"])
-                    .add_filter("PNG image", &["png"])
+                    .add_filter("Aseprite file", &["aseprite", "ase"])
+                    .add_filter("Image or animated GIF", &["png", "gif"])
+                    .add_filter("Sprite sheet data (Aseprite JSON)", &["json"])
                     .pick_file();
                 if let Some(path) = picked {
                     self.open_path(&path);
+                }
+            }
+            Pending::ImportSheet { path, grid } => {
+                let result = match grid {
+                    Some(g) => crate::import::import_sheet_grid(&path, g),
+                    None => crate::import::import_sheet_with_json(&path),
+                };
+                match result {
+                    Ok(doc) => {
+                        let n = doc.frames.len();
+                        self.set_document(doc, None, display_name(&path));
+                        self.notify(format!("Imported {n} frames from {}", path.display()));
+                    }
+                    Err(e) => self.notify(format!("Couldn't import {}: {e}", path.display())),
                 }
             }
             Pending::Quit => {
@@ -141,24 +174,24 @@ impl App {
 
     /// Open a `.pxf` project, or import any other image as a new document.
     pub fn open_path(&mut self, path: &Path) {
-        let is_project = path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("pxf"));
-        let result = if is_project {
-            io::load_pxf(path).map(|(doc, pal)| {
-                if !pal.is_empty() {
-                    self.palette = pal;
+        match crate::import::open_any(path) {
+            Ok(loaded) => {
+                if !loaded.palette.is_empty() {
+                    self.palette = loaded.palette;
                 }
-                self.set_document(doc, Some(path.to_path_buf()), display_name(path));
-            })
-        } else {
-            // an imported image has no project file yet: Save asks where
-            io::import_png(path).map(|doc| self.set_document(doc, None, display_name(path)))
-        };
-        match result {
-            Ok(()) => {
+                // anything but a project has no file of ours yet: Save asks where
+                let file = loaded.project.then(|| path.to_path_buf());
+                self.set_document(loaded.doc, file, display_name(path));
                 self.remember(path);
-                self.notify(format!("Opened {}", path.display()));
+                if loaded.warnings.is_empty() {
+                    self.notify(format!("Opened {}", path.display()));
+                } else {
+                    self.notify(format!(
+                        "Opened {}. Note: {}",
+                        path.display(),
+                        loaded.warnings.join("; ")
+                    ));
+                }
             }
             Err(e) => {
                 if !path.exists() {

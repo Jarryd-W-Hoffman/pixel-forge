@@ -18,8 +18,9 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | ⬚ | [Selections and the clipboard](08-selections.md) | Selecting, moving, nudging, flipping, cut/copy/paste, painting inside a selection |
 | 🎞️ | [Layers and animation](09-layers-and-animation.md) | The timeline, layers, frames, cels and links, tags, playback, the preview window, onion skin |
 | ↩️ | [Undo and redo](10-undo.md) | What counts as a step, and how history stores changes |
-| 📤 | [Exporting](11-exporting.md) | PNGs at 1× to 16×, animated GIFs and sprite sheets |
+| 📤 | [Exporting](11-exporting.md) | PNGs at 1× to 16×, animated GIFs, sprite sheets, batch export from the command line |
 | ⌨️ | [Keyboard shortcuts](12-shortcuts.md) | Every key, on one page |
+| 🔁 | [Importing from other tools](13-importing.md) | Aseprite files, animated GIFs, sprite sheets by grid or JSON |
 
 ## Conventions
 

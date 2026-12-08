@@ -19,7 +19,7 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 20] = [
+pub const SCENES: [&str; 21] = [
     "workspace",
     "zoomed-out",
     "brushes",
@@ -40,6 +40,7 @@ pub const SCENES: [&str; 20] = [
     "about",
     "tag-dialog",
     "preview",
+    "import-sheet",
 ];
 
 pub fn demo_requested() -> bool {
@@ -210,7 +211,9 @@ pub fn scene(name: &str) -> App {
     };
     match name {
         "layers" => layered(&mut app),
-        "animation" | "export-dialog" | "tag-dialog" | "preview" => bouncing(&mut app),
+        "animation" | "export-dialog" | "tag-dialog" | "preview" | "import-sheet" => {
+            bouncing(&mut app)
+        }
         _ => {}
     }
     match name {
@@ -326,6 +329,19 @@ pub fn scene(name: &str) -> App {
             })));
         }
         "about" => app.dialog = Some(Dialog::About),
+        "import-sheet" => {
+            app.dialog = Some(Dialog::ImportSheet {
+                path: "hero-run.png".into(),
+                size: (192, 64),
+                grid: crate::import::Grid {
+                    frame_w: 32,
+                    frame_h: 32,
+                    skip_empty_tail: true,
+                },
+                use_json: false,
+                has_json: false,
+            });
+        }
         "tag-dialog" => {
             let mut tag = app.doc.tags[2].clone();
             tag.direction = Direction::PingPong;

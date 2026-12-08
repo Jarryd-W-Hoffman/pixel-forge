@@ -42,6 +42,13 @@ impl App {
                 } => resize_ui(self, ui, width, height, anchor, enter, esc),
                 Dialog::Recover(_) => recover_ui(ui, enter, esc),
                 Dialog::About => about_ui(ui, enter, esc),
+                Dialog::ImportSheet {
+                    path,
+                    size,
+                    grid,
+                    use_json,
+                    has_json,
+                } => import_ui(self, ui, path, *size, grid, use_json, *has_json, enter, esc),
                 Dialog::ExportAnimation {
                     gif,
                     scale,
@@ -70,6 +77,7 @@ fn unsaved_ui(app: &mut App, ui: &mut egui::Ui, action: Pending, enter: bool, es
     let before = match action {
         Pending::New => "starting a new canvas",
         Pending::Open(_) => "opening another file",
+        Pending::ImportSheet { .. } => "importing a sprite sheet",
         Pending::Quit => "quitting",
     };
     ui.heading(format!("Save changes to “{}”?", app.name));
@@ -302,6 +310,79 @@ fn export_ui(
             app.export_scale = *scale;
             app.export_animation(*gif, *scale, *columns, *tag, *json);
             choice = Choice::Close;
+        }
+        if ui.button("Cancel").clicked() || esc {
+            choice = Choice::Close;
+        }
+    });
+    choice
+}
+
+#[allow(clippy::too_many_arguments)]
+fn import_ui(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    path: &std::path::Path,
+    (w, h): (u32, u32),
+    grid: &mut crate::import::Grid,
+    use_json: &mut bool,
+    has_json: bool,
+    enter: bool,
+    esc: bool,
+) -> Choice {
+    ui.heading("Import sprite sheet");
+    ui.add_space(4.0);
+    ui.weak(format!(
+        "{}  ·  {w}×{h}",
+        path.file_name().unwrap_or_default().to_string_lossy()
+    ));
+    ui.add_space(8.0);
+    if has_json {
+        ui.radio_value(
+            use_json,
+            true,
+            "Use its JSON data (frames, durations and tags)",
+        );
+        ui.radio_value(use_json, false, "Cut it into a grid");
+    }
+    if !*use_json {
+        egui::Grid::new("import-grid")
+            .num_columns(2)
+            .spacing([12.0, 8.0])
+            .show(ui, |ui| {
+                ui.label("Frame size");
+                ui.horizontal(|ui| {
+                    ui.add(egui::DragValue::new(&mut grid.frame_w).range(1..=w.min(MAX_SIZE)));
+                    ui.label("×");
+                    ui.add(egui::DragValue::new(&mut grid.frame_h).range(1..=h.min(MAX_SIZE)));
+                });
+                ui.end_row();
+                ui.label("");
+                ui.checkbox(&mut grid.skip_empty_tail, "Skip empty frames at the end");
+                ui.end_row();
+            });
+        let (c, r) = grid.cells(w, h);
+        ui.label(format!(
+            "{c} × {r} = up to {} frames, left to right, top to bottom",
+            c * r
+        ));
+        if !w.is_multiple_of(grid.frame_w) || !h.is_multiple_of(grid.frame_h) {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                "The image isn't a whole number of frames: the leftover edge is ignored.",
+            );
+        }
+    }
+    ui.add_space(12.0);
+    let mut choice = Choice::Keep;
+    ui.horizontal(|ui| {
+        if ui.button(RichText::new("Import").strong()).clicked() || enter {
+            let grid = (!*use_json).then_some(*grid);
+            choice = Choice::Close;
+            app.request(Pending::ImportSheet {
+                path: path.to_path_buf(),
+                grid,
+            });
         }
         if ui.button("Cancel").clicked() || esc {
             choice = Choice::Close;

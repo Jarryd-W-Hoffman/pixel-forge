@@ -47,6 +47,14 @@
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Redo |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Export PNG at the last scale |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | Export animation (GIF or sprite sheet) |
+
+## Animation
+
+| Shortcut | Does |
+| --- | --- |
+| <kbd>P</kbd> | Play or pause |
+| <kbd>,</kbd> / <kbd>.</kbd> | Previous / next frame (wraps around) |
 
 ## View
 

@@ -3,7 +3,8 @@
 <p align="center">
     <strong>A fast, focused desktop editor for pixel art.</strong><br>
     One small native binary, written in Rust. Draw with pixel-perfect pencils, shapes, fills and mirroring,<br>
-    move things around with selections, save projects, and export crisp, scaled PNGs.
+    move things around with selections, stack layers, animate frames,<br>
+    save projects, and export crisp PNGs, GIFs and sprite sheets.
 </p>
 
 <p align="center">
@@ -98,10 +99,21 @@
     <img src="docs/manual/images/resize-dialog.png" alt="The Canvas size dialog growing a 32×32 canvas to 48×40, anchored at the bottom centre." width="700">
 </p>
 
+### 🎞️ Layers and animation
+
+- **Layers** with visibility, lock, opacity and names. Add, duplicate, reorder, delete and merge down.
+- **Frames** on a timeline with thumbnails, each with its own duration. Duplicate a frame and change what moves.
+- **Onion skin** shows the previous and next frames faintly, tinted red and blue, and **playback** loops the animation at its real speed.
+
+<p align="center">
+    <img src="docs/manual/images/animation.png" alt="A six-frame bouncing ball on the timeline, with onion skin showing the frames before and after the current one." width="700">
+</p>
+
 ### ↩️ Undo and export
 
-- **Undo everything:** every stroke, shape, fill, move, flip and resize is one step, and the last 200 steps are kept.
+- **Undo everything:** every stroke, shape, fill, move, flip, resize and layer or frame change is one step. The last 200 steps are kept, up to 256 MB.
 - **PNG export** at 1×, 2×, 4×, 8× or 16×, scaled with hard pixel edges and keeping transparency.
+- **Animated GIF** (looping, with each frame's timing) and **sprite sheet** export, laid out in as many columns as you like.
 
 ## User manual
 
@@ -111,12 +123,12 @@ The features above are the short version. The **[user manual](docs/manual/README
 | --- | --- | --- |
 | [Getting started](docs/manual/01-getting-started.md) | [Projects and files](docs/manual/02-projects-and-files.md) | [The canvas](docs/manual/03-canvas.md) |
 | [Drawing](docs/manual/04-drawing.md) | [Fills and shapes](docs/manual/05-fills-and-shapes.md) | [Mirror drawing](docs/manual/06-mirror.md) |
-| [Colour](docs/manual/07-colour.md) | [Selections and the clipboard](docs/manual/08-selections.md) | [Undo and redo](docs/manual/09-undo.md) |
-| [Exporting](docs/manual/10-exporting.md) | [Keyboard shortcuts](docs/manual/11-shortcuts.md) | |
+| [Colour](docs/manual/07-colour.md) | [Selections and the clipboard](docs/manual/08-selections.md) | [Layers and animation](docs/manual/09-layers-and-animation.md) |
+| [Undo and redo](docs/manual/10-undo.md) | [Exporting](docs/manual/11-exporting.md) | [Keyboard shortcuts](docs/manual/12-shortcuts.md) |
 
 ## Keyboard shortcuts
 
-`Ctrl` is <kbd>⌘</kbd> on macOS. The [full list](docs/manual/11-shortcuts.md) is in the manual.
+`Ctrl` is <kbd>⌘</kbd> on macOS. The [full list](docs/manual/12-shortcuts.md) is in the manual.
 
 | Key | Tool | | Shortcut | Action |
 | --- | --- | --- | --- | --- |
@@ -125,10 +137,11 @@ The features above are the short version. The **[user manual](docs/manual/README
 | <kbd>G</kbd> | Fill | | <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd> | Cut, copy, paste |
 | <kbd>L</kbd> | Line | | <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>D</kbd> | Select all, deselect |
 | <kbd>U</kbd> | Rectangle | | <kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>Ctrl</kbd>+<kbd>O</kbd> / <kbd>Ctrl</kbd>+<kbd>N</kbd> | Save, open, new |
-| <kbd>O</kbd> | Ellipse | | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Export PNG again |
+| <kbd>O</kbd> | Ellipse | | <kbd>Ctrl</kbd>+<kbd>E</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | Export PNG again, export animation |
 | <kbd>I</kbd> | Eyedropper | | <kbd>[</kbd> <kbd>]</kbd> | Brush size |
 | <kbd>M</kbd> | Select | | <kbd>X</kbd> | Swap colours |
 | <kbd>H</kbd> | Pan | | <kbd>0</kbd> / <kbd>#</kbd> | Fit to window, toggle grid |
+| | | | <kbd>P</kbd> / <kbd>,</kbd> <kbd>.</kbd> | Play, previous / next frame |
 
 ## Getting started
 
@@ -165,7 +178,7 @@ The binary is self-contained: copy it anywhere on your `PATH`.
 | --- | --- |
 | Language | [Rust](https://www.rust-lang.org), stable, 2021 edition |
 | Window and UI | [eframe / egui](https://github.com/emilk/egui) 0.38, the OpenGL (glow) renderer, native Wayland and X11 |
-| Images | [`image`](https://crates.io/crates/image) for PNG |
+| Images | [`image`](https://crates.io/crates/image) for PNG, [`gif`](https://crates.io/crates/gif) for animated GIFs |
 | File dialogs | [`rfd`](https://crates.io/crates/rfd) through the XDG desktop portal (no GTK needed) |
 | Projects | [`serde`](https://serde.rs) JSON, gzipped with [`flate2`](https://crates.io/crates/flate2), pixels as base64 |
 
@@ -173,8 +186,13 @@ The binary is self-contained: copy it anywhere on your `PATH`.
 flowchart TD
     main["main.rs<br/>window + event loop"] --> app["app.rs<br/>state, panels, menus, shortcuts"]
     app --> canvas["canvas.rs<br/>view transform, rendering,<br/>pointer routing"]
+    app --> panels["panels.rs<br/>layers panel, timeline"]
+    panels --> timeline["timeline.rs<br/>layer + frame ops, playback"]
+    timeline --> anim["anim.rs<br/>onion skin, timing"]
+    canvas --> anim
+    anim --> document
     app --> files["files.rs + dialogs.rs<br/>new, open, save, resize,<br/>autosave, unsaved prompt"]
-    files --> io["io.rs<br/>.pxf format, PNG<br/>import + export"]
+    files --> io["io.rs<br/>.pxf, PNG import/export,<br/>GIF, sprite sheet"]
     files --> settings["settings.rs<br/>recent files, autosave"]
     canvas --> edit["edit.rs<br/>tool gestures, selection,<br/>clipboard, flips"]
     edit --> raster["raster.rs<br/>lines, shapes, stamps,<br/>flood fill"]
@@ -188,7 +206,7 @@ flowchart TD
     app --> icons["icons.rs<br/>painted pixel icons"]
 ```
 
-The design keeps **pure logic apart from the UI**. `raster`, `document`, `history`, `selection`, `palette`, `io` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
+The design keeps **pure logic apart from the UI**. `raster`, `document`, `history`, `selection`, `palette`, `anim`, `io` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
 
 Each frame works like this:
 
@@ -206,7 +224,7 @@ sequenceDiagram
     Canvas->>Canvas: zoom / pan
     Canvas->>Edit: press / drag / release (pixel coords)
     Edit->>Doc: write pixels, set dirty
-    Canvas->>Doc: composite() if dirty
+    Canvas->>Doc: composite() if dirty (+ onion skin)
     Canvas->>GPU: upload once, draw with nearest filtering
 ```
 
@@ -233,8 +251,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M0 | Window, canvas, zoom and pan, pencil and eraser, PNG export | ✅ Done |
 | M1 | Fill, shapes, eyedropper, selections, clipboard, mirroring, pixel-perfect pencil | ✅ Done |
 | M2 | Saving and opening projects (`.pxf`), new canvas sizes, resize, autosave and recovery, recent files, palette files | ✅ Done |
-| M3 | Layers (visibility, opacity, lock, reorder, merge), animation frames, onion skin, playback, GIF and sprite-sheet export | 🔜 Next |
-| M4 | App icon, release builds and a desktop launcher | Planned |
+| M3 | Layers (visibility, opacity, lock, reorder, merge), animation frames, onion skin, playback, GIF and sprite-sheet export | ✅ Done |
+| M4 | App icon, release builds and a desktop launcher | 🔜 Next |
 
 ## Development
 

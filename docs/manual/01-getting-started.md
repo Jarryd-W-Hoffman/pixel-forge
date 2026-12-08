@@ -76,6 +76,10 @@ flowchart LR
 | **Timeline** | A thumbnail of every [animation frame](09-layers-and-animation.md#how-animation-works), with playback, frame duration and onion skin. |
 | **Status bar** | The pixel under the pointer and its exact colour, the canvas size, the zoom level, the current tool, the current layer and frame, the selection, and short messages such as "Exported …". |
 
+**Help → About Pixel Forge** shows the version and the shortcuts you'll use most:
+
+![The About dialog: the anvil icon, the version, and the essential shortcuts.](images/about.png)
+
 ## Draw your first sprite
 
 Pixel Forge opens with a blank, transparent 32×32 canvas. (If it closed unexpectedly last time, it first offers to [recover your unsaved work](02-projects-and-files.md#autosave-and-recovery).)

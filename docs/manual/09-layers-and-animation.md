@@ -58,8 +58,8 @@ The timeline runs along the bottom of the window. Drag its top edge to make it t
 | Part | What it shows |
 | --- | --- |
 | **Toolbar** | Play, previous and next frame, the **Loop** to play, the current frame's **Duration**, **Onion skin** and **Preview** |
-| **Actions** | Buttons for frames (New, Duplicate, Duplicate linked, Delete, ◀ ▶ to move), layers (New, Duplicate, Delete, ▲ ▼ to move, Merge down), and **New tag** |
-| **Tag bar** | A coloured bar over each tag's frames, with its name and loop direction (→ ← ↔) |
+| **Actions** | Buttons for frames (New, Duplicate, Duplicate linked, Delete, Move left, Move right), layers (New, Duplicate, Delete, Up, Down, Merge down), and **New tag** |
+| **Tag bar** | A coloured bar over each tag's frames, with its name and loop direction (» forward, « reverse, «» ping-pong) |
 | **Frame numbers** | The current frame is bright, and a selected range is highlighted |
 | **Layer rows** | Top layer first. Each row has an eye, a padlock, the name, and one cel per frame |
 
@@ -76,6 +76,8 @@ Each cel is drawn as a dot:
 Rest the pointer on a cel, frame number or tag for details.
 
 ## Layers
+
+![The potion on four layers: a locked Background, the Potion, Sparkles at 70% (the current layer) and a hidden Sketch.](images/layers.png)
 
 | To | Do |
 | --- | --- |
@@ -96,7 +98,7 @@ You can't paint on a **locked** or **hidden** layer. Pixel Forge tells you why i
 2. **Duplicate** copies the current frame with its own pixels. This is usually the quickest way to animate: copy, then change what moves.
 3. **Duplicate linked** copies the current frame with every cel linked to the original. Use it for held poses, or as a start you'll unlink layer by layer.
 4. Click a frame number or a cel, or press <kbd>,</kbd> and <kbd>.</kbd>, to move between frames. <kbd>Shift</kbd>-click a frame number to select a range of frames.
-5. **◀** and **▶** move the current frame left and right. **Delete** removes it.
+5. **Move left** and **Move right** reorder the current frame. **Delete** removes it.
 6. Set **Duration** in milliseconds (10 to 10,000). The frames per second are shown next to it. **All frames** gives every frame the same duration.
 
 Right-clicking a frame number offers the same actions.

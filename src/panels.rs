@@ -26,9 +26,9 @@ fn rgb(c: [u8; 4]) -> Color32 {
 
 fn arrow(d: Direction) -> &'static str {
     match d {
-        Direction::Forward => "→",
-        Direction::Reverse => "←",
-        Direction::PingPong => "↔",
+        Direction::Forward => "»",
+        Direction::Reverse => "«",
+        Direction::PingPong => "«»",
     }
 }
 
@@ -193,15 +193,13 @@ impl App {
                 self.delete_frame();
             }
             if ui
-                .add_enabled(self.frame > 0, egui::Button::new("◀").small())
-                .on_hover_text("Move the frame left")
+                .add_enabled(self.frame > 0, egui::Button::new("Move left").small())
                 .clicked()
             {
                 self.move_frame(false);
             }
             if ui
-                .add_enabled(self.frame + 1 < n, egui::Button::new("▶").small())
-                .on_hover_text("Move the frame right")
+                .add_enabled(self.frame + 1 < n, egui::Button::new("Move right").small())
                 .clicked()
             {
                 self.move_frame(true);
@@ -225,15 +223,13 @@ impl App {
                 self.delete_layer();
             }
             if ui
-                .add_enabled(self.layer + 1 < layers, egui::Button::new("▲").small())
-                .on_hover_text("Move the layer up")
+                .add_enabled(self.layer + 1 < layers, egui::Button::new("Up").small())
                 .clicked()
             {
                 self.move_layer(true);
             }
             if ui
-                .add_enabled(self.layer > 0, egui::Button::new("▼").small())
-                .on_hover_text("Move the layer down")
+                .add_enabled(self.layer > 0, egui::Button::new("Down").small())
                 .clicked()
             {
                 self.move_layer(false);
@@ -316,7 +312,7 @@ impl App {
                 } else {
                     Color32::from_gray(80)
                 };
-                icons::paint_bitmap(&painter, b.shrink(5.0), bitmap, fg);
+                icons::paint_bitmap(&painter, b, bitmap, fg);
                 if resp.on_hover_text(tip).clicked() {
                     if i == 0 {
                         self.toggle_visible(layer);

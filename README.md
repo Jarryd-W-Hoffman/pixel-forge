@@ -287,7 +287,7 @@ CI runs all three on every push and pull request. The release workflow builds an
 | `cargo run` | Run a development build. Dependencies are optimised even in dev builds, so it stays responsive. |
 | `PF_DEMO=1 cargo run` | Open the demo potion sprite instead of a blank canvas |
 | `PF_SCENE=mirror cargo run` | Open one of the manual's screenshot scenes ([list](src/devshot.rs)) |
-| `./scripts/screenshots.sh` | Re-render every screenshot in [`docs/manual/images`](docs/manual/images) |
+| `./scripts/screenshots.sh` | Re-render every screenshot in [`docs/manual/images`](docs/manual/images). With `xvfb` installed it renders into a virtual display, so it works with the screen locked. |
 | `pixel-forge --write-icons DIR` | Write the app icon as PNGs from 16 to 512 px (the art is in [`src/appicon.rs`](src/appicon.rs)) |
 | `git tag v0.2.0 && git push --tags` | Build every platform and publish a GitHub release ([workflow](.github/workflows/release.yml)) |
 

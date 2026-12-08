@@ -1,14 +1,17 @@
 mod app;
 mod canvas;
 mod devshot;
+mod dialogs;
 mod document;
 mod edit;
+mod files;
 mod history;
 mod icons;
 mod io;
 mod palette;
 mod raster;
 mod selection;
+mod settings;
 mod tools;
 
 fn main() -> eframe::Result {

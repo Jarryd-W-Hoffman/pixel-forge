@@ -113,6 +113,36 @@ impl Document {
         }
     }
 
+    /// Change the canvas size, keeping pixels in place relative to
+    /// `anchor` (0 = left/top, 1 = centre, 2 = right/bottom). Growing adds
+    /// transparency; shrinking crops.
+    pub fn resize(&mut self, width: u32, height: u32, anchor: (u8, u8)) {
+        let dx = (width as i32 - self.width as i32) * anchor.0 as i32 / 2;
+        let dy = (height as i32 - self.height as i32) * anchor.1 as i32 / 2;
+        let (ow, oh) = (self.width as i32, self.height as i32);
+        for frame in &mut self.frames {
+            for buf in &mut frame.layers {
+                let mut out = vec![TRANSPARENT; (width * height) as usize];
+                for y in 0..oh {
+                    let ny = y + dy;
+                    if ny < 0 || ny >= height as i32 {
+                        continue;
+                    }
+                    for x in 0..ow {
+                        let nx = x + dx;
+                        if nx >= 0 && nx < width as i32 {
+                            out[(ny as u32 * width + nx as u32) as usize] =
+                                buf[(y * ow + x) as usize];
+                        }
+                    }
+                }
+                *buf = out;
+            }
+        }
+        self.width = width;
+        self.height = height;
+    }
+
     /// Composite visible layers of `frame` bottom-to-top (layer 0 is bottom).
     pub fn composite(&self, frame: usize) -> Vec<Rgba> {
         let mut out = vec![TRANSPARENT; self.len()];
@@ -193,6 +223,25 @@ mod tests {
             [10, 20, 30, 128]
         );
         assert_eq!(blend([1, 2, 3, 4], [9, 9, 9, 0], 255), [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn resize_grows_and_crops_around_anchor() {
+        let mut d = Document::new(2, 2);
+        d.buffer_mut(0, 0)[0] = [9, 9, 9, 255]; // (0,0)
+        let mut grown = d.clone();
+        grown.resize(4, 4, (1, 1)); // centred: shifts by (1,1)
+        assert_eq!(grown.buffer(0, 0).len(), 16);
+        assert_eq!(grown.buffer(0, 0)[5], [9, 9, 9, 255]);
+        let mut br = d.clone();
+        br.resize(4, 4, (2, 2)); // anchored bottom-right: shifts by (2,2)
+        assert_eq!(br.buffer(0, 0)[10], [9, 9, 9, 255]);
+        let mut cropped = d.clone();
+        cropped.resize(1, 1, (2, 2)); // keep bottom-right pixel only
+        assert_eq!(cropped.buffer(0, 0), &[TRANSPARENT]);
+        let mut tl = d;
+        tl.resize(1, 1, (0, 0));
+        assert_eq!(tl.buffer(0, 0), &[[9, 9, 9, 255]]);
     }
 
     #[test]

@@ -531,6 +531,11 @@ impl App {
                     self.view.fit_pending = true;
                 }
             });
+            ui.menu_button("Help", |ui| {
+                if ui.button("About Pixel Forge").clicked() {
+                    self.dialog = Some(Dialog::About);
+                }
+            });
         });
     }
 

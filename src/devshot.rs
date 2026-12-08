@@ -19,7 +19,7 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 17] = [
+pub const SCENES: [&str; 18] = [
     "workspace",
     "zoomed-out",
     "brushes",
@@ -37,6 +37,7 @@ pub const SCENES: [&str; 17] = [
     "layers",
     "animation",
     "export-dialog",
+    "about",
 ];
 
 pub fn demo_requested() -> bool {
@@ -301,6 +302,7 @@ pub fn scene(name: &str) -> App {
                 path: None,
             })));
         }
+        "about" => app.dialog = Some(Dialog::About),
         "export-dialog" => {
             app.dialog = Some(Dialog::ExportAnimation {
                 gif: false,

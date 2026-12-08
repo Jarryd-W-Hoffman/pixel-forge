@@ -41,6 +41,7 @@ impl App {
                     anchor,
                 } => resize_ui(self, ui, width, height, anchor, enter, esc),
                 Dialog::Recover(_) => recover_ui(ui, enter, esc),
+                Dialog::About => about_ui(ui, enter, esc),
                 Dialog::ExportAnimation {
                     gif,
                     scale,
@@ -273,6 +274,58 @@ fn export_ui(
         }
     });
     choice
+}
+
+/// The essentials; the manual has the full list.
+const ABOUT_KEYS: [(&str, &str); 8] = [
+    ("B E G L U O I M H", "tools"),
+    ("Ctrl+N / O / S", "new, open, save"),
+    ("Ctrl+Z / Ctrl+Shift+Z", "undo, redo"),
+    ("Ctrl+E / Ctrl+Shift+E", "export PNG, animation"),
+    ("[ ]", "brush size"),
+    ("X", "swap colours"),
+    ("P  ,  .", "play, previous, next frame"),
+    ("0  #", "fit, grid"),
+];
+
+fn about_ui(ui: &mut egui::Ui, enter: bool, esc: bool) -> Choice {
+    ui.horizontal(|ui| {
+        let px = 4.0;
+        let n = crate::appicon::SIZE as usize;
+        let (rect, _) = ui.allocate_exact_size(Vec2::splat(px * n as f32), Sense::hover());
+        for (i, c) in crate::appicon::pixels().into_iter().enumerate() {
+            if c[3] > 0 {
+                let min = rect.min + Vec2::new((i % n) as f32, (i / n) as f32) * px;
+                ui.painter().rect_filled(
+                    egui::Rect::from_min_size(min, Vec2::splat(px)),
+                    0.0,
+                    Color32::from_rgb(c[0], c[1], c[2]),
+                );
+            }
+        }
+        ui.add_space(8.0);
+        ui.vertical(|ui| {
+            ui.heading("Pixel Forge");
+            ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
+            ui.weak("A desktop pixel art editor. MIT licence.");
+        });
+    });
+    ui.add_space(10.0);
+    egui::Grid::new("about-keys").num_columns(2).show(ui, |ui| {
+        for (k, what) in ABOUT_KEYS {
+            ui.monospace(k);
+            ui.label(what);
+            ui.end_row();
+        }
+    });
+    ui.add_space(6.0);
+    ui.weak("Every shortcut is in the user manual, under docs/manual.");
+    ui.add_space(10.0);
+    if ui.button("Close").clicked() || enter || esc {
+        Choice::Close
+    } else {
+        Choice::Keep
+    }
 }
 
 fn recover_ui(ui: &mut egui::Ui, enter: bool, esc: bool) -> Choice {

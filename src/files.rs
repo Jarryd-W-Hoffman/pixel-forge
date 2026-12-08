@@ -77,6 +77,16 @@ pub enum Dialog {
         /// The hex field as typed.
         hex: String,
     },
+    Transform {
+        degrees: f32,
+        percent: f32,
+        how: crate::transform::Resample,
+    },
+    Outline {
+        colour: crate::document::Rgba,
+        place: crate::transform::OutlinePlace,
+        shape: crate::transform::OutlineShape,
+    },
     /// Download a palette from Lospec.
     Lospec {
         input: String,
@@ -338,6 +348,7 @@ impl App {
         let (w, h) = (self.doc.width, self.doc.height);
         if self
             .selection
+            .as_ref()
             .is_some_and(|s| s.x + s.w > w as i32 || s.y + s.h > h as i32)
         {
             self.selection = None;

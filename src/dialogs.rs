@@ -8,6 +8,7 @@ use crate::document::Rgba;
 use crate::files::{Dialog, Pending};
 use crate::io::MAX_SIZE;
 use crate::settings;
+use crate::transform::{OutlinePlace, OutlineShape, Resample};
 
 const PRESETS: [u32; 6] = [16, 32, 48, 64, 128, 256];
 
@@ -71,6 +72,16 @@ impl App {
                 Dialog::EditColour { index, colour, hex } => {
                     edit_colour_ui(self, ui, *index, colour, hex, enter, esc)
                 }
+                Dialog::Transform {
+                    degrees,
+                    percent,
+                    how,
+                } => transform_ui(self, ui, degrees, percent, how, enter, esc),
+                Dialog::Outline {
+                    colour,
+                    place,
+                    shape,
+                } => outline_ui(self, ui, colour, place, shape, enter, esc),
                 Dialog::Lospec { input, error } => lospec_ui(self, ui, input, error, enter, esc),
             }
         });
@@ -609,6 +620,138 @@ fn lospec_ui(
         }
         if ui.button("Cancel").clicked() || esc {
             app.lospec_job = None; // the thread finishes on its own
+            choice = Choice::Close;
+        }
+    });
+    choice
+}
+
+#[allow(clippy::too_many_arguments)]
+fn transform_ui(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    degrees: &mut f32,
+    percent: &mut f32,
+    how: &mut Resample,
+    enter: bool,
+    esc: bool,
+) -> Choice {
+    let target = if app.selection.is_some() || app.floating.is_some() {
+        "the selection"
+    } else {
+        "the layer"
+    };
+    ui.heading("Rotate and scale");
+    ui.add_space(4.0);
+    ui.weak(format!(
+        "Transforms {target}; the result floats so you can place it."
+    ));
+    ui.add_space(6.0);
+    egui::Grid::new("transform-fields")
+        .num_columns(2)
+        .spacing([12.0, 8.0])
+        .show(ui, |ui| {
+            ui.label("Rotate");
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::Slider::new(degrees, -180.0..=180.0)
+                        .suffix("°")
+                        .step_by(1.0),
+                );
+                for a in [-90.0, 45.0, 90.0] {
+                    if ui.small_button(format!("{a:+}°")).clicked() {
+                        *degrees = a;
+                    }
+                }
+            });
+            ui.end_row();
+            ui.label("Scale");
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::Slider::new(percent, 10.0..=800.0)
+                        .suffix("%")
+                        .logarithmic(true),
+                );
+                for p in [50.0, 200.0] {
+                    if ui.small_button(format!("{p}%")).clicked() {
+                        *percent = p;
+                    }
+                }
+            });
+            ui.end_row();
+            ui.label("Pixels");
+            ui.horizontal(|ui| {
+                for r in [Resample::RotSprite, Resample::Nearest] {
+                    ui.selectable_value(how, r, r.label());
+                }
+            });
+            ui.end_row();
+        });
+    ui.weak(match how {
+        Resample::RotSprite => "RotSprite smooths the art before turning it, so lines stay clean.",
+        Resample::Nearest => "Nearest neighbour copies the closest pixel: quick, but jagged.",
+    });
+    ui.add_space(12.0);
+    let mut choice = Choice::Keep;
+    ui.horizontal(|ui| {
+        if ui.button(RichText::new("Apply").strong()).clicked() || enter {
+            let (d, s, r) = (*degrees, *percent / 100.0, *how);
+            app.transform(|px, w, h| crate::transform::rotate_scale(px, w, h, d, s, r));
+            choice = Choice::Close;
+        }
+        if ui.button("Cancel").clicked() || esc {
+            choice = Choice::Close;
+        }
+    });
+    choice
+}
+
+fn outline_ui(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    colour: &mut Rgba,
+    place: &mut OutlinePlace,
+    shape: &mut OutlineShape,
+    enter: bool,
+    esc: bool,
+) -> Choice {
+    ui.heading("Outline");
+    ui.add_space(6.0);
+    egui::Grid::new("outline-fields")
+        .num_columns(2)
+        .spacing([12.0, 8.0])
+        .show(ui, |ui| {
+            ui.label("Colour");
+            ui.horizontal(|ui| colour_button(ui, colour));
+            ui.end_row();
+            ui.label("Place");
+            ui.horizontal(|ui| {
+                ui.selectable_value(place, OutlinePlace::Outside, "Outside")
+                    .on_hover_text("Around the art, on the clear pixels touching it");
+                ui.selectable_value(place, OutlinePlace::Inside, "Inside")
+                    .on_hover_text("On the art's own edge pixels");
+            });
+            ui.end_row();
+            ui.label("Corners");
+            ui.horizontal(|ui| {
+                ui.selectable_value(shape, OutlineShape::Round, "Round")
+                    .on_hover_text("Only pixels touching up, down, left or right");
+                ui.selectable_value(shape, OutlineShape::Square, "Square")
+                    .on_hover_text("Diagonal neighbours too");
+            });
+            ui.end_row();
+        });
+    if app.selection.is_some() {
+        ui.weak("Only inside the selection.");
+    }
+    ui.add_space(12.0);
+    let mut choice = Choice::Keep;
+    ui.horizontal(|ui| {
+        if ui.button(RichText::new("Outline").strong()).clicked() || enter {
+            app.outline(*colour, *place, *shape);
+            choice = Choice::Close;
+        }
+        if ui.button("Cancel").clicked() || esc {
             choice = Choice::Close;
         }
     });

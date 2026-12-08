@@ -11,6 +11,7 @@
 | <kbd>G</kbd> | Fill | <kbd>M</kbd> | Select |
 | <kbd>L</kbd> | Line | <kbd>H</kbd> | Pan |
 | <kbd>U</kbd> | Rectangle | <kbd>D</kbd> | Gradient |
+| <kbd>Q</kbd> | Lasso | <kbd>W</kbd> | Magic wand |
 
 ## Drawing
 
@@ -31,6 +32,8 @@
 | Shortcut | Does |
 | --- | --- |
 | <kbd>Ctrl</kbd>+<kbd>A</kbd> | Select all |
+| <kbd>Shift</kbd> while selecting | Add to the selection |
+| <kbd>Alt</kbd> while selecting | Subtract from the selection |
 | <kbd>Ctrl</kbd>+<kbd>D</kbd> or <kbd>Esc</kbd> | Deselect (committing a floating selection) |
 | <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd> | Cut / copy / paste |
 | <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Clear the selection |

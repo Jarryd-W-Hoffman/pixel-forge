@@ -62,6 +62,23 @@ Press <kbd>0</kbd>, or choose **View → Fit to window**. Pixel Forge picks the 
 
 Thin lines between pixels appear from **6×** upward, when they help you count pixels rather than cluttering the view. Press <kbd>#</kbd>, or use **View → Pixel grid**, to turn them off and on. Only the lines inside the visible part of the canvas are drawn, so the grid stays cheap even on big canvases.
 
+## Tiled preview
+
+For seamless textures and tiles, **View → Tiled preview** repeats the canvas around itself, **Horizontal**ly, **Vertical**ly or **Both** ways. The copies are drawn a little dimmer so you can see where the real canvas is.
+
+![A 16×16 brick tile in tiled preview: the copies around it show the pattern repeating without seams.](images/tiled.png)
+
+In tiled preview, **drawing wraps**: paint on a copy, or off one edge of the canvas, and the pixels land on the canvas where they'd appear in the repeat. A line drawn off the right edge carries on from the left, and a big brush at a corner paints all four corners. Fill, gradients and the eyedropper wrap too. So you can draw across the seam as if it weren't there.
+
+```text
+wrap(x, y):                           // for each tiled axis
+    x = x mod width                   // always 0 … width − 1, even for negative x
+    y = y mod height
+plot(p) = plot each brush pixel at wrap(pixel)
+```
+
+Gestures keep the real positions while you drag and only wrap each pixel as it's drawn, so a line that crosses the edge stays one continuous line.
+
 ## Transparency
 
 Transparent pixels show a grey checkerboard. Its squares are always 8 screen points, whatever the zoom, so you can tell a transparent area from a grey one at a glance. Exported PNGs keep the transparency.
@@ -82,4 +99,5 @@ Transparent pixels show a grey checkerboard. Its squares are always 8 screen poi
 
 - **Check your work small.** Zoom out to 1× or 2× now and then. Pixel art is made big but seen small.
 - **Hide the grid** (<kbd>#</kbd>) to judge shapes and colours without the lines in the way.
-- The pointer turns into a **crosshair** over the canvas, a **hand** while panning, and a **move** cursor over a selection with the select tool.
+- The pointer turns into a **crosshair** over the canvas, a **hand** while panning, and a **move** cursor over a selection with the select or lasso tool.
+- **Making a tile?** Turn on tiled preview first and zoom out a step: seams and repeating blobs are easy to spot in the copies.

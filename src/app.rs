@@ -59,6 +59,7 @@ pub struct App {
     pub clipboard: Option<(Clip, Point)>,
 
     pub view: View,
+    pub tiled: canvas::Tiled,
     pub show_grid: bool,
     pub export_scale: u32,
 
@@ -145,6 +146,7 @@ impl App {
             floating: None,
             clipboard: None,
             view: View::default(),
+            tiled: canvas::Tiled::Off,
             show_grid: true,
             export_scale: 8,
             onion: true,
@@ -221,7 +223,7 @@ impl App {
     }
 
     fn set_tool(&mut self, tool: Tool) {
-        if tool != Tool::Select {
+        if !tool.selects() {
             self.commit_floating();
         }
         self.tool = tool;
@@ -552,6 +554,38 @@ impl App {
                 if ui.button(format!("Flip {target} vertically")).clicked() {
                     self.flip(false);
                 }
+                if ui
+                    .button(format!("Rotate {target} 90° clockwise"))
+                    .clicked()
+                {
+                    self.transform(|px, w, h| crate::transform::rotate90(px, w, h, true));
+                }
+                if ui
+                    .button(format!("Rotate {target} 90° anticlockwise"))
+                    .clicked()
+                {
+                    self.transform(|px, w, h| crate::transform::rotate90(px, w, h, false));
+                }
+                if ui.button(format!("Rotate {target} 180°")).clicked() {
+                    self.transform(|px, w, h| {
+                        let how = crate::transform::Resample::RotSprite;
+                        crate::transform::rotate_scale(px, w, h, 180.0, 1.0, how)
+                    });
+                }
+                if ui.button(format!("Rotate and scale {target}…")).clicked() {
+                    self.dialog = Some(Dialog::Transform {
+                        degrees: 0.0,
+                        percent: 100.0,
+                        how: crate::transform::Resample::RotSprite,
+                    });
+                }
+                if ui.button("Outline…").clicked() {
+                    self.dialog = Some(Dialog::Outline {
+                        colour: self.primary,
+                        place: crate::transform::OutlinePlace::Outside,
+                        shape: crate::transform::OutlineShape::Round,
+                    });
+                }
                 ui.separator();
                 if ui.button("Canvas size…").clicked() {
                     self.dialog = Some(Dialog::Resize {
@@ -615,6 +649,16 @@ impl App {
                 if ui.button("Fit to window  (0)").clicked() {
                     self.view.fit_pending = true;
                 }
+                ui.menu_button("Tiled preview", |ui| {
+                    for t in canvas::Tiled::ALL {
+                        if ui.radio(self.tiled == t, t.label()).clicked() {
+                            self.tiled = t;
+                            ui.close();
+                        }
+                    }
+                })
+                .response
+                .on_hover_text("Repeat the canvas around itself; painting wraps across the edges");
                 let mut open = self.preview.is_some();
                 if ui.checkbox(&mut open, "Preview window").changed() {
                     let now = ui.input(|i| i.time);
@@ -817,9 +861,20 @@ impl App {
             ui.add(egui::Slider::new(&mut self.opts.fill_tolerance, 0..=255).text("tolerance"));
             ui.checkbox(&mut self.opts.fill_contiguous, "Contiguous");
         }
-        if t == Tool::Select {
+        if t == Tool::Wand {
+            ui.add(egui::Slider::new(&mut self.opts.fill_tolerance, 0..=255).text("tolerance"));
+            ui.checkbox(&mut self.opts.fill_contiguous, "Contiguous")
+                .on_hover_text("Off: every pixel of a similar colour, anywhere");
+        }
+        if t.selects() {
+            ui.weak(match t {
+                Tool::Lasso => "Draw a loop around the pixels.",
+                Tool::Wand => "Click a colour to select it\n(the same pixels Fill would fill).",
+                _ => "Drag a rectangle.",
+            });
             ui.weak(
-                "Drag to select, drag inside to move.\n\
+                "Shift: add, Alt: subtract.\n\
+                 Drag inside to move.\n\
                  Arrows nudge, Enter commits,\n\
                  Del clears, Esc deselects.",
             );
@@ -868,7 +923,7 @@ impl App {
                 self.frame + 1,
                 self.doc.frames.len()
             ));
-            if let Some(s) = self.selection {
+            if let Some(s) = &self.selection {
                 ui.separator();
                 ui.monospace(format!("sel {}×{} @ {},{}", s.w, s.h, s.x, s.y));
             }

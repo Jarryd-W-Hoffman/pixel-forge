@@ -78,16 +78,20 @@
 
 ### ⬚ Selections
 
-- **Select, move and nudge:** drag a marquee, then drag inside it to pick the pixels up. Arrow keys move them a pixel at a time, or 8 with <kbd>Shift</kbd>.
+- **Rectangle, lasso and magic wand**, combined freely: <kbd>Shift</kbd> adds, <kbd>Alt</kbd> subtracts.
+- **Move and nudge:** drag inside a selection to pick the pixels up. Arrow keys move them a pixel at a time, or 8 with <kbd>Shift</kbd>.
+- **RotSprite rotate and scale:** turn art by any angle and keep lines clean and one pixel wide, plus exact quarter turns.
+- **Outline** sprites inside or out, with round or square corners.
 - **Cut, copy, paste, delete and flip**, with the system clipboard as well as Pixel Forge's own.
 - **Paint inside the lines:** while there's a selection, drawing tools only touch the pixels inside it.
 
 <p align="center">
-    <img src="docs/manual/images/floating.png" alt="The potion's cork lifted out of the sprite and moved to the right, inside a dashed marching-ants selection." width="700">
+    <img src="docs/manual/images/rotsprite.png" alt="The potion sprite rotated 30 degrees two ways: nearest neighbour on the left with ragged edges, RotSprite on the right with clean one-pixel outlines." width="700">
 </p>
 
 ### 🔍 Canvas
 
+- **Tiled preview** for seamless textures: the canvas repeats around itself, and painting wraps across the edges.
 - **Crisp zoom** from 1× to 128×, centred on the pointer. You can pan with the middle button, <kbd>Space</kbd>+drag or the hand tool.
 - **A pixel grid** that appears once pixels are big enough to need it, plus a checkerboard that shows transparency.
 - **A status bar** with the pixel under the pointer, its exact colour, the canvas size, the zoom and the selection.
@@ -166,7 +170,7 @@ The features above are the short version. The **[user manual](docs/manual/README
 | <kbd>U</kbd> | Rectangle | | <kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>Ctrl</kbd>+<kbd>O</kbd> / <kbd>Ctrl</kbd>+<kbd>N</kbd> | Save, open, new |
 | <kbd>O</kbd> | Ellipse | | <kbd>Ctrl</kbd>+<kbd>E</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | Export PNG again, export animation |
 | <kbd>I</kbd> | Eyedropper | | <kbd>[</kbd> <kbd>]</kbd> | Brush size |
-| <kbd>M</kbd> | Select | | <kbd>X</kbd> | Swap colours |
+| <kbd>M</kbd> / <kbd>Q</kbd> / <kbd>W</kbd> | Select, lasso, magic wand | | <kbd>X</kbd> | Swap colours |
 | <kbd>H</kbd> | Pan | | <kbd>0</kbd> / <kbd>#</kbd> | Fit to window, toggle grid |
 | <kbd>D</kbd> | Gradient | | <kbd>P</kbd> / <kbd>,</kbd> <kbd>.</kbd> | Play, previous / next frame |
 
@@ -225,7 +229,8 @@ flowchart TD
     files --> settings["settings.rs<br/>recent files, autosave"]
     canvas --> edit["edit.rs<br/>tool gestures, selection,<br/>clipboard, flips"]
     edit --> raster["raster.rs<br/>lines, shapes, stamps,<br/>flood fill"]
-    edit --> selection["selection.rs<br/>marquee, floating pixels"]
+    edit --> selection["selection.rs<br/>masks, lasso, wand,<br/>floating pixels"]
+    edit --> transform["transform.rs<br/>RotSprite, Scale2x,<br/>quarter turns, outline"]
     edit --> history["history.rs<br/>undo patches"]
     edit --> document["document.rs<br/>layers, frames, cels,<br/>image pool, tags"]
     selection --> document
@@ -238,7 +243,7 @@ flowchart TD
     main --> appicon["appicon.rs<br/>app icon, --write-icons"]
 ```
 
-The design keeps **pure logic apart from the UI**. `raster`, `document`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli`, `colour` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
+The design keeps **pure logic apart from the UI**. `raster`, `document`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli`, `colour`, `transform` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
 
 Each frame works like this:
 
@@ -288,8 +293,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M5 | Animation workflow: a layers × frames timeline, per-cel opacity, linked cels, tags with forward, reverse and ping-pong loops, a preview window, and sprite sheet + JSON export in Aseprite's format | ✅ Done |
 | M6 | Switching made painless: open `.aseprite` / `.ase` files, import GIFs and sprite sheets, batch export from the command line | ✅ Done |
 | M7 | Colour: indexed (palette) mode, a shading brush that walks palette ramps, replace colour, dithered gradients, Lospec palettes | ✅ Done |
-| M8 | Selection and transform: lasso, magic wand, RotSprite rotate and scale, outline, tiled preview for seamless textures | 🔜 Next |
-| M9 | Comfort: tabs for several files, preferences and rebindable shortcuts, pen pressure, canvases beyond 1024 px | Planned |
+| M8 | Selection and transform: lasso, magic wand, RotSprite rotate and scale, outline, tiled preview for seamless textures | ✅ Done |
+| M9 | Comfort: tabs for several files, preferences and rebindable shortcuts, pen pressure, canvases beyond 1024 px | 🔜 Next |
 | M10 | Tilemap layers, and a scripting and plugin API | Planned |
 
 ### Where Pixel Forge aims to be different

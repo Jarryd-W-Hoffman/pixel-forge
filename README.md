@@ -183,6 +183,11 @@
 </p>
 
 - **Live mode** exports a moment after each change, and `pixel-forge --sync art/*.pxf` runs every project's sync in CI.
+- **Live preview in a running game:** with the Godot add-on (one button installs it), the game you're running swaps in your art a moment after each stroke: no saving, no restart, the animation keeps playing.
+
+<p align="center">
+    <img src="docs/manual/images/live-game.png" alt="A Godot game running: the bouncing ball as synced (red), then, still running, a moment after it was recoloured blue in Pixel Forge." width="700">
+</p>
 
 ```diff
        "..jjjjjjjj..",
@@ -323,6 +328,7 @@ flowchart TD
     io --> sheet["sheet.rs<br/>sheet layout: trim, pack,<br/>padding, Aseprite JSON"]
     main --> cli["cli.rs<br/>--export batch export,<br/>--script, --sync, --layout"]
     files --> sync["sync.rs + sync_ui.rs<br/>export on save, Godot SpriteFrames,<br/>Unity importer"]
+    sync --> live["live.rs + live_ui.rs<br/>live link to running games<br/>(Godot add-on)"]
     canvas --> normals["normals.rs<br/>normal maps, lighting preview"]
     app --> tilemap["tilemap.rs + tilemap_ui.rs<br/>tilesets, flips, tile mode,<br/>Tiled export"]
     tilemap --> terrain["terrain.rs<br/>auto-tiling terrains"]
@@ -425,6 +431,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M23 | Script editor: write, check, run and save scripts inside the app, with templates, live params, a reference and a console | ✅ Done |
 | M24 | Scripting 3: live preview, more API (drawing, selections, tags, slices, tilemaps, cels), suggestions as you type, sharing and installing scripts | ✅ Done |
 | M25 | Finishing touches: every tooltip, dialog and message translated (German, Spanish, French), interface size, Enter and Tab in dialogs | ✅ Done |
+| M26 | Live preview in a running game: a live link and a Godot add-on that swaps in the art as you draw | ✅ Done |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

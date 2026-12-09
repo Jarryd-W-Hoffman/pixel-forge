@@ -120,10 +120,10 @@ fn general(app: &mut App, ui: &mut egui::Ui) {
             );
             ui.end_row();
         });
-    ui.weak(
+    ui.weak(tr(
         "Pressure works where the system reports it for your pen or touch \
          screen. Pens that act as a mouse draw at full size.",
-    );
+    ));
     if ui.small_button(tr("Reset to defaults")).clicked() {
         app.settings.prefs = Prefs::default();
     }
@@ -348,11 +348,11 @@ fn shortcuts(
                 row(app, ui, action, recording);
             }
             ui.add_space(8.0);
-            ui.weak(
+            ui.weak(tr(
                 "Fixed: arrow keys nudge (Shift: 8 pixels), Ctrl+X / C / V cut, copy \
                  and paste, Space+drag pans, Alt+click picks a colour, Shift and Alt \
                  add to and take from a selection.",
-            );
+            ));
         });
 }
 

@@ -30,6 +30,8 @@ mod icons;
 mod import;
 mod io;
 mod keymap;
+mod live;
+mod live_ui;
 mod look;
 mod normals;
 mod palette;

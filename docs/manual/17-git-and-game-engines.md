@@ -114,6 +114,8 @@ The targets are saved in the `.pxf`, so everyone who opens the project syncs to 
 
 **Live** also exports a moment after each change, without saving. Switch to your game editor and the sprite is already up to date. Godot reloads changed files when its window comes back into focus.
 
+That updates the files. To see the art change in the game *while it runs*, use the [live link](#live-preview-in-a-running-game).
+
 ### Godot
 
 A Godot target writes into a Godot 4 project. Pixel Forge looks in the folders above the `.tres` for `project.godot` to work out the `res://` path of the sheet, so the target must be inside the project. The dialog warns if it isn't.
@@ -171,6 +173,91 @@ In Unity:
 3. Edit the art in Pixel Forge and save: Unity reimports when its window comes back into focus, and the clips update.
 
 Clips are updated, not replaced, and the controller is only made once, so transitions and parameters you add to it are kept. The importer works in Unity 2021.3 and later.
+
+### Live preview in a running game
+
+Run your game, keep drawing, and the sprite changes in the game a moment later. You don't save, re-export or restart, and the animation that's playing keeps playing.
+
+![A Godot game running, twice: on the left the bouncing ball as last synced, red; on the right the same game, still running, a moment after the ball was recoloured blue in Pixel Forge.](images/live-game.png)
+
+**Set it up once:**
+
+1. In **File → Sync to game…**, add a **Godot SpriteFrames** target in your game, as [above](#godot).
+2. Press **Install the add-on in the Godot project**. That copies [`integrations/godot/addons/pixel_forge_live`](../../integrations/godot) into the project and turns it on (it adds an autoload, `PixelForgeLive`). If the Godot editor is open, also turn on **Pixel Forge Live** in **Project → Project Settings → Plugins**, so the editor keeps it.
+3. Tick **Live link**. Pixel Forge listens for games on this computer, on port 47110.
+
+![The Sync to game dialog's Live preview section: Live link ticked, listening on port 47110 with no games connected yet, and the button that installs the add-on in the Godot project.](images/live-link.png)
+
+**Then:** run the game from Godot (<kbd>F5</kbd>) and draw. The status bar shows **Live: 1 game** while it's connected. Every sprite you change is sent to the game: switch tabs and that sprite is sent too. A game started later gets the latest art of every sprite sent so far. Close the game and start it again whenever you like: it reconnects by itself.
+
+The add-on finds the sprites to update by what they show:
+
+| Node | Updated when it shows |
+| --- | --- |
+| `AnimatedSprite2D`, `AnimatedSprite3D` | the `.tres` a Godot target writes |
+| `Sprite2D`, `Sprite3D`, `TextureRect` | a synced PNG (the first frame) or sprite sheet (the whole sheet, so `hframes`/`vframes` keep working) |
+| any of these | anything, if it has the metadata **`pixel_forge`** set to the sprite's name (its `.pxf` file name without `.pxf`), for sprites that aren't synced or aren't saved yet |
+
+Nodes added later, like a spawned enemy or the next level, get the new art as they appear. For anything else, the autoload has a signal and a function:
+
+```gdscript
+func _ready() -> void:
+	PixelForgeLive.updated.connect(func(sprite_name, frames, sheet):
+		if sprite_name == "hero":
+			$Portrait.texture = sheet)
+
+# or, any time: the latest animations of a sprite (null until it arrives)
+var frames := PixelForgeLive.frames_for("hero")
+```
+
+The live link only changes the running game. The files in your project change when you save (or with **Live** export on), so the art is still there next time.
+
+**Safe to leave in:** the add-on does nothing in a release export (`OS.is_debug_build()` is false there), and Pixel Forge only listens on `127.0.0.1`, so other machines can't connect. To use another port, set `PIXEL_FORGE_LIVE_PORT` for the game.
+
+```mermaid
+sequenceDiagram
+    participant PF as Pixel Forge
+    participant G as Running game (PixelForgeLive)
+    G->>PF: connect to 127.0.0.1:47110 (retries every second)
+    PF-->>G: latest sheet of every sprite sent so far
+    Note over PF: you draw
+    PF-->>G: sprite: sheet PNG + frames, animations, res:// targets
+    Note over G: build SpriteFrames and textures,<br/>swap them on the matching nodes,<br/>keep the playing animation and frame
+```
+
+```text
+Pixel Forge, every frame while Live link is on:
+    if no game is connected: wait
+    if the sprite changed (or a game just joined) and 0.15 s have passed since the last send:
+        send it: the frames on one sheet (1x) and what the game needs to place them
+
+the game, on each message:
+    sheet = the PNG; for each target scale, the sheet scaled up with hard edges
+    frames = an AtlasTexture per frame, on the sheet
+    animations = one per tag (in its direction) or "default", each frame its own duration
+    for every node in the scene:
+        if it shows one of the sprite's res:// targets, or is tagged pixel_forge = name:
+            remember its animation, frame and whether it's playing
+            give it the new art; play on from the same frame
+```
+
+**For other engines:** the link is a plain TCP stream, so a game in any engine can listen in. Each message is:
+
+```text
+"PFL1"   u32 JSON length   JSON   u32 PNG length   PNG       (u32: 4 bytes, big-endian)
+```
+
+```json
+{
+  "name": "hero",
+  "width": 32, "height": 32,
+  "frames": [{"x": 0, "y": 0, "duration": 0.1}, {"x": 32, "y": 0, "duration": 0.25}],
+  "animations": [{"name": "walk", "frames": [0, 1, 2, 1]}],
+  "targets": [{"kind": "godot", "res": "res://sprites/hero.tres", "sheet": "res://sprites/hero.png", "scale": 2}]
+}
+```
+
+`frames` are at 1× on the PNG, each `width`×`height`; `duration` is in seconds. An animation lists frame numbers in play order. Unity has no live add-on yet: its sprites update when Unity reimports the synced files.
 
 ### Other engines
 

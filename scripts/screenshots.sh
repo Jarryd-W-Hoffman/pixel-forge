@@ -19,3 +19,8 @@ for scene in $scenes; do
     echo "  $scene"
     PF_SCENE="$scene" PF_SCREENSHOT="$out/$scene.png" "${run[@]}" ./target/debug/pixel-forge
 done
+# The running-game picture needs Godot 4: PF_GODOT=/path/to/godot
+if [ -n "${PF_GODOT:-}" ]; then
+    echo "  live-game (Godot)"
+    PF_SHOT="$out/live-game.png" "${run[@]}" cargo test --quiet godot_screenshot -- --ignored
+fi

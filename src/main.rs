@@ -26,6 +26,8 @@ mod script;
 mod script_ui;
 mod selection;
 mod settings;
+mod sync;
+mod sync_ui;
 mod tabs;
 mod tilemap;
 mod tilemap_ui;
@@ -48,6 +50,7 @@ Options:
   --write-icons DIR    write the app icon as PNGs (16 to 512 px) into DIR
   --export ...         export files without a window (see below)
   --script ...         run a script on a file without a window (see below)
+  --sync FILE.pxf ...  export each project to its game-sync targets
   --layout text|packed FILE.pxf ...
                        rewrite projects as text (readable git diffs) or
                        packed (small)
@@ -64,6 +67,7 @@ enum Command {
     Export(cli::Export),
     Script(cli::ScriptJob),
     Layout(io::PxfLayout, Vec<std::path::PathBuf>),
+    Sync(Vec<std::path::PathBuf>),
     Error(String),
 }
 
@@ -83,6 +87,10 @@ fn parse_args(args: &[std::ffi::OsString]) -> Command {
             Ok(j) => Command::Script(j),
             Err(e) => Command::Error(e),
         },
+        Some("--sync") if args.len() > 1 => {
+            Command::Sync(args[1..].iter().map(Into::into).collect())
+        }
+        Some("--sync") => Command::Error("--sync needs one or more .pxf files".into()),
         Some("--layout") => {
             let layout = match args.get(1).and_then(|a| a.to_str()) {
                 Some("text") => io::PxfLayout::Text,
@@ -130,6 +138,25 @@ fn main() -> eframe::Result {
                 std::process::exit(1);
             }
             return Ok(());
+        }
+        Command::Sync(files) => {
+            let mut failed = false;
+            for f in files {
+                let result = io::load_pxf(&f).and_then(|d| {
+                    if d.exports.targets.is_empty() {
+                        return Err("has no sync targets (File → Sync to game)".into());
+                    }
+                    sync::run(&d, &f)
+                });
+                match result {
+                    Ok(written) => written.iter().for_each(|p| println!("{}", p.display())),
+                    Err(e) => {
+                        eprintln!("pixel-forge: {}: {e}", f.display());
+                        failed = true;
+                    }
+                }
+            }
+            std::process::exit(i32::from(failed));
         }
         Command::Layout(layout, files) => {
             let mut failed = false;
@@ -197,5 +224,10 @@ mod tests {
             Command::Error(_)
         ));
         assert!(matches!(parse(&["--layout", "packed"]), Command::Error(_)));
+        assert_eq!(
+            parse(&["--sync", "a.pxf"]),
+            Command::Sync(vec!["a.pxf".into()])
+        );
+        assert!(matches!(parse(&["--sync"]), Command::Error(_)));
     }
 }

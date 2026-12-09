@@ -98,6 +98,7 @@ impl App {
                     shape,
                 } => outline_ui(self, ui, colour, place, shape, enter, esc),
                 Dialog::Lospec { input, error } => lospec_ui(self, ui, input, error, enter, esc),
+                Dialog::Sync { exports } => crate::sync_ui::sync_ui(self, ui, exports, enter, esc),
             }
         });
         match (modal.inner, dialog) {

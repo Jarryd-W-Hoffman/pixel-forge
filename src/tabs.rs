@@ -99,6 +99,8 @@ impl App {
         self.range = t.range;
         self.play_tag = t.play_tag;
         self.palette_range = t.palette_range;
+        self.synced_revision = self.revision;
+        self.sync_at = None;
         // everything else is about the canvas on screen: start afresh
         self.gesture = None;
         self.floating = None;

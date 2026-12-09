@@ -47,6 +47,9 @@ pub struct App {
     /// Bumped on every change; autosave compares it with `autosaved_revision`.
     pub revision: u64,
     pub autosaved_revision: u64,
+    /// Live sync: the revision last seen, and when to export.
+    pub synced_revision: u64,
+    pub sync_at: Option<f64>,
     /// When the oldest change not yet autosaved happened (egui time).
     pub dirty_since: Option<f64>,
     /// Where settings and autosaves live; `None` in tests and scenes.
@@ -165,6 +168,8 @@ impl App {
             name: "Untitled".into(),
             revision: 0,
             autosaved_revision: 0,
+            synced_revision: 0,
+            sync_at: None,
             dirty_since: None,
             storage: None,
             settings: Settings::default(),
@@ -502,6 +507,19 @@ impl App {
                     .clicked()
                 {
                     self.dialog = Some(self.export_dialog());
+                }
+                let n = self.doc.exports.targets.len();
+                let label = if n == 0 {
+                    "Sync to game…".to_string()
+                } else {
+                    format!("Sync to game… ({n})")
+                };
+                if ui
+                    .button(label)
+                    .on_hover_text("Export into a Godot or other game project every time you save")
+                    .clicked()
+                {
+                    self.open_sync();
                 }
                 let has_tiles = self.doc.layers.iter().any(|l| l.tileset.is_some());
                 if ui
@@ -1086,6 +1104,7 @@ impl eframe::App for App {
         }
         self.tick_toast(&ctx);
         self.tick_autosave(&ctx);
+        self.tick_sync(&ctx);
         let now = ctx.input(|i| i.time);
         if let Some(wait) = self.tick_playback(now) {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));

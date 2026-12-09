@@ -76,6 +76,9 @@ struct PxfFile {
     palette: Vec<String>,
     #[serde(default)]
     indexed: bool,
+    /// Game-engine sync targets.
+    #[serde(default, skip_serializing_if = "crate::sync::Exports::is_empty")]
+    exports: crate::sync::Exports,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -380,6 +383,7 @@ pub fn to_pxf_as(doc: &Document, layout: PxfLayout) -> Result<Vec<u8>, String> {
             .collect(),
         palette: doc.palette.iter().copied().map(hex).collect(),
         indexed: doc.indexed,
+        exports: doc.exports.clone(),
     };
     if layout == PxfLayout::Text {
         let mut json = serde_json::to_vec_pretty(&file).map_err(|e| e.to_string())?;
@@ -524,6 +528,7 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
             .filter_map(|s| parse_hex_colour(s))
             .collect(),
         indexed: file.indexed,
+        exports: file.exports,
     };
     if doc.palette.is_empty() {
         doc.palette = crate::palette::default_palette();

@@ -108,6 +108,10 @@ pub enum Dialog {
         text: String,
         failed: bool,
     },
+    /// Game-engine sync targets, being edited.
+    Sync {
+        exports: crate::sync::Exports,
+    },
     /// Download a palette from Lospec.
     Lospec {
         input: String,
@@ -381,6 +385,7 @@ impl App {
                 self.mark_saved();
                 self.remember(path);
                 self.notify(format!("Saved {}", path.display()));
+                self.run_sync(true);
                 true
             }
             Err(e) => {

@@ -19,8 +19,10 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 49] = [
+pub const SCENES: [&str; 51] = [
     "workspace",
+    "tween",
+    "tween-dialog",
     "terrain",
     "drawing-aids",
     "pixel-shape",
@@ -376,6 +378,7 @@ fn bouncing(app: &mut App) {
         ("Rise", 4, 5, TAG_COLOURS[1]),
     ] {
         app.doc.tags.push(Tag {
+            repeat: 0,
             name: name.into(),
             from,
             to,
@@ -387,6 +390,58 @@ fn bouncing(app: &mut App) {
     app.tool = Tool::Pencil;
 }
 
+/// Two key frames for tweening: a kite low on the left, then high on the
+/// right, with its shadow on the ground under it.
+fn kites(app: &mut App) {
+    let (w, h) = (64u32, 32u32);
+    {
+        let sky = app.doc.buffer_mut(0, 0);
+        for y in 0..h {
+            for x in 0..w {
+                sky[(y * w + x) as usize] = rgb(if y >= 27 {
+                    if (x + y) % 5 == 0 {
+                        0x2f8a3a
+                    } else {
+                        0x5ac54f
+                    }
+                } else {
+                    0x9cd0f8
+                });
+            }
+        }
+    }
+    app.doc.layers[0].name = "Sky".into();
+    app.doc.add_layer(1, "Shadow");
+    app.doc.add_layer(2, "Kite");
+    app.doc.add_frame(1);
+    app.doc.link_to_previous(1, 0);
+    let kite = |app: &mut App, f: usize, cx: i32, cy: i32| {
+        // a diamond, two-tone, with a tail
+        for dy in -4i32..=4 {
+            let r = 4 - dy.abs();
+            for dx in -r..=r {
+                let c = if dx < 0 { 0xe0543a } else { 0xf6c060 };
+                let i = app.doc.index(cx + dx, cy + dy).unwrap();
+                app.doc.buffer_mut(f, 2)[i] = rgb(c);
+            }
+        }
+        for k in 1..6 {
+            if let Some(i) = app.doc.index(cx - k / 2, cy + 4 + k) {
+                app.doc.buffer_mut(f, 2)[i] = rgb(if k % 2 == 0 { 0x9a48b0 } else { 0x3a78d0 });
+            }
+        }
+        for dx in -3..=3 {
+            let i = app.doc.index(cx + dx, 29).unwrap();
+            app.doc.buffer_mut(f, 1)[i] = [0x1c, 0x3c, 0x28, 140];
+        }
+    };
+    kite(app, 0, 8, 15);
+    kite(app, 1, 54, 6);
+    app.set_delay(80, true);
+    app.layer = 2;
+    app.name = "kite".into();
+}
+
 /// Build the app state for a named documentation scene.
 pub fn scene(name: &str) -> App {
     let mut app = match name {
@@ -396,6 +451,7 @@ pub fn scene(name: &str) -> App {
         "slices" | "brush-shapes" | "more-tools" => App::with_document(Document::new(48, 32)),
         "drawing-aids" => App::with_document(Document::new(48, 48)),
         "terrain" => App::with_document(Document::new(80, 56)),
+        "tween" | "tween-dialog" => App::with_document(Document::new(64, 32)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
         | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "gradient"
@@ -414,6 +470,7 @@ pub fn scene(name: &str) -> App {
         "animation" | "export-dialog" | "tag-dialog" | "preview" | "import-sheet" => {
             bouncing(&mut app)
         }
+        "tween" | "tween-dialog" => kites(&mut app),
         _ => {}
     }
     match name {
@@ -893,6 +950,35 @@ pub fn scene(name: &str) -> App {
                 use_json: false,
                 has_json: false,
             });
+        }
+        "tween" => {
+            app.layer_range = Some((1, 2));
+            app.range = Some((0, 1));
+            let mut o = crate::tween::TweenOptions::new(0, 1);
+            o.insert = 5;
+            o.easing = crate::tween::Easing::EaseInOut;
+            app.tween(o);
+            app.doc.tags.push(Tag {
+                repeat: 2,
+                name: "Glide".into(),
+                from: 0,
+                to: 6,
+                direction: Direction::PingPong,
+                colour: TAG_COLOURS[1],
+            });
+            app.set_frame(3);
+            app.set_layer(2);
+            // sky hidden so the onion skins show the path
+            app.doc.layers[0].visible = false;
+        }
+        "tween-dialog" => {
+            app.layer_range = Some((1, 2));
+            app.range = Some((0, 1));
+            app.open_tween();
+            if let Some(Dialog::Tween(o)) = &mut app.dialog {
+                o.insert = 5;
+                o.easing = crate::tween::Easing::EaseInOut;
+            }
         }
         "tag-dialog" => {
             let mut tag = app.doc.tags[2].clone();

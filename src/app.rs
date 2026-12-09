@@ -123,6 +123,11 @@ pub struct App {
     pub image_filled: Vec<bool>,
     /// Frames selected by shift-clicking in the timeline (anchor, end).
     pub range: Option<(usize, usize)>,
+    /// Layers selected with the frames, by shift-clicking a cel (anchor,
+    /// end); `None`: just the current layer.
+    pub layer_range: Option<(usize, usize)>,
+    /// Dragging selected cels in the timeline: the frame it started on.
+    pub cel_drag: Option<usize>,
     /// The loop played and exported: a tag index, or `None` for every frame.
     pub play_tag: Option<usize>,
     /// The floating preview window, when open.
@@ -245,6 +250,8 @@ impl App {
             playback: crate::anim::Playback::default(),
             image_filled: Vec::new(),
             range: None,
+            layer_range: None,
+            cel_drag: None,
             play_tag: None,
             preview: None,
             menu_target: None,
@@ -478,6 +485,9 @@ impl App {
             Action::TileFlipH => self.turn_tile(crate::tilemap::FLIP_H),
             Action::TileFlipV => self.turn_tile(crate::tilemap::FLIP_V),
             Action::TileTurn => self.turn_tile(crate::tilemap::ROTATE),
+            Action::MoveCelsLeft => self.move_cels(-1),
+            Action::MoveCelsRight => self.move_cels(1),
+            Action::Tween => self.open_tween(),
         }
     }
 

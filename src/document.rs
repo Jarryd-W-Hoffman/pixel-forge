@@ -103,6 +103,9 @@ pub struct Tag {
     pub to: usize,
     pub direction: Direction,
     pub colour: Rgba,
+    /// How many times the whole animation plays this tag before going
+    /// on; 0: once (and a tag played on its own loops forever).
+    pub repeat: u32,
 }
 
 /// Colours offered for new tags, in turn.
@@ -199,7 +202,7 @@ impl Document {
         }
     }
 
-    fn blank_cel(&mut self) -> Cel {
+    pub(crate) fn blank_cel(&mut self) -> Cel {
         let len = self.len();
         self.new_image(vec![TRANSPARENT; len])
     }
@@ -623,6 +626,7 @@ mod tests {
 
     fn tag(from: usize, to: usize) -> Tag {
         Tag {
+            repeat: 0,
             name: "t".into(),
             from,
             to,

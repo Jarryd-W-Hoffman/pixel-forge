@@ -37,6 +37,7 @@ impl App {
                 Dialog::Unsaved(action) => unsaved_ui(self, ui, action.clone(), enter, esc),
                 Dialog::GridSettings(g) => crate::guides::grid_ui(self, ui, g, enter, esc),
                 Dialog::Ramp(o) => crate::ramp::ramp_ui(self, ui, o, enter, esc),
+                Dialog::Tween(o) => crate::tween::tween_ui(self, ui, o, enter, esc),
                 Dialog::Adjust {
                     adj,
                     target,
@@ -927,6 +928,15 @@ fn tag_ui(
             ui.horizontal(|ui| {
                 for d in crate::document::Direction::ALL {
                     ui.selectable_value(&mut tag.direction, d, d.label());
+                }
+            });
+            ui.end_row();
+            ui.label("Repeat");
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut tag.repeat).range(0..=999).suffix("×"))
+                    .on_hover_text("How many times the whole animation plays this tag (in its loop direction) before going on. 0: once, straight through.");
+                if tag.repeat == 0 {
+                    ui.weak("once");
                 }
             });
             ui.end_row();

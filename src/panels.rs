@@ -206,6 +206,13 @@ impl App {
             {
                 self.move_frame(true);
             }
+            if ui
+                .add_enabled(n > 1, egui::Button::new("Tween").small())
+                .on_hover_text("Fill the frames between two key cels with the art moving and fading between them")
+                .clicked()
+            {
+                self.open_tween();
+            }
             ui.separator();
             ui.weak("Layer");
             if ui
@@ -458,7 +465,7 @@ impl App {
             CELL * n as f32 + 4.0,
             TAG_ROW + HEADER + CELL * rows.len() as f32,
         );
-        let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+        let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         let col_x = |f: usize| rect.left() + f as f32 * CELL;
         let grid_top = rect.top() + TAG_ROW + HEADER;
@@ -489,7 +496,11 @@ impl App {
             painter.with_clip_rect(r).text(
                 r.left_center() + Vec2::new(4.0, 0.0),
                 Align2::LEFT_CENTER,
-                format!("{} {}", t.name, arrow(t.direction)),
+                if t.repeat > 1 {
+                    format!("{} {} ×{}", t.name, arrow(t.direction), t.repeat)
+                } else {
+                    format!("{} {}", t.name, arrow(t.direction))
+                },
                 FontId::proportional(10.5),
                 Color32::WHITE,
             );
@@ -531,6 +542,10 @@ impl App {
             }
             for f in 0..n {
                 let c = Pos2::new(col_x(f) + CELL / 2.0, cy);
+                if self.cel_selected(f, layer) {
+                    let r = Rect::from_center_size(c, Vec2::splat(CELL - 2.0));
+                    painter.rect_filled(r, 3.0, accent.gamma_multiply(0.25));
+                }
                 let cel = self.doc.cel(f, layer);
                 let filled = self.image_filled.get(cel.image).copied().unwrap_or(false);
                 let mut colour = Color32::from_gray(if layer == self.layer { 220 } else { 170 });
@@ -585,10 +600,18 @@ impl App {
                     }
                 } else if shift {
                     self.stop_playback();
-                    self.extend_range(f);
+                    match layer {
+                        Some(l) => self.extend_cel_range(f, l),
+                        None => {
+                            // whole frames: every layer's cels
+                            self.extend_range(f);
+                            self.layer_range = Some((0, self.doc.layers.len() - 1));
+                        }
+                    }
                 } else {
                     self.stop_playback();
                     self.range = None;
+                    self.layer_range = None;
                     self.set_frame(f);
                     if let Some(l) = layer {
                         self.set_layer(l);
@@ -597,6 +620,10 @@ impl App {
             }
             if resp.secondary_clicked() && !on_tags {
                 self.stop_playback();
+                if layer.is_some_and(|l| !self.cel_selected(f, l)) {
+                    self.range = None;
+                    self.layer_range = None;
+                }
                 self.set_frame(f);
                 self.menu_target = Some(match layer {
                     Some(l) => {
@@ -639,7 +666,71 @@ impl App {
                 resp.clone().on_hover_text_at_pointer(tip);
             }
         }
+        self.drag_cels(ui, &resp, rect, &rows, n);
         resp.context_menu(|ui| self.target_menu(ui));
+    }
+
+    /// Drag the selected cels (or the cel under the pointer) along the
+    /// timeline; they move when dropped.
+    fn drag_cels(&mut self, ui: &Ui, resp: &egui::Response, rect: Rect, rows: &[usize], n: usize) {
+        let frame_at = |x: f32| (((x - rect.left()) / CELL).max(0.0) as usize).min(n - 1);
+        let grid_top = rect.top() + TAG_ROW + HEADER;
+        if resp.drag_started_by(egui::PointerButton::Primary) {
+            let Some(p) = resp.interact_pointer_pos() else {
+                return;
+            };
+            if p.y < grid_top {
+                return;
+            }
+            let row = ((p.y - grid_top) / CELL) as usize;
+            let Some(&layer) = rows.get(row) else {
+                return;
+            };
+            let f = frame_at(p.x);
+            if !self.cel_selected(f, layer) {
+                self.stop_playback();
+                self.range = None;
+                self.layer_range = None;
+                self.set_frame(f);
+                self.set_layer(layer);
+            }
+            self.cel_drag = Some(f);
+        }
+        let Some(start) = self.cel_drag else {
+            return;
+        };
+        let now = resp.interact_pointer_pos().map_or(start, |p| frame_at(p.x));
+        let d = self.cel_move_limit(now as isize - start as isize);
+        if resp.drag_stopped() {
+            self.cel_drag = None;
+            self.move_cels(d);
+            return;
+        }
+        // a ghost of the block where it would land
+        let (a, b) = self.selected_frames();
+        let layers = self.selected_layers();
+        let accent = ui.visuals().selection.stroke.color;
+        let painter = ui.painter_at(rect);
+        for (row, l) in rows.iter().enumerate() {
+            if !layers.contains(l) {
+                continue;
+            }
+            let y = grid_top + row as f32 * CELL;
+            let x = rect.left() + (a as isize + d) as f32 * CELL;
+            let r = Rect::from_min_size(
+                Pos2::new(x + 1.0, y + 1.0),
+                Vec2::new((b - a + 1) as f32 * CELL - 2.0, CELL - 2.0),
+            );
+            painter.rect_stroke(r, 3.0, Stroke::new(1.5, accent), StrokeKind::Inside);
+        }
+        if d != 0 {
+            resp.clone().on_hover_text_at_pointer(format!(
+                "Move {} frame{} {}",
+                d.abs(),
+                if d.abs() == 1 { "" } else { "s" },
+                if d < 0 { "left" } else { "right" }
+            ));
+        }
     }
 
     /// The right-click menu for whatever `menu_target` is.
@@ -681,6 +772,36 @@ impl App {
                     self.unlink_cel(f, l);
                     ui.close();
                 }
+                ui.separator();
+                let cels = if self.cel_selected(f, l) {
+                    "selected cels"
+                } else {
+                    "cel"
+                };
+                if ui
+                    .add_enabled(
+                        self.cel_move_limit(-1) != 0,
+                        egui::Button::new(format!("Move {cels} left")),
+                    )
+                    .clicked()
+                {
+                    self.move_cels(-1);
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(
+                        self.cel_move_limit(1) != 0,
+                        egui::Button::new(format!("Move {cels} right")),
+                    )
+                    .clicked()
+                {
+                    self.move_cels(1);
+                    ui.close();
+                }
+                if ui.button("Tween…").clicked() {
+                    self.open_tween();
+                    ui.close();
+                }
             }
             Some(MenuTarget::Frame(_)) => {
                 if ui.button("New frame").clicked() {
@@ -705,6 +826,10 @@ impl App {
                 ui.separator();
                 if ui.button("New tag").clicked() {
                     self.new_tag_dialog();
+                    ui.close();
+                }
+                if ui.button("Tween…").clicked() {
+                    self.open_tween();
                     ui.close();
                 }
             }

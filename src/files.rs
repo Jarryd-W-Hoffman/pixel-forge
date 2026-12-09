@@ -30,6 +30,7 @@ pub enum Dialog {
     Unsaved(Pending),
     GridSettings(crate::aids::Grid),
     Ramp(crate::ramp::RampOptions),
+    Tween(crate::tween::TweenOptions),
     /// A colour adjustment, previewed on `original`'s copy as it changes.
     Adjust {
         adj: crate::adjust::Adjustment,
@@ -483,6 +484,8 @@ impl App {
         self.texture = None;
         self.image_filled.clear();
         self.range = None;
+        self.layer_range = None;
+        self.cel_drag = None;
         self.renaming = None;
         self.dirty = true;
     }

@@ -16,7 +16,7 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | 🦋 | [Mirror drawing](06-mirror.md) | Drawing symmetrically on the X axis, the Y axis or both |
 | 🌈 | [Colour](07-colour.md) | Primary and secondary colours, the palette, palette files and Lospec, shading ramps, the ramp generator, hue/saturation, brightness/contrast and curves, replace colour, indexed mode |
 | ⬚ | [Selections, transforms and the clipboard](08-selections.md) | Rectangle, lasso and magic wand, add and subtract, moving, RotSprite rotate and scale, outline, cut/copy/paste |
-| 🎞️ | [Layers and animation](09-layers-and-animation.md) | The timeline, layers, groups, blend modes, frames, cels and links, tags, playback, the preview window, onion skin |
+| 🎞️ | [Layers and animation](09-layers-and-animation.md) | The timeline, layers, groups, blend modes, frames, cels and links, moving cels, tweening, tags and repeats, playback, the preview window, onion skin |
 | ↩️ | [Undo and redo](10-undo.md) | What counts as a step, and how history stores changes |
 | 📤 | [Exporting](11-exporting.md) | PNGs at 1× to 16×, animated GIF, PNG and WebP, sprite sheets (trimmed, padded, packed), batch export from the command line |
 | ⌨️ | [Keyboard shortcuts](12-shortcuts.md) | Every key, on one page |

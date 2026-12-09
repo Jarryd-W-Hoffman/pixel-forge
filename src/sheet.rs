@@ -300,13 +300,18 @@ pub fn sheet_json(
         .iter()
         .filter(|t| t.to >= first && t.from <= last)
         .map(|t| {
-            json!({
+            let mut j = json!({
                 "name": t.name,
                 "from": t.from.max(first) - first,
                 "to": t.to.min(last) - first,
                 "direction": t.direction.key(),
                 "color": hex_rgba(t.colour),
-            })
+            });
+            // Aseprite writes the count as a string, only when set
+            if t.repeat > 0 {
+                j["repeat"] = json!(t.repeat.to_string());
+            }
+            j
         })
         .collect();
     let layers: Vec<_> = doc
@@ -515,6 +520,7 @@ mod tests {
         let mut d = animated();
         d.add_frame(3);
         d.tags.push(Tag {
+            repeat: 0,
             name: "walk".into(),
             from: 1,
             to: 3,

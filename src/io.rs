@@ -104,6 +104,12 @@ struct PxfTag {
     to: usize,
     direction: String,
     colour: String,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    repeat: u32,
+}
+
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
 }
 
 #[derive(Serialize, Deserialize)]
@@ -434,6 +440,7 @@ pub fn to_pxf_as(doc: &Document, layout: PxfLayout) -> Result<Vec<u8>, String> {
                 to: t.to,
                 direction: t.direction.key().into(),
                 colour: hex(t.colour),
+                repeat: t.repeat,
             })
             .collect(),
         palette: doc.palette.iter().copied().map(hex).collect(),
@@ -536,6 +543,7 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
         .into_iter()
         .filter(|t| t.from <= t.to && t.to < n)
         .map(|t| Tag {
+            repeat: t.repeat,
             name: t.name,
             from: t.from,
             to: t.to,
@@ -1232,6 +1240,7 @@ mod tests {
         d.duplicate_frame_linked(0);
         d.frames[1].cels[0].opacity = 90;
         d.tags.push(Tag {
+            repeat: 0,
             name: "run".into(),
             from: 0,
             to: 2,

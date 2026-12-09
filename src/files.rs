@@ -112,6 +112,11 @@ pub enum Dialog {
         place: crate::transform::OutlinePlace,
         shape: crate::transform::OutlineShape,
     },
+    /// A script's params, asked for before it runs.
+    ScriptParams {
+        info: Box<crate::script::ScriptInfo>,
+        values: Vec<crate::script_params::Value>,
+    },
     /// What a script printed, or the error that stopped it.
     ScriptOutput {
         title: String,
@@ -323,6 +328,7 @@ impl App {
                 // anything but a project has no file of ours yet: Save asks where
                 let file = loaded.project.then(|| path.to_path_buf());
                 self.open_tab(loaded.doc, file, display_name(path));
+                self.queue_event("open");
                 self.remember(path);
                 if loaded.warnings.is_empty() {
                     self.notify(format!("Opened {}", path.display()));
@@ -408,6 +414,8 @@ impl App {
 
     pub fn save_to_as(&mut self, path: &Path, layout: io::PxfLayout) -> bool {
         self.commit_floating();
+        // plugins on "save" run first, so what they change is saved
+        self.fire("save");
         let saved = if io::is_ase(path) {
             crate::ase_write::save_ase(path, &self.doc)
         } else {

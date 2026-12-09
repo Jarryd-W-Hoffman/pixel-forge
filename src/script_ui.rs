@@ -17,8 +17,22 @@ impl App {
         self.storage.as_ref().map(|s| s.config.join("scripts"))
     }
 
-    /// Run a script on the current document, as one undo step.
+    /// Run a script on the current document, as one undo step; a script
+    /// with params asks for them first.
     pub fn run_script(&mut self, info: &ScriptInfo) {
+        if info.params.is_empty() {
+            self.run_script_with(info, Vec::new());
+        } else {
+            let values = crate::script_params::values_for(self, info);
+            self.dialog = Some(Dialog::ScriptParams {
+                info: Box::new(info.clone()),
+                values,
+            });
+        }
+    }
+
+    /// Run a script with these param values (in its params' order).
+    pub fn run_script_with(&mut self, info: &ScriptInfo, values: Vec<crate::script_params::Value>) {
         self.cancel_gesture();
         self.commit_floating();
         self.last_script = Some(info.clone());
@@ -30,7 +44,16 @@ impl App {
             }
         };
         let sel = self.selection.clone();
-        match script::run(&text, &self.doc, self.frame, self.layer, sel) {
+        let vars = script::Vars {
+            params: info
+                .params
+                .iter()
+                .map(|p| p.name.clone())
+                .zip(values)
+                .collect(),
+            event: String::new(),
+        };
+        match script::run_with(&text, &self.doc, (self.frame, self.layer), sel, &vars) {
             Ok(out) => {
                 let changed = out.doc.is_some();
                 if let Some(mut doc) = out.doc {
@@ -92,7 +115,11 @@ impl App {
 
     pub fn repeat_script(&mut self) {
         match self.last_script.clone() {
-            Some(s) => self.run_script(&s),
+            // the values chosen last time, without asking again
+            Some(s) => {
+                let values = crate::script_params::values_for(self, &s);
+                self.run_script_with(&s, values)
+            }
             None => self.notify("No script has run yet"),
         }
     }
@@ -112,10 +139,12 @@ impl App {
             self.repeat_script();
         }
         ui.separator();
-        let mine = self
+        let all = self
             .scripts_dir()
             .map(|d| script::scan(&d))
             .unwrap_or_default();
+        let (plugins, mine): (Vec<ScriptInfo>, Vec<ScriptInfo>) =
+            all.into_iter().partition(|s| !s.events.is_empty());
         if mine.is_empty() && !crate::platform::WEB {
             ui.weak("Your scripts appear here");
         }
@@ -123,6 +152,28 @@ impl App {
             if script_button(ui, &s) {
                 self.run_script(&s);
             }
+        }
+        if !crate::platform::WEB {
+            ui.menu_button("Plugins", |ui| {
+                if plugins.is_empty() {
+                    ui.weak("Scripts with an “// on: …” line run by themselves\nwhen that happens, and are listed here");
+                }
+                for p in &plugins {
+                    let mut on = self.plugin_on(&p.name);
+                    let mut tip = format!("Runs on: {}", p.events.join(", "));
+                    if !p.about.is_empty() {
+                        tip = format!("{}\n{tip}", p.about);
+                    }
+                    if self.plugins_failed.contains(&p.name) {
+                        tip.push_str("\nSwitched off after an error");
+                    }
+                    if ui.checkbox(&mut on, &p.name).on_hover_text(tip).changed() {
+                        self.set_plugin_on(&p.name, on);
+                    }
+                }
+            });
+            // pick up plugins added or edited since
+            self.plugins = Some(plugins);
         }
         ui.menu_button("Examples", |ui| {
             for s in script::examples() {

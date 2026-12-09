@@ -81,6 +81,7 @@ impl App {
             }
         });
         self.layer = at;
+        self.queue_event("new-layer");
     }
 
     /// Where a new layer goes, and how deep: just above the current
@@ -242,12 +243,14 @@ impl App {
         let at = self.frame + 1;
         self.structural(|d| d.add_frame(at));
         self.frame = at;
+        self.queue_event("new-frame");
     }
 
     pub fn duplicate_frame(&mut self) {
         let at = self.frame;
         self.structural(|d| d.duplicate_frame(at));
         self.frame = at + 1;
+        self.queue_event("new-frame");
     }
 
     /// Copy the current frame with every cel linked to it.
@@ -255,6 +258,7 @@ impl App {
         let at = self.frame;
         self.structural(|d| d.duplicate_frame_linked(at));
         self.frame = at + 1;
+        self.queue_event("new-frame");
     }
 
     pub fn delete_frame(&mut self) {

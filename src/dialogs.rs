@@ -95,6 +95,9 @@ impl App {
                     text,
                     failed,
                 } => crate::script_ui::output_ui(ui, title, text, *failed, enter, esc),
+                Dialog::ScriptParams { info, values } => {
+                    crate::script_params::params_ui(self, ui, info, values, enter, esc)
+                }
                 Dialog::Tilemap {
                     convert,
                     tile_w,

@@ -120,6 +120,8 @@ pub struct App {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        // dark always: the browser would otherwise follow the system theme
+        cc.egui_ctx.set_theme(egui::ThemePreference::Dark);
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
         if let Some(name) = devshot::scene_requested() {
             return devshot::scene(&name);
@@ -1113,6 +1115,9 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         crate::platform::set_context(&ctx);
         self.take_picked();
+        if crate::platform::WEB {
+            crate::platform::set_unsaved(self.first_modified_tab().is_some());
+        }
         self.handle_window(&ctx);
         if self.dialog.is_none() {
             self.shortcuts(&ctx);

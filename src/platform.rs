@@ -89,6 +89,11 @@ pub fn set_context(ctx: &eframe::egui::Context) {
     imp::set_context(ctx)
 }
 
+/// Whether leaving the page should ask first (unsaved work).
+pub fn set_unsaved(unsaved: bool) {
+    imp::set_unsaved(unsaved)
+}
+
 /// Files picked since last asked.
 pub fn take_picked() -> Vec<Picked> {
     imp::take_picked()
@@ -137,6 +142,9 @@ mod imp {
     pub fn pick(_: Purpose, _: &str, _: &[&str]) {}
 
     pub fn set_context(_: &eframe::egui::Context) {}
+
+    // the desktop app asks in its own Unsaved changes dialog
+    pub fn set_unsaved(_: bool) {}
 
     pub fn take_picked() -> Vec<Picked> {
         Vec::new()
@@ -253,6 +261,27 @@ mod imp {
                 });
             }
         });
+    }
+
+    thread_local! {
+        static UNSAVED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    pub fn set_unsaved(unsaved: bool) {
+        if UNSAVED.with(|u| u.replace(unsaved)) == unsaved {
+            return;
+        }
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        if unsaved {
+            // the browser's own "Leave site? Changes you made may not be saved."
+            let ask =
+                js_sys::Function::new_with_args("e", "e.preventDefault(); e.returnValue = '';");
+            window.set_onbeforeunload(Some(&ask));
+        } else {
+            window.set_onbeforeunload(None);
+        }
     }
 
     pub fn take_picked() -> Vec<Picked> {

@@ -191,7 +191,7 @@ impl Action {
             NewBrush => vec![ctrl(Key::B)],
             Commit => vec![plain(Key::Enter)],
             Cancel => vec![plain(Key::Escape)],
-            Tool(t) => vec![plain(t.key())],
+            Tool(t) => vec![Binding::key(t.key().0, false, t.key().1, false)],
             SwapColours => vec![plain(Key::X)],
             BrushSmaller => vec![plain(Key::OpenBracket)],
             BrushBigger => vec![plain(Key::CloseBracket)],

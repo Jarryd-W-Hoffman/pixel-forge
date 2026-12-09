@@ -67,6 +67,23 @@ pub enum Gesture {
         resize: bool,
         before: Vec<crate::slices::Slice>,
     },
+    Spray {
+        before: Vec<Rgba>,
+        colour: Rgba,
+    },
+    /// Blur or jumble.
+    Smudge {
+        before: Vec<Rgba>,
+        last: Point,
+        jumble: bool,
+    },
+    Contour {
+        before: Vec<Rgba>,
+        points: Vec<Point>,
+        colour: Rgba,
+    },
+    /// Placing a point of a polygon or curve.
+    Path(Box<crate::paths::PathDraft>),
     /// Eyedropper drag, or a press that was refused (locked layer).
     Idle,
 }
@@ -91,7 +108,7 @@ impl App {
     }
 
     /// Selection mask for painting: `None` means the whole canvas.
-    fn mask(&self) -> Option<Sel> {
+    pub(crate) fn mask(&self) -> Option<Sel> {
         if self.floating.is_some() {
             None
         } else {
@@ -104,17 +121,21 @@ impl App {
     pub fn brush_points(&self) -> Vec<(Point, Option<Rgba>)> {
         match &self.opts.custom_brush {
             Some(b) => b.offsets().into_iter().map(|(o, c)| (o, Some(c))).collect(),
-            None => raster::brush_offsets(self.opts.brush_shape, self.brush_size(), self.opts.brush_angle)
-                .into_iter()
-                .map(|o| (o, None))
-                .collect(),
+            None => raster::brush_offsets(
+                self.opts.brush_shape,
+                self.brush_size(),
+                self.opts.brush_angle,
+            )
+            .into_iter()
+            .map(|o| (o, None))
+            .collect(),
         }
     }
 
     /// Paint `colour` at `p` with the current brush, ink, mirror and mask.
     /// `brush` = false paints exactly one pixel (filled shapes). A custom
     /// brush paints its own colours when `own_colours` is set.
-    fn plot(&mut self, p: Point, colour: Rgba, brush: bool) {
+    pub(crate) fn plot(&mut self, p: Point, colour: Rgba, brush: bool) {
         let stamp = if brush {
             self.brush_points()
         } else {
@@ -403,6 +424,10 @@ impl App {
                 });
                 self.drag(p, mods);
             }
+            Tool::Spray | Tool::Contour | Tool::Blur | Tool::Jumble => {
+                self.press_freehand(p, colour, before);
+            }
+            Tool::Polygon | Tool::Curve => self.press_path(p, colour, before, mods),
             Tool::Line | Tool::Rect | Tool::Ellipse => {
                 self.gesture = Some(Gesture::Shape {
                     before,
@@ -556,6 +581,46 @@ impl App {
                 Gesture::Move { last: p }
             }
             g @ Gesture::Slice { .. } => self.drag_slice(g, p),
+            Gesture::Spray { before, colour } => {
+                self.spray_at(p, colour);
+                Gesture::Spray { before, colour }
+            }
+            Gesture::Smudge {
+                before,
+                last,
+                jumble,
+            } => {
+                if p != last {
+                    self.smudge(Some(last), p, jumble);
+                }
+                Gesture::Smudge {
+                    before,
+                    last: p,
+                    jumble,
+                }
+            }
+            Gesture::Contour {
+                before,
+                mut points,
+                colour,
+            } => {
+                let last = *points.last().expect("starts with one");
+                if p != last {
+                    for q in raster::line(last, p).into_iter().skip(1) {
+                        self.plot(q, colour, false);
+                    }
+                    points.push(p);
+                }
+                Gesture::Contour {
+                    before,
+                    points,
+                    colour,
+                }
+            }
+            Gesture::Path(mut d) => {
+                self.place_path_point(&mut d, p, mods);
+                Gesture::Path(d)
+            }
             Gesture::Idle => {
                 if self.tool == Tool::Eyedropper {
                     let secondary = self.picking_secondary;
@@ -572,9 +637,20 @@ impl App {
             Some(Gesture::Brush { before, .. })
             | Some(Gesture::Shape { before, .. })
             | Some(Gesture::Tiles { before, .. })
+            | Some(Gesture::Spray { before, .. })
+            | Some(Gesture::Smudge { before, .. })
             | Some(Gesture::Gradient { before, .. }) => {
                 self.push_patch(&before);
             }
+            Some(Gesture::Contour {
+                before,
+                points,
+                colour,
+            }) => {
+                self.fill_contour(&before, &points, colour);
+                self.push_patch(&before);
+            }
+            Some(Gesture::Path(d)) => self.release_path(*d),
             Some(Gesture::Marquee {
                 start,
                 end,
@@ -603,6 +679,9 @@ impl App {
             Some(Gesture::Brush { before, .. })
             | Some(Gesture::Shape { before, .. })
             | Some(Gesture::Tiles { before, .. })
+            | Some(Gesture::Spray { before, .. })
+            | Some(Gesture::Smudge { before, .. })
+            | Some(Gesture::Contour { before, .. })
             | Some(Gesture::Gradient { before, .. }) => {
                 let (frame, layer) = (self.frame, self.layer);
                 self.doc.buffer_mut(frame, layer).copy_from_slice(&before);
@@ -612,6 +691,11 @@ impl App {
                 self.selection = base;
             }
             Some(Gesture::Slice { before, .. }) => self.doc.slices = before,
+            Some(Gesture::Path(d)) => {
+                let (frame, layer) = (self.frame, self.layer);
+                self.doc.buffer_mut(frame, layer).copy_from_slice(&d.before);
+                self.dirty = true;
+            }
             _ => {}
         }
     }

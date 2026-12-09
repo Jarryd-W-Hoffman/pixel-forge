@@ -52,8 +52,10 @@ impl App {
             ui.horizontal(|ui| {
                 // a little picture of it
                 let scale = (40.0 / w.max(h) as f32).clamp(1.0, 8.0);
-                let (rect, _) =
-                    ui.allocate_exact_size(Vec2::new(w as f32, h as f32) * scale, egui::Sense::hover());
+                let (rect, _) = ui.allocate_exact_size(
+                    Vec2::new(w as f32, h as f32) * scale,
+                    egui::Sense::hover(),
+                );
                 ui.painter().rect_filled(rect, 0.0, Color32::from_gray(60));
                 for y in 0..h {
                     for x in 0..w {
@@ -135,9 +137,17 @@ mod tests {
         let mixed = Ink::Blend.apply(red, half_blue);
         assert_eq!(mixed[3], 255);
         assert!(mixed[0] > 100 && mixed[2] > 100, "{mixed:?}");
-        assert_eq!(Ink::LockAlpha.apply(clear, red), clear, "nothing there: nothing painted");
+        assert_eq!(
+            Ink::LockAlpha.apply(clear, red),
+            clear,
+            "nothing there: nothing painted"
+        );
         assert_eq!(Ink::LockAlpha.apply([9, 9, 9, 100], red), [255, 0, 0, 100]);
-        assert_eq!(Ink::Behind.apply(red, half_blue), red, "solid art stays in front");
+        assert_eq!(
+            Ink::Behind.apply(red, half_blue),
+            red,
+            "solid art stays in front"
+        );
         assert_eq!(Ink::Behind.apply(clear, red), red);
     }
 
@@ -158,7 +168,11 @@ mod tests {
         a.secondary = [7, 7, 7, 255];
         a.press((4, 6), true, Modifiers::NONE);
         a.release();
-        assert_eq!(a.doc.buffer(0, 0)[6 * 8 + 5], [7, 7, 7, 255], "right click: its shape");
+        assert_eq!(
+            a.doc.buffer(0, 0)[6 * 8 + 5],
+            [7, 7, 7, 255],
+            "right click: its shape"
+        );
     }
 
     #[test]

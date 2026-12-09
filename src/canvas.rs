@@ -144,6 +144,7 @@ impl View {
 }
 
 pub fn show(app: &mut App, ui: &mut Ui) {
+    app.check_path_draft();
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let viewport = response.rect;
     let (w, h) = (app.doc.width, app.doc.height);
@@ -239,6 +240,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         }
         _ if app.gesture.is_some() => app.release(),
         _ => {}
+    }
+    if matches!(app.gesture, Some(crate::edit::Gesture::Spray { .. })) {
+        // the spray keeps spraying while held still
+        ui.ctx().request_repaint();
     }
 
     // --- rendering ------------------------------------------------------
@@ -427,7 +432,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         let z = app.view.zoom;
         let pts: std::collections::HashSet<Point> =
             app.brush_points().into_iter().map(|(o, _)| o).collect();
-        let corner = |x: i32, y: i32| canvas.min + Vec2::new((p.0 + x) as f32, (p.1 + y) as f32) * z;
+        let corner =
+            |x: i32, y: i32| canvas.min + Vec2::new((p.0 + x) as f32, (p.1 + y) as f32) * z;
         let mut edges = Vec::new();
         for &(x, y) in &pts {
             if !pts.contains(&(x, y - 1)) {
@@ -443,7 +449,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 edges.push([corner(x + 1, y), corner(x + 1, y + 1)]);
             }
         }
-        for stroke in [Stroke::new(3.0, Color32::BLACK), Stroke::new(1.0, Color32::WHITE)] {
+        for stroke in [
+            Stroke::new(3.0, Color32::BLACK),
+            Stroke::new(1.0, Color32::WHITE),
+        ] {
             for e in &edges {
                 painter.line_segment(*e, stroke);
             }

@@ -62,6 +62,15 @@ impl Sprite {
         Ok((frame as usize, layer as usize))
     }
 
+    /// [`Self::cel`], for a layer that has pixels (not a group).
+    fn pixels(&self, frame: INT, layer: INT) -> Result<(usize, usize), Box<EvalAltResult>> {
+        let (f, l) = self.cel(frame, layer)?;
+        if self.0.borrow().doc.layers[l].group {
+            return Err(format!("layer {l} is a group: it has no pixels of its own").into());
+        }
+        Ok((f, l))
+    }
+
     fn get_at(
         &mut self,
         x: INT,
@@ -69,7 +78,7 @@ impl Sprite {
         frame: INT,
         layer: INT,
     ) -> Result<INT, Box<EvalAltResult>> {
-        let (f, l) = self.cel(frame, layer)?;
+        let (f, l) = self.pixels(frame, layer)?;
         Ok(match self.index(x, y) {
             Some(i) => to_int(self.0.borrow().doc.buffer(f, l)[i]),
             None => 0,
@@ -84,7 +93,7 @@ impl Sprite {
         frame: INT,
         layer: INT,
     ) -> Result<(), Box<EvalAltResult>> {
-        let (f, l) = self.cel(frame, layer)?;
+        let (f, l) = self.pixels(frame, layer)?;
         if let Some(i) = self.index(x, y) {
             let mut s = self.0.borrow_mut();
             let c = from_int(c);
@@ -169,12 +178,20 @@ fn engine(log: Rc<RefCell<Vec<String>>>, max_operations: u64) -> Engine {
             None => 0,
         }
     });
-    e.register_fn("fill", |s: &mut Sprite, c: INT| {
-        let mut st = s.0.borrow_mut();
-        let (f, l) = (st.frame, st.layer);
-        st.doc.buffer_mut(f, l).fill(from_int(c));
-        st.changed = true;
-    });
+    e.register_fn(
+        "fill",
+        |s: &mut Sprite, c: INT| -> Result<(), Box<EvalAltResult>> {
+            let (f, l) = {
+                let st = s.0.borrow();
+                (st.frame as INT, st.layer as INT)
+            };
+            let (f, l) = s.pixels(f, l)?;
+            let mut st = s.0.borrow_mut();
+            st.doc.buffer_mut(f, l).fill(from_int(c));
+            st.changed = true;
+            Ok(())
+        },
+    );
 
     e.register_get("palette", |s: &mut Sprite| -> Array {
         s.0.borrow()
@@ -223,6 +240,13 @@ fn engine(log: Rc<RefCell<Vec<String>>>, max_operations: u64) -> Engine {
         |s: &mut Sprite, l: INT| -> Result<String, Box<EvalAltResult>> {
             let (_, l) = s.cel(0, l)?;
             Ok(s.0.borrow().doc.layers[l].name.clone())
+        },
+    );
+    e.register_fn(
+        "is_group",
+        |s: &mut Sprite, l: INT| -> Result<bool, Box<EvalAltResult>> {
+            let (_, l) = s.cel(0, l)?;
+            Ok(s.0.borrow().doc.layers[l].group)
         },
     );
     e.register_fn(

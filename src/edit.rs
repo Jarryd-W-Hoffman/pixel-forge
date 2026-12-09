@@ -57,6 +57,16 @@ pub enum Gesture {
         last: Point,
         tile: usize,
     },
+    /// The slice tool: drawing a new slice (`index` none), or moving or
+    /// resizing one.
+    Slice {
+        index: Option<usize>,
+        start: Point,
+        end: Point,
+        orig: crate::slices::Rect,
+        resize: bool,
+        before: Vec<crate::slices::Slice>,
+    },
     /// Eyedropper drag, or a press that was refused (locked layer).
     Idle,
 }
@@ -245,11 +255,13 @@ impl App {
     }
 
     /// Why the current layer can't be painted on, if it can't.
-    fn layer_blocked(&self) -> Option<&'static str> {
-        let l = &self.doc.layers[self.layer];
-        if l.locked {
+    pub fn layer_blocked(&self) -> Option<&'static str> {
+        let l = self.layer;
+        if self.doc.layers[l].group {
+            Some("That's a group: pick a layer in it to draw on")
+        } else if self.doc.locked(l) {
             Some("Layer is locked")
-        } else if !l.visible {
+        } else if !self.doc.shown(l) {
             Some("Layer is hidden")
         } else {
             None
@@ -268,6 +280,10 @@ impl App {
         let tool = self.tool;
 
         // Alt turns any drawing tool into a temporary eyedropper.
+        if tool == Tool::Slice {
+            self.press_slice(p);
+            return;
+        }
         if tool == Tool::Eyedropper || (mods.alt && !(tool.selects() || tool == Tool::Pan)) {
             self.picking_secondary = secondary;
             if self.tile_mode() {
@@ -364,7 +380,12 @@ impl App {
                 });
                 self.drag(p, mods);
             }
-            Tool::Eyedropper | Tool::Select | Tool::Lasso | Tool::Wand | Tool::Pan => {
+            Tool::Eyedropper
+            | Tool::Select
+            | Tool::Lasso
+            | Tool::Wand
+            | Tool::Slice
+            | Tool::Pan => {
                 unreachable!()
             }
         }
@@ -501,6 +522,7 @@ impl App {
                 self.move_floating(p.0 - last.0, p.1 - last.1);
                 Gesture::Move { last: p }
             }
+            g @ Gesture::Slice { .. } => self.drag_slice(g, p),
             Gesture::Idle => {
                 if self.tool == Tool::Eyedropper {
                     let secondary = self.picking_secondary;
@@ -528,6 +550,7 @@ impl App {
             }) if start == end => {
                 self.selection = None;
             }
+            Some(g @ Gesture::Slice { .. }) => self.release_slice(g),
             Some(Gesture::Lasso { points, base, op }) => {
                 let (w, h) = (self.doc.width, self.doc.height);
                 self.selection = if points.len() == 1 && op == Op::Replace {
@@ -555,6 +578,7 @@ impl App {
             Some(Gesture::Marquee { base, .. }) | Some(Gesture::Lasso { base, .. }) => {
                 self.selection = base;
             }
+            Some(Gesture::Slice { before, .. }) => self.doc.slices = before,
             _ => {}
         }
     }
@@ -724,6 +748,10 @@ impl App {
         else {
             return false;
         };
+        if self.floating.is_none() && self.doc.layers[self.layer].group {
+            self.notify("That's a group: pick a layer in it to copy from");
+            return false;
+        }
         let pixels = match &self.floating {
             Some(f) => f.pixels.clone(),
             None => selection::copy(&self.doc, self.frame, self.layer, &sel),

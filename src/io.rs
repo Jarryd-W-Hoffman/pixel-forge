@@ -13,6 +13,10 @@
 //!   "palette": ["#000000", "#ffffff"], "indexed": false }
 //! ```
 //!
+//! Layers may also carry `blend`, `group`, `depth` and `collapsed` (groups
+//! and blend modes), and the file `slices` and `exports`; each is left out
+//! when it has its default value.
+//!
 //! Version 1 files (no cels: each frame has `"layers": [base64…]`) still open.
 //!
 //! **Text layout** (version 3, for version control): plain, indented JSON
@@ -80,6 +84,8 @@ struct PxfFile {
     /// Game-engine sync targets.
     #[serde(default, skip_serializing_if = "crate::sync::Exports::is_empty")]
     exports: crate::sync::Exports,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    slices: Vec<crate::slices::Slice>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -106,6 +112,20 @@ struct PxfLayer {
     /// Tilemap layers only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tileset: Option<PxfTileset>,
+    /// Blend mode key; normal when missing.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    blend: String,
+    /// A layer group (its layers follow it, one level deeper).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    group: bool,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    depth: u8,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    collapsed: bool,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 #[derive(Serialize, Deserialize)]
@@ -307,7 +327,7 @@ fn hex(c: Rgba) -> String {
     format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
 }
 
-fn parse_hex_colour(s: &str) -> Option<Rgba> {
+pub fn parse_hex_colour(s: &str) -> Option<Rgba> {
     let v = u32::from_str_radix(s.trim_start_matches('#'), 16).ok()?;
     Some([(v >> 16) as u8, (v >> 8) as u8, v as u8, 255])
 }
@@ -352,6 +372,13 @@ pub fn to_pxf_as(doc: &Document, layout: PxfLayout) -> Result<Vec<u8>, String> {
                     tile_h: t.tile_h,
                     tiles: t.tiles.iter().skip(1).map(|p| image(p, t.tile_w)).collect(),
                 }),
+                blend: match l.blend {
+                    crate::blend::BlendMode::Normal => String::new(),
+                    b => b.key().into(),
+                },
+                group: l.group,
+                depth: l.depth,
+                collapsed: l.collapsed,
             })
             .collect(),
         frames: doc
@@ -385,6 +412,7 @@ pub fn to_pxf_as(doc: &Document, layout: PxfLayout) -> Result<Vec<u8>, String> {
         palette: doc.palette.iter().copied().map(hex).collect(),
         indexed: doc.indexed,
         exports: doc.exports.clone(),
+        slices: doc.slices.clone(),
     };
     if layout == PxfLayout::Text {
         let mut json = serde_json::to_vec_pretty(&file).map_err(|e| e.to_string())?;
@@ -508,12 +536,29 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
                 Some(set)
             }
         };
+        let blend = if l.blend.is_empty() {
+            Default::default()
+        } else {
+            crate::blend::BlendMode::from_key(&l.blend)
+                .ok_or_else(|| format!("layer {}: unknown blend mode \"{}\"", li + 1, l.blend))?
+        };
+        // a layer can be at most one level deeper than the one before it
+        let max_depth = layers
+            .last()
+            .map_or(0, |p: &LayerInfo| p.depth + u8::from(p.group));
+        if l.depth > max_depth {
+            return Err(format!("layer {}: nested deeper than its group", li + 1));
+        }
         layers.push(LayerInfo {
-            name: l.name,
             visible: l.visible,
             opacity: l.opacity,
             locked: l.locked,
             tileset,
+            blend,
+            group: l.group,
+            depth: l.depth,
+            collapsed: l.collapsed,
+            ..LayerInfo::new(l.name)
         });
     }
     let mut doc = Document {
@@ -530,7 +575,11 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
             .collect(),
         indexed: file.indexed,
         exports: file.exports,
+        slices: file.slices,
     };
+    for s in &mut doc.slices {
+        s.clamp();
+    }
     if doc.palette.is_empty() {
         doc.palette = crate::palette::default_palette();
         doc.indexed = false;
@@ -647,6 +696,19 @@ pub fn png_bytes(doc: &Document, frame: usize, scale: u32) -> Result<Vec<u8>, St
     encode_png(&px, doc.width * s, doc.height * s)
 }
 
+/// One slice of a frame as PNG bytes, scaled.
+pub fn slice_png_bytes(
+    doc: &Document,
+    frame: usize,
+    slice: &crate::slices::Slice,
+    scale: u32,
+) -> Result<Vec<u8>, String> {
+    let s = scale.max(1);
+    let (w, h) = (slice.bounds.w, slice.bounds.h);
+    let px = upscale(&doc.slice_pixels(frame, slice), w, h, s);
+    encode_png(&px, w * s, h * s)
+}
+
 /// Columns and rows for `n` frames laid out with up to `columns` per row
 /// (0 = all in one row).
 pub fn sheet_layout(n: usize, columns: usize) -> (usize, usize) {
@@ -732,8 +794,20 @@ pub fn sheet_json(
     let layers: Vec<_> = doc
         .layers
         .iter()
-        .map(|l| json!({ "name": l.name, "opacity": l.opacity, "blendMode": "normal" }))
+        .enumerate()
+        .map(|(i, l)| {
+            let mut j = json!({ "name": l.name });
+            if !l.group {
+                j["opacity"] = json!(l.opacity);
+                j["blendMode"] = json!(l.blend.json_key());
+            }
+            if let Some(p) = doc.parent(i) {
+                j["group"] = json!(doc.layers[p].name);
+            }
+            j
+        })
         .collect();
+    let slices: Vec<_> = doc.slices.iter().map(|sl| sl.to_json(s)).collect();
     json!({
         "frames": entries,
         "meta": {
@@ -745,7 +819,7 @@ pub fn sheet_json(
             "scale": s.to_string(),
             "frameTags": tags,
             "layers": layers,
-            "slices": [],
+            "slices": slices,
         }
     })
 }
@@ -860,10 +934,33 @@ mod tests {
         let mut doc = sample();
         doc.palette = vec![[0x12, 0x34, 0x56, 255], [255, 255, 255, 255]];
         doc.indexed = true;
+        let mut slice = crate::slices::Slice::new(
+            "button",
+            crate::slices::Rect::new(-1, 0, 3, 2),
+            [0, 0, 255, 255],
+        );
+        slice.centre = Some(crate::slices::Rect::new(1, 0, 1, 2));
+        slice.pivot = Some(crate::slices::Point { x: 1, y: 1 });
+        doc.slices.push(slice);
+        doc.add_group(0, 0, "Group");
+        doc.layers[1].depth = 1;
+        doc.layers[1].blend = crate::blend::BlendMode::Overlay;
+        doc.layers[0].collapsed = true;
         let bytes = to_pxf_as(&doc, PxfLayout::Packed).unwrap();
         assert_eq!(&bytes[..2], &[0x1f, 0x8b], "gzipped");
         let back = from_pxf(&bytes).unwrap();
-        assert_eq!(back, doc);
+        // the same, though images may be numbered in another order
+        for f in 0..doc.frames.len() {
+            for l in 0..doc.layers.len() {
+                assert_eq!(back.buffer(f, l), doc.buffer(f, l));
+            }
+        }
+        let renumbered = Document {
+            frames: doc.frames.clone(),
+            images: doc.images.clone(),
+            ..back.clone()
+        };
+        assert_eq!(renumbered, doc);
     }
 
     #[test]
@@ -1081,6 +1178,28 @@ mod tests {
         );
         assert_eq!(tag["direction"], "pingpong");
         assert_eq!(tag["color"], "#ff0000ff");
+        assert_eq!(j["meta"]["slices"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn sheet_json_has_slices_groups_and_blend_modes() {
+        let mut d = animated();
+        d.add_group(0, 0, "Body");
+        d.layers[1].depth = 1;
+        d.layers[1].blend = crate::blend::BlendMode::ColourDodge;
+        d.slices.push(crate::slices::Slice::new(
+            "hit",
+            crate::slices::Rect::new(0, 0, 1, 1),
+            [1, 2, 3, 255],
+        ));
+        let j = sheet_json(&d, &[0], 3, 0, "x", "x.png");
+        let layers = &j["meta"]["layers"];
+        assert_eq!(layers[0], serde_json::json!({"name": "Body"}));
+        assert_eq!(layers[1]["group"], "Body");
+        assert_eq!(layers[1]["blendMode"], "color_dodge");
+        let s = &j["meta"]["slices"][0];
+        assert_eq!(s["name"], "hit");
+        assert_eq!(s["keys"][0]["bounds"]["w"], 3, "scaled with the sheet");
     }
 
     #[test]

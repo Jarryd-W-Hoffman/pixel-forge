@@ -67,45 +67,144 @@ impl App {
 
     // --- layers -----------------------------------------------------------
 
+    /// Add a layer above the current one: inside it, at the top, when
+    /// it's a group.
     pub fn add_layer(&mut self) {
-        let at = self.layer + 1;
+        let cur = self.layer;
+        let (at, depth) = self.above_current();
         let name = format!("Layer {}", self.doc.layers.len() + 1);
-        self.structural(|d| d.add_layer(at, name));
+        self.structural(|d| {
+            d.add_layer(at, name);
+            d.layers[at].depth = depth;
+            if depth > d.layers[cur].depth {
+                d.layers[cur].collapsed = false;
+            }
+        });
         self.layer = at;
+    }
+
+    /// Where a new layer goes, and how deep: just above the current
+    /// layer, or at the top inside it when it's a group.
+    pub fn above_current(&self) -> (usize, u8) {
+        let info = &self.doc.layers[self.layer];
+        (
+            self.doc.block_end(self.layer),
+            info.depth + u8::from(info.group),
+        )
+    }
+
+    /// Add an empty group above the current layer (or group).
+    pub fn new_group(&mut self) {
+        let at = self.doc.block_end(self.layer);
+        let depth = self.doc.layers[self.layer].depth;
+        let name = format!(
+            "Group {}",
+            self.doc.layers.iter().filter(|l| l.group).count() + 1
+        );
+        self.structural(|d| d.add_group(at, depth, name));
+        self.layer = at;
+    }
+
+    /// Put the current layer (or group) in a new group.
+    pub fn group_layer(&mut self) {
+        let at = self.layer;
+        let name = format!(
+            "Group {}",
+            self.doc.layers.iter().filter(|l| l.group).count() + 1
+        );
+        self.structural(|d| {
+            d.group_block(at, name);
+        });
+        self.layer = at;
+    }
+
+    /// Remove the current group, keeping its layers.
+    pub fn ungroup(&mut self) {
+        let at = self.layer;
+        if self.doc.layers[at].group {
+            self.structural(|d| d.ungroup(at));
+            self.layer = at.min(self.doc.layers.len() - 1);
+        }
+    }
+
+    /// Merge the current group into one layer that looks the same.
+    pub fn flatten_group(&mut self) {
+        let at = self.layer;
+        if self.doc.layers[at].group {
+            self.structural(|d| d.flatten_group(at));
+        }
     }
 
     pub fn duplicate_layer(&mut self) {
         let at = self.layer;
-        self.structural(|d| d.duplicate_layer(at));
-        self.layer = at + 1;
+        let copy = self.doc.block_end(at);
+        self.structural(|d| d.duplicate_block(at));
+        self.layer = copy;
+    }
+
+    /// Whether deleting the current layer (and, for a group, all in it)
+    /// leaves a layer to draw on.
+    pub fn can_delete_layer(&self) -> bool {
+        let (a, b) = (self.layer, self.doc.block_end(self.layer));
+        self.doc
+            .layers
+            .iter()
+            .enumerate()
+            .any(|(i, l)| !(a..b).contains(&i) && !l.group)
     }
 
     pub fn delete_layer(&mut self) {
-        if self.doc.layers.len() > 1 {
+        if self.can_delete_layer() {
             let at = self.layer;
-            self.structural(|d| {
-                d.remove_layer(at);
-            });
+            self.structural(|d| d.remove_block(at));
             self.layer = at.saturating_sub(1).min(self.doc.layers.len() - 1);
         }
     }
 
-    /// Move the current layer up (towards the top of the stack) or down.
+    /// Move the current layer up (towards the top of the stack) or down,
+    /// stepping into and out of groups on the way.
     pub fn move_layer(&mut self, up: bool) {
         let at = self.layer;
-        let to = if up { at + 1 } else { at.wrapping_sub(1) };
-        if to < self.doc.layers.len() {
-            self.structural(|d| d.swap_layers(at, to));
+        if self.doc.can_move(at, up) {
+            let mut to = at;
+            self.structural(|d| to = d.move_layer(at, up));
             self.layer = to;
         }
     }
 
+    /// Whether the current layer can merge onto the one below it: both
+    /// plain layers, side by side in the same group.
+    pub fn can_merge_down(&self) -> bool {
+        let l = self.layer;
+        l > 0
+            && !self.doc.layers[l].group
+            && !self.doc.layers[l - 1].group
+            && self.doc.layers[l - 1].depth == self.doc.layers[l].depth
+    }
+
     pub fn merge_down(&mut self) {
-        if self.layer > 0 {
+        if self.can_merge_down() {
             let at = self.layer;
             self.structural(|d| d.merge_down(at));
             self.layer = at - 1;
         }
+    }
+
+    pub fn set_blend(&mut self, layer: usize, mode: crate::blend::BlendMode) {
+        if self.doc.layers[layer].blend != mode {
+            self.structural(|d| d.layers[layer].blend = mode);
+        }
+    }
+
+    /// Fold a group up in the timeline, or open it.
+    pub fn toggle_collapsed(&mut self, group: usize) {
+        let folded = !self.doc.layers[group].collapsed;
+        self.doc.layers[group].collapsed = folded;
+        // the current layer mustn't vanish inside it
+        if folded && (group + 1..self.doc.block_end(group)).contains(&self.layer) {
+            self.set_layer(group);
+        }
+        self.mark_modified();
     }
 
     pub fn toggle_visible(&mut self, layer: usize) {
@@ -398,6 +497,57 @@ mod tests {
         assert_eq!(a.doc.layers.len(), 2);
         assert!(a.history.undo(&mut a.doc));
         assert_eq!(a.doc.layers.len(), 3);
+    }
+
+    #[test]
+    fn groups_take_new_layers_and_refuse_paint() {
+        let mut a = app();
+        a.group_layer(); // Layer 1 in Group 1
+        assert_eq!(a.layer, 0);
+        assert!(a.doc.layers[0].group);
+        a.primary = [9, 9, 9, 255];
+        a.press((1, 1), false, Modifiers::NONE);
+        a.release();
+        assert_eq!(
+            a.doc.composite(0)[5],
+            [0, 0, 0, 0],
+            "painting a group does nothing"
+        );
+        a.add_layer(); // inside, at the top
+        assert_eq!((a.layer, a.doc.layers[a.layer].depth), (2, 1));
+        assert_eq!(a.doc.parent(2), Some(0));
+        a.set_layer(0);
+        a.add_layer(); // a group's block ends past its children
+        assert_eq!((a.layer, a.doc.layers[a.layer].depth), (3, 1));
+        // the only plain layers are inside: deleting the group isn't allowed
+        a.set_layer(0);
+        assert!(!a.can_delete_layer());
+        a.flatten_group();
+        assert_eq!(a.doc.layers.len(), 1);
+        assert!(!a.doc.layers[0].group);
+        assert!(a.history.undo(&mut a.doc));
+        assert_eq!(a.doc.layers.len(), 4);
+    }
+
+    #[test]
+    fn merge_down_stays_within_a_group() {
+        let mut a = app();
+        a.group_layer();
+        a.set_layer(1);
+        a.add_layer();
+        assert!(a.can_merge_down(), "two layers side by side in a group");
+        a.set_layer(1);
+        assert!(!a.can_merge_down(), "the layer below is the group header");
+    }
+
+    #[test]
+    fn blend_mode_is_undoable() {
+        use crate::blend::BlendMode;
+        let mut a = app();
+        a.set_blend(0, BlendMode::Multiply);
+        assert_eq!(a.doc.layers[0].blend, BlendMode::Multiply);
+        assert!(a.history.undo(&mut a.doc));
+        assert_eq!(a.doc.layers[0].blend, BlendMode::Normal);
     }
 
     #[test]

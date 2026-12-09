@@ -78,6 +78,13 @@ pub enum Edit {
         before: Box<Document>,
         after: Box<Document>,
     },
+    /// Slices added, moved, changed or removed. Edits to the same slice
+    /// in the slice panel (`merge` set) join into one step.
+    Slices {
+        before: Vec<crate::slices::Slice>,
+        after: Vec<crate::slices::Slice>,
+        merge: Option<usize>,
+    },
 }
 
 impl Edit {
@@ -86,6 +93,7 @@ impl Edit {
         match self {
             Edit::Pixels(p) => (p.before.len() + p.after.len()) * 4,
             Edit::Document { before, after } => before.byte_size() + after.byte_size(),
+            Edit::Slices { before, after, .. } => (before.len() + after.len()) * 64,
         }
     }
 
@@ -93,6 +101,7 @@ impl Edit {
         match self {
             Edit::Pixels(p) => p.write(doc, &p.before),
             Edit::Document { before, .. } => *doc = (**before).clone(),
+            Edit::Slices { before, .. } => doc.slices = before.clone(),
         }
     }
 
@@ -100,6 +109,7 @@ impl Edit {
         match self {
             Edit::Pixels(p) => p.write(doc, &p.after),
             Edit::Document { after, .. } => *doc = (**after).clone(),
+            Edit::Slices { after, .. } => doc.slices = after.clone(),
         }
     }
 }
@@ -148,6 +158,24 @@ impl History {
     }
 
     pub fn push(&mut self, edit: Edit) {
+        if let Edit::Slices {
+            after,
+            merge: Some(k),
+            ..
+        } = &edit
+        {
+            if let Some(Edit::Slices {
+                after: top,
+                merge: Some(j),
+                ..
+            }) = self.undo.last_mut()
+            {
+                if j == k && self.redo.is_empty() {
+                    *top = after.clone();
+                    return;
+                }
+            }
+        }
         self.redo.clear();
         self.undo.push(edit);
         if self.undo.len() > self.cap {

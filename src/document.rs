@@ -15,6 +15,15 @@ pub struct LayerInfo {
     pub locked: bool,
     /// A tilemap layer's tiles (`None` for an ordinary pixel layer).
     pub tileset: Option<crate::tilemap::Tileset>,
+    /// How its colours combine with the layers below.
+    pub blend: crate::blend::BlendMode,
+    /// A group: holds the layers after it that are one level deeper (see
+    /// [`crate::groups`]). Its own cels stay blank.
+    pub group: bool,
+    /// How many groups it's inside.
+    pub depth: u8,
+    /// A group shown folded up in the timeline.
+    pub collapsed: bool,
 }
 
 impl LayerInfo {
@@ -25,6 +34,10 @@ impl LayerInfo {
             opacity: 255,
             locked: false,
             tileset: None,
+            blend: Default::default(),
+            group: false,
+            depth: 0,
+            collapsed: false,
         }
     }
 }
@@ -114,6 +127,8 @@ pub struct Document {
     pub indexed: bool,
     /// Where saving also exports (game-engine sync).
     pub exports: crate::sync::Exports,
+    /// Named rectangles for game engines (see [`crate::slices`]).
+    pub slices: Vec<crate::slices::Slice>,
 }
 
 impl Document {
@@ -131,6 +146,7 @@ impl Document {
             palette: crate::palette::default_palette(),
             indexed: false,
             exports: Default::default(),
+            slices: Vec::new(),
         };
         doc.add_layer(0, "Layer 1");
         doc
@@ -168,7 +184,7 @@ impl Document {
         &mut self.images[i]
     }
 
-    fn new_image(&mut self, pixels: Vec<Rgba>) -> Cel {
+    pub(crate) fn new_image(&mut self, pixels: Vec<Rgba>) -> Cel {
         self.images.push(pixels);
         Cel {
             image: self.images.len() - 1,
@@ -250,34 +266,6 @@ impl Document {
         info
     }
 
-    pub fn swap_layers(&mut self, a: usize, b: usize) {
-        self.layers.swap(a, b);
-        for f in &mut self.frames {
-            f.cels.swap(a, b);
-        }
-    }
-
-    /// Copy layer `at` (in every frame) to just above it. Cels linked to
-    /// each other in the original stay linked to each other in the copy.
-    pub fn duplicate_layer(&mut self, at: usize) {
-        let mut info = self.layers[at].clone();
-        info.name = format!("{} copy", info.name);
-        self.layers.insert(at + 1, info);
-        let mut copies: Vec<(usize, usize)> = Vec::new(); // (original, copy)
-        for f in 0..self.frames.len() {
-            let cel = self.cel(f, at);
-            let image = match copies.iter().find(|(o, _)| *o == cel.image) {
-                Some((_, c)) => *c,
-                None => {
-                    let c = self.new_image(self.images[cel.image].clone()).image;
-                    copies.push((cel.image, c));
-                    c
-                }
-            };
-            self.frames[f].cels.insert(at + 1, Cel { image, ..cel });
-        }
-    }
-
     /// Blend layer `at` (with its layer and cel opacity) onto the layer
     /// below and remove it. The lower layer keeps its own properties.
     pub fn merge_down(&mut self, at: usize) {
@@ -292,9 +280,10 @@ impl Document {
                 Some((_, i)) => *i,
                 None => {
                     let a = mul(opacity, up.opacity);
+                    let mode = self.layers[at].blend;
                     let mut out = self.images[lo.image].clone();
                     for (dst, src) in out.iter_mut().zip(&self.images[up.image]) {
-                        *dst = blend(*dst, *src, a);
+                        *dst = crate::blend::blend_with(*dst, *src, a, mode);
                     }
                     let i = self.new_image(out).image;
                     merged.push((key, i));
@@ -418,6 +407,9 @@ impl Document {
     /// The composite colour of one pixel (index `i`) of `frame`: the same
     /// as `composite(frame)[i]`, without building the whole image.
     pub fn composite_at(&self, frame: usize, i: usize) -> Rgba {
+        if !self.plain_layers() {
+            return self.pixel(frame, i, 0, self.layers.len(), &self.ends());
+        }
         let mut out = TRANSPARENT;
         for (info, cel) in self.layers.iter().zip(&self.frames[frame].cels) {
             let a = mul(info.opacity, cel.opacity);
@@ -431,6 +423,13 @@ impl Document {
     /// Composite visible layers of `frame` bottom-to-top (layer 0 is bottom),
     /// each at its layer opacity times its cel opacity.
     pub fn composite(&self, frame: usize) -> Vec<Rgba> {
+        if !self.plain_layers() {
+            let ends = self.ends();
+            let n = self.layers.len();
+            return (0..self.len())
+                .map(|i| self.pixel(frame, i, 0, n, &ends))
+                .collect();
+        }
         let mut out = vec![TRANSPARENT; self.len()];
         for (info, cel) in self.layers.iter().zip(&self.frames[frame].cels) {
             let a = mul(info.opacity, cel.opacity);
@@ -451,25 +450,9 @@ pub fn mul(a: u8, b: u8) -> u8 {
 }
 
 /// Source-over blend of `src` (scaled by layer `opacity`) onto `dst`,
-/// non-premultiplied 8-bit RGBA.
+/// non-premultiplied 8-bit RGBA (see [`crate::blend::normal`]).
 pub fn blend(dst: Rgba, src: Rgba, opacity: u8) -> Rgba {
-    let sa = src[3] as u32 * opacity as u32 / 255;
-    if sa == 0 {
-        return dst;
-    }
-    if sa == 255 {
-        return [src[0], src[1], src[2], 255];
-    }
-    let da = dst[3] as u32;
-    let out_a = sa + da * (255 - sa) / 255;
-    let ch =
-        |s: u8, d: u8| ((s as u32 * sa + d as u32 * da * (255 - sa) / 255) / out_a.max(1)) as u8;
-    [
-        ch(src[0], dst[0]),
-        ch(src[1], dst[1]),
-        ch(src[2], dst[2]),
-        out_a as u8,
-    ]
+    crate::blend::normal(dst, src, opacity)
 }
 
 #[cfg(test)]
@@ -540,7 +523,7 @@ mod tests {
     fn duplicate_and_merge_layers() {
         let mut d = Document::new(1, 1);
         d.buffer_mut(0, 0)[0] = [255, 0, 0, 255];
-        d.duplicate_layer(0);
+        d.duplicate_block(0);
         assert_eq!(d.layers.len(), 2);
         assert_eq!(d.layers[1].name, "Layer 1 copy");
         d.buffer_mut(0, 1)[0] = [0, 0, 255, 255];
@@ -601,7 +584,7 @@ mod tests {
         d.link_to_previous(1, 0);
         assert_eq!(d.buffer(1, 0)[0], [9, 9, 9, 255]);
         assert_eq!(d.images.len(), 1, "the discarded image is dropped");
-        d.duplicate_layer(0);
+        d.duplicate_block(0);
         assert!(d.linked_to_previous(1, 1), "copies keep their links");
         assert_ne!(d.cel(0, 0).image, d.cel(0, 1).image);
     }

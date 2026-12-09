@@ -91,10 +91,11 @@ impl App {
 
     /// A new, empty tilemap layer above the current one.
     pub fn new_tilemap_layer(&mut self, tile_w: u32, tile_h: u32) {
-        let at = self.layer + 1;
+        let (at, depth) = self.above_current();
         let n = self.doc.layers.len() + 1;
         self.structural(|d| {
             d.add_layer(at, format!("Tilemap {n}"));
+            d.layers[at].depth = depth;
             d.make_tilemap(at, tile_w, tile_h);
         });
         self.layer = at;
@@ -106,6 +107,9 @@ impl App {
     /// its pixels.
     pub fn convert_to_tilemap(&mut self, tile_w: u32, tile_h: u32) {
         let layer = self.layer;
+        if self.doc.layers[layer].group {
+            return;
+        }
         let mut found = 0;
         self.structural(|d| found = d.make_tilemap(layer, tile_w, tile_h));
         self.tile = 1;

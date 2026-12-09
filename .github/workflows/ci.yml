@@ -19,6 +19,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      - name: Blend modes match Aseprite's renders
+        run: ./scripts/fetch-blend-fixtures.sh && cargo test blend_modes_match_aseprite -- --ignored
 
   web:
     runs-on: ubuntu-latest

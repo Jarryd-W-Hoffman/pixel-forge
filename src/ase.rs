@@ -2,14 +2,14 @@
 //! file format spec: <https://github.com/aseprite/aseprite/blob/main/docs/ase-file-specs.md>
 //!
 //! What comes across: canvas size, layers (name, visibility, opacity,
-//! lock), every cel with its opacity and position, linked cels (still
-//! linked), frame durations, tags (range, direction, colour) and the
-//! palette. RGBA, grayscale and indexed files all open as RGBA.
+//! lock, blend mode) and layer groups, every cel with its opacity and
+//! position, linked cels (still linked), frame durations, tags (range,
+//! direction, colour), slices (with 9-slice centres and pivots) and the
+//! palette. RGBA, grayscale and indexed files
+//! all open as RGBA.
 //!
 //! What Pixel Forge can't represent is reported as warnings rather than
-//! refusing the file: group layers are flattened (a hidden group hides its
-//! layers), blend modes other than normal draw as normal, and tilemap
-//! layers are skipped.
+//! refusing the file: tilemap layers are skipped.
 
 use std::io::Read;
 
@@ -17,6 +17,7 @@ use crate::document::{
     Cel, Direction, Document, Frame, LayerInfo, Rgba, Tag, TAG_COLOURS, TRANSPARENT,
 };
 use crate::io::MAX_SIZE;
+use crate::slices::{Rect as SliceRect, Slice};
 
 /// A file read from disk: the document, its palette, and anything that
 /// didn't come across exactly.
@@ -37,6 +38,7 @@ const CHUNK_CEL: u16 = 0x2005;
 const CHUNK_TAGS: u16 = 0x2018;
 const CHUNK_PALETTE: u16 = 0x2019;
 const CHUNK_USER_DATA: u16 = 0x2020;
+const CHUNK_SLICE: u16 = 0x2022;
 
 /// A little-endian reader over a byte slice that fails instead of panicking.
 struct Bytes<'a> {
@@ -108,14 +110,13 @@ impl Depth {
     }
 }
 
-/// One layer chunk, before groups are flattened.
+/// One layer chunk, as read.
 struct AseLayer {
     info: LayerInfo,
     /// Normal image layer (not a group or tilemap).
     image: bool,
     group: bool,
     background: bool,
-    child_level: u16,
 }
 
 /// Read an Aseprite file from bytes.
@@ -135,6 +136,10 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
     };
     let flags = r.dword()?;
     let opacity_valid = flags & 1 != 0;
+    // Aseprite 1.3+: groups composite on their own, with their opacity and
+    // blend mode. Before that a group just passed its layers through, which
+    // is the same as a normal group at full opacity (for normal layers).
+    let groups_composite = flags & 2 != 0;
     r.skip(2 + 4 + 4)?; // speed (deprecated), two reserved dwords
     let transparent_index = r.byte()?;
     r.skip(128 - r.pos)?;
@@ -158,6 +163,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
     let mut layers: Vec<AseLayer> = Vec::new();
     let mut palette: Vec<Rgba> = Vec::new();
     let mut tags: Vec<Tag> = Vec::new();
+    let mut slices: Vec<Slice> = Vec::new();
     // cels by (frame, ase layer): image data or a link to an earlier frame
     let mut cels: Vec<Vec<Option<CelData>>> = Vec::new();
     let mut delays = Vec::with_capacity(frames);
@@ -180,6 +186,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
         cels.push(Vec::new());
         // user data chunks after a tags chunk belong to each tag in turn
         let mut tag_user_data: Option<usize> = None;
+        let mut slice_user_data: Option<usize> = None;
 
         for _ in 0..chunks {
             let start = r.pos;
@@ -202,23 +209,29 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                     if ltype == 2 {
                         warn(format!("tilemap layer \"{name}\" was skipped"));
                     }
-                    if ltype == 0 && blend != 0 {
+                    let group_passes = ltype == 1 && !groups_composite;
+                    let blend = if group_passes { 0 } else { blend };
+                    let opacity = if group_passes { 255 } else { opacity };
+                    let blend = crate::blend::BlendMode::from_ase(blend).unwrap_or_else(|| {
                         warn(format!(
-                            "layer \"{name}\" uses a blend mode Pixel Forge doesn't have; it draws as normal"
+                            "layer \"{name}\" uses blend mode {blend}, which Pixel Forge doesn't know; it draws as normal"
                         ));
-                    }
+                        Default::default()
+                    });
                     layers.push(AseLayer {
                         info: LayerInfo {
-                            name,
                             visible: lflags & 1 != 0,
                             opacity: if opacity_valid { opacity } else { 255 },
                             locked: lflags & 2 == 0,
-                            tileset: None,
+                            blend,
+                            group: ltype == 1,
+                            depth: child_level.min(u8::MAX as u16) as u8,
+                            collapsed: lflags & 32 != 0,
+                            ..LayerInfo::new(name)
                         },
                         image: ltype == 0,
                         group: ltype == 1,
                         background: lflags & 8 != 0,
-                        child_level,
                     });
                 }
                 CHUNK_CEL => {
@@ -287,6 +300,60 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                     }
                     tag_user_data = Some(first);
                 }
+                CHUNK_SLICE => {
+                    let keys = c.dword()?;
+                    let sflags = c.dword()?;
+                    c.skip(4)?;
+                    let name = c.string()?;
+                    // keys change it from a frame on; we keep the first
+                    let mut slice = None;
+                    for _ in 0..keys {
+                        let _frame = c.dword()?;
+                        let (x, y) = (c.dword()? as i32, c.dword()? as i32);
+                        let (w, h) = (c.dword()?, c.dword()?);
+                        let centre = if sflags & 1 != 0 {
+                            let (cx, cy) = (c.dword()? as i32, c.dword()? as i32);
+                            Some(SliceRect::new(cx, cy, c.dword()?, c.dword()?))
+                        } else {
+                            None
+                        };
+                        let pivot = if sflags & 2 != 0 {
+                            let (px, py) = (c.dword()? as i32, c.dword()? as i32);
+                            Some(crate::slices::Point { x: px, y: py })
+                        } else {
+                            None
+                        };
+                        if slice.is_none() && w > 0 && h > 0 {
+                            let mut s = Slice::new(
+                                name.clone(),
+                                SliceRect::new(x, y, w, h),
+                                [0, 0, 255, 255],
+                            );
+                            s.centre = centre;
+                            s.pivot = pivot;
+                            s.clamp();
+                            slice = Some(s);
+                        }
+                    }
+                    if keys > 1 {
+                        warn(format!(
+                            "Slice \"{name}\" changes between frames; it keeps its first shape"
+                        ));
+                    }
+                    slice_user_data = slice.as_ref().map(|_| slices.len());
+                    slices.extend(slice);
+                }
+                CHUNK_USER_DATA if slice_user_data.is_some() => {
+                    let i = slice_user_data.take().expect("checked");
+                    let uflags = c.dword()?;
+                    if uflags & 1 != 0 {
+                        c.string()?;
+                    }
+                    if uflags & 2 != 0 {
+                        let rgba = c.take(4)?;
+                        slices[i].colour = [rgba[0], rgba[1], rgba[2], rgba[3]];
+                    }
+                }
                 CHUNK_USER_DATA => {
                     if let Some(i) = tag_user_data.filter(|i| *i < tags.len()) {
                         let uflags = c.dword()?;
@@ -354,6 +421,9 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
             if kind != CHUNK_TAGS && kind != CHUNK_USER_DATA {
                 tag_user_data = None;
             }
+            if kind != CHUNK_SLICE && kind != CHUNK_USER_DATA {
+                slice_user_data = None;
+            }
             r.pos = start + size;
         }
         r.pos = frame_start + frame_size;
@@ -362,31 +432,19 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
         }
     }
 
-    // flatten groups: a layer is visible only if every group above it is
+    // image layers and groups, in the same order and nesting (skipped
+    // tilemap layers leave no gap: nothing is nested in a tilemap layer)
     let mut keep: Vec<Option<usize>> = Vec::new(); // ase layer -> our layer
     let mut infos: Vec<LayerInfo> = Vec::new();
-    let mut group_visible: Vec<bool> = Vec::new(); // by child level
     for l in &layers {
-        let level = l.child_level as usize;
-        group_visible.truncate(level);
-        let parents_visible = group_visible.iter().all(|v| *v);
-        if l.image {
-            let mut info = l.info.clone();
-            info.visible &= parents_visible;
+        if l.image || l.group {
             keep.push(Some(infos.len()));
-            infos.push(info);
+            infos.push(l.info.clone());
         } else {
             keep.push(None);
         }
-        if l.group {
-            group_visible.resize(level, true);
-            group_visible.push(l.info.visible);
-        }
     }
-    if layers.iter().any(|l| l.group) {
-        warn("layer groups were flattened".into());
-    }
-    if infos.is_empty() {
+    if !layers.iter().any(|l| l.image) {
         return Err("the file has no image layers".into());
     }
 
@@ -407,6 +465,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
         palette: Vec::new(),
         indexed: false,
         exports: Default::default(),
+        slices,
     };
     for (f, row) in cels.iter().enumerate() {
         let mut frame_cels: Vec<Cel> = Vec::with_capacity(doc.layers.len());
@@ -597,6 +656,53 @@ mod tests {
     }
 
     #[test]
+    fn slices_come_across() {
+        let mut slice = Vec::new();
+        slice.extend(2u32.to_le_bytes()); // keys
+        slice.extend(3u32.to_le_bytes()); // 9-slice and pivot
+        slice.extend(0u32.to_le_bytes());
+        string(&mut slice, "panel");
+        for (frame, x) in [(0u32, 1i32), (1, 2)] {
+            slice.extend(frame.to_le_bytes());
+            slice.extend(x.to_le_bytes());
+            slice.extend(0i32.to_le_bytes());
+            slice.extend(3u32.to_le_bytes());
+            slice.extend(2u32.to_le_bytes());
+            for v in [1i32, 0] {
+                slice.extend(v.to_le_bytes()); // centre x, y
+            }
+            for v in [1u32, 2] {
+                slice.extend(v.to_le_bytes()); // centre w, h
+            }
+            for v in [1i32, 1] {
+                slice.extend(v.to_le_bytes()); // pivot
+            }
+        }
+        let mut colour = Vec::new();
+        colour.extend(2u32.to_le_bytes());
+        colour.extend([10, 20, 30, 255]);
+        let b = Builder {
+            frames: vec![vec![
+                layer(1, 0, 0, 255, "Paint"),
+                (CHUNK_SLICE, slice),
+                (CHUNK_USER_DATA, colour),
+            ]],
+        };
+        let f = from_ase(&b.build(4, 2)).unwrap();
+        let s = &f.doc.slices[0];
+        assert_eq!(s.name, "panel");
+        assert_eq!(s.bounds, SliceRect::new(1, 0, 3, 2), "the first key");
+        assert_eq!(s.centre, Some(SliceRect::new(1, 0, 1, 2)));
+        assert_eq!(s.pivot, Some(crate::slices::Point { x: 1, y: 1 }));
+        assert_eq!(s.colour, [10, 20, 30, 255]);
+        assert!(
+            f.warnings.iter().any(|w| w.contains("panel")),
+            "{:?}",
+            f.warnings
+        );
+    }
+
+    #[test]
     fn other_real_files_open() {
         for (name, png) in [
             ("background.aseprite", Some("background.png")),
@@ -732,14 +838,12 @@ mod tests {
         let f = from_ase(&b.build(3, 2)).unwrap();
         let d = &f.doc;
         let names: Vec<_> = d.layers.iter().map(|l| l.name.as_str()).collect();
-        assert_eq!(
-            names,
-            ["Paint", "Inside", "Locked"],
-            "the group itself is dropped"
-        );
-        assert!(!d.layers[1].visible, "hidden by its group");
-        assert_eq!(d.layers[1].opacity, 128);
-        assert!(d.layers[2].locked && !d.layers[0].locked);
+        assert_eq!(names, ["Paint", "Hidden group", "Inside", "Locked"]);
+        assert!(d.layers[1].group && !d.layers[1].visible);
+        assert_eq!((d.layers[2].depth, d.parent(2)), (1, Some(1)));
+        assert!(d.layers[2].visible && !d.shown(2), "hidden by its group");
+        assert_eq!(d.layers[2].opacity, 128);
+        assert!(d.layers[3].locked && !d.layers[0].locked);
         assert_eq!(d.buffer(0, 0)[0], RED, "the cel's visible corner");
         assert_eq!(d.buffer(0, 0)[1][3], 0);
         assert!(d.linked_to_previous(1, 0));
@@ -748,7 +852,7 @@ mod tests {
         assert_eq!(d.tags[0].name, "walk");
         assert_eq!(d.tags[0].direction, Direction::PingPong);
         assert_eq!(d.tags[0].colour, [10, 20, 30, 255], "colour from user data");
-        assert!(f.warnings.iter().any(|w| w.contains("groups")));
+        assert!(f.warnings.is_empty(), "{:?}", f.warnings);
     }
 
     #[test]
@@ -759,5 +863,44 @@ mod tests {
         let mut bad = bytes.clone();
         bad[4] = 0;
         assert_eq!(from_ase(&bad).err().unwrap(), "not an Aseprite file");
+    }
+}
+
+#[cfg(test)]
+mod blend_fixtures {
+    use super::*;
+    use crate::blend::BlendMode;
+
+    /// Every blend mode against Aseprite's own render of the same file.
+    /// Needs `./scripts/fetch-blend-fixtures.sh` first (CI runs both).
+    #[test]
+    #[ignore]
+    fn blend_modes_match_aseprite() {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/aseprite/blend");
+        for m in BlendMode::ALL {
+            let name = m.key().replace('-', "").replace("colour", "color");
+            let bytes = std::fs::read(dir.join(format!("blend_{name}.aseprite")))
+                .expect("run ./scripts/fetch-blend-fixtures.sh first");
+            let doc = from_ase(&bytes).unwrap().doc;
+            assert_eq!(doc.layers[1].blend, m);
+            let want = image::open(dir.join(format!("blend_{name}.png")))
+                .unwrap()
+                .to_rgba8();
+            let off = doc
+                .composite(0)
+                .iter()
+                .zip(want.pixels())
+                .filter(|(g, w)| !(g[3] == 0 && w.0[3] == 0) && **g != w.0)
+                .count();
+            // These renders come from an Aseprite whose saturation step
+            // mis-sorted channels that tie; it's fixed in Aseprite now, and
+            // here, so hue and saturation differ on those pixels only.
+            let allowed = match m {
+                BlendMode::Hue | BlendMode::Saturation => want.len() / 4 / 200,
+                _ => 0,
+            };
+            assert!(off <= allowed, "{m:?}: {off} pixels differ from Aseprite");
+        }
     }
 }

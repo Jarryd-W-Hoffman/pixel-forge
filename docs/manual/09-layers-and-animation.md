@@ -1,6 +1,6 @@
 # Layers and animation
 
-Stack your art on **layers**, so you can change the outline without touching the colours, or hide a sketch. Add **frames** to animate it, mark the parts of the animation with **tags** (walk, attack, idle), link cels that don't change, check your timing in the **preview** window, and [export](11-exporting.md#export-an-animation) a GIF or a sprite sheet with data for your game engine.
+Stack your art on **layers**, so you can change the outline without touching the colours, or hide a sketch. Gather layers into **groups**, and light or shade with **blend modes**. Add **frames** to animate it, mark the parts of the animation with **tags** (walk, attack, idle), link cels that don't change, check your timing in the **preview** window, and [export](11-exporting.md#export-an-animation) a GIF or a sprite sheet with data for your game engine.
 
 ![The bouncing ball in the timeline: Ground and Ball layers as rows, six frames as columns, the ground linked through every frame, and Fall, Land and Rise tags above.](images/animation.png)
 
@@ -32,23 +32,28 @@ flowchart LR
 
 Here the ground is drawn once and linked through every frame, so fixing a pixel of it fixes every frame. The ball has its own image in each frame.
 
-The canvas shows a frame's cels combined from the bottom layer up. Each cel is blended by its layer's opacity times its own opacity, and hidden layers are skipped:
+The canvas shows a frame's cels combined from the bottom layer up. Each cel is blended by its layer's opacity times its own opacity, with the layer's [blend mode](#blend-modes), and hidden layers are skipped. A [group](#groups) is combined on its own first, and the result is blended in like one layer:
 
 ```text
-composite(frame):
+composite(frame, layers):
     out = transparent
-    for layer in layers, bottom to top:
-        cel = frame.cels[layer]
-        if layer.visible:
+    for layer in layers, bottom to top:            # a group counts as one
+        if not layer.visible: skip it
+        if layer is a group:
+            src = composite(frame, the layers inside it)
+            a = layer.opacity
+        else:
+            cel = frame.cels[layer]
+            src = images[cel.image]
             a = layer.opacity × cel.opacity / 255
-            for each pixel i:
-                out[i] = blend(out[i], images[cel.image][i], a)
+        for each pixel i:
+            out[i] = blend(out[i], src[i], a, layer.blend_mode)
     return out
 
-blend(dst, src, opacity):                 # "source over", straight alpha
+blend(dst, src, opacity, Normal):         # "source over", straight alpha
     a = src.alpha × opacity / 255
     out.alpha = a + dst.alpha × (1 − a)
-    out.rgb   = (src.rgb × a + dst.rgb × dst.alpha × (1 − a)) / out.alpha
+    out.rgb   = dst.rgb + (src.rgb − dst.rgb) × a / out.alpha
 ```
 
 ## The timeline
@@ -58,10 +63,10 @@ The timeline runs along the bottom of the window. Drag its top edge to make it t
 | Part | What it shows |
 | --- | --- |
 | **Toolbar** | Play, previous and next frame, the **Loop** to play, the current frame's **Duration**, **Onion skin** and **Preview** |
-| **Actions** | Buttons for frames (New, Duplicate, Duplicate linked, Delete, Move left, Move right), layers (New, Duplicate, Delete, Up, Down, Merge down), and **New tag** |
+| **Actions** | Buttons for frames (New, Duplicate, Duplicate linked, Delete, Move left, Move right), layers (New, Group, Duplicate, Delete, Up, Down, Merge down), and **New tag** |
 | **Tag bar** | A coloured bar over each tag's frames, with its name and loop direction (» forward, « reverse, «» ping-pong) |
 | **Frame numbers** | The current frame is bright, and a selected range is highlighted |
-| **Layer rows** | Top layer first. Each row has an eye, a padlock, the name, and one cel per frame |
+| **Layer rows** | Top layer first. Each row has an eye, a padlock, the name (with its blend mode and opacity when they aren't the usual), and one cel per frame. Layers in a group are indented under it |
 
 Each cel is drawn as a dot:
 
@@ -86,11 +91,71 @@ Rest the pointer on a cel, frame number or tag for details.
 | Lock or unlock it | Click the 🔒 padlock |
 | Rename it | Double-click the name (<kbd>Enter</kbd> keeps it, <kbd>Esc</kbd> cancels) |
 | Change its opacity | Right-click the name and drag **layer opacity** |
+| Change its blend mode | Right-click the name, then **Blend** |
 | Add, copy, delete, reorder, merge | The **Layer** buttons, or right-click the name |
 
-You can't paint on a **locked** or **hidden** layer. Pixel Forge tells you why in the status bar instead of silently doing nothing.
+You can't paint on a **locked** or **hidden** layer, or on one inside a locked or hidden group. Pixel Forge tells you why in the status bar instead of silently doing nothing.
 
-**Merge down** blends the current layer into the one below, using both its layer and cel opacity. Where the cels on both layers were linked across frames, the merged cels stay linked. **Duplicate** keeps links too: cels linked in the original are linked to each other in the copy.
+**Merge down** blends the current layer into the one below, using its layer and cel opacity and its blend mode. Both must be plain layers side by side in the same group. Where the cels on both layers were linked across frames, the merged cels stay linked. **Duplicate** keeps links too: cels linked in the original are linked to each other in the copy.
+
+## Groups
+
+A group gathers layers so you can show, hide, lock, fade, move, copy or delete them together: the character apart from the background, say, or every lighting layer at once.
+
+![A slime in a Character group, with its Shading layer set to Multiply; a Lights group with a Screen glow at 78%; and a folded, hidden Sketches group.](images/groups.png)
+
+| To | Do |
+| --- | --- |
+| Make an empty group | **Group** in the Layer buttons. It goes above the current layer |
+| Put a layer in a new group | Right-click it, **Put in a group** |
+| Add a layer inside a group | Select the group and click **New**: the layer goes in at the top |
+| Move a layer in or out | **Up** and **Down**. A layer moving up into a group goes in at the bottom; at the top edge of its group it steps out, above it |
+| Fold or unfold it | Click the ▸ triangle by its name. Folding hides its rows, not its pixels |
+| Take the layers out | Right-click the group, **Ungroup**. The group goes and its layers stay where they were |
+| Make it one layer | Right-click the group, **Flatten group**. The result looks exactly the same |
+
+Hiding or locking a group hides or locks everything in it; the eye and padlock of a layer inside show dimmed. A group's opacity and blend mode apply to its layers **as a whole**, the way Aseprite (and Photoshop's "normal" groups) do it. That's different from setting them on each layer: two overlapping layers in a group at 50% show the top one at 50%, not a mix of both.
+
+Groups have no pixels of their own, so you can't paint on one, copy from one, or turn one into a tilemap. Pick a layer inside it.
+
+```text
+layers, bottom to top, with a depth each:   0 Background
+                                             0 Character  (group)
+                                             1   Body
+                                             1   Shading
+a group is the header, then every layer after it that's deeper
+```
+
+Groups can sit inside groups, as deep as you like.
+
+## Blend modes
+
+A layer's **blend mode** decides how its colours mix with what's below it. Normal covers what's below. The others darken, lighten or recolour it, which is handy for shading and lighting on their own layers, kept apart from the base colours.
+
+| Mode | Does | Good for |
+| --- | --- | --- |
+| **Normal** | Covers what's below | Most layers |
+| **Multiply** | Darkens: white leaves it unchanged, black makes black | Shadows, ambient occlusion |
+| **Screen** | Lightens: black leaves it unchanged, white makes white | Glows, light |
+| **Overlay** | Multiply on dark parts, screen on light ones: more contrast | Colour grading |
+| **Darken**, **Lighten** | Keeps the darker (or lighter) of the two, per channel | Masking light or shadow |
+| **Colour dodge**, **Colour burn** | Strong lightening or darkening | Bright highlights, deep shadows |
+| **Hard light**, **Soft light** | Overlay driven by the top layer, hard or gentle | Rim light, soft shading |
+| **Difference**, **Exclusion** | The difference between the two | Checking two layers match |
+| **Hue**, **Saturation**, **Colour**, **Luminosity** | Takes that one property from the top layer, the rest from below | Recolouring, desaturating |
+| **Addition**, **Subtract**, **Divide** | Plain arithmetic on the channels | Effects |
+
+They're the same 19 modes as Aseprite, and give the same pixels: Pixel Forge's tests open Aseprite's test file for each mode and compare every pixel with Aseprite's own render. To match exactly, the maths is done in whole numbers rounded the way Aseprite rounds:
+
+```text
+blend(dst, src, opacity, mode):
+    if mode is Normal or dst is clear: return normal(dst, src, opacity)
+    mixed = mode(dst.rgb, src.rgb), with src's alpha       # e.g. multiply: d × s / 255
+    over  = normal(dst, mixed, opacity)
+    plain = normal(dst, src, opacity)
+    # where the backdrop is see-through, lean towards plain Normal
+    return merge(merge(plain, over, dst.alpha), over, dst.alpha × src.alpha × opacity)
+```
 
 ## Frames
 

@@ -78,6 +78,10 @@ pub struct App {
     pub wait_for_release: bool,
     pub selection: Option<Sel>,
     pub floating: Option<Floating>,
+    /// The slice picked with the slice tool (an index into `doc.slices`).
+    pub slice: Option<usize>,
+    /// Draw slices on the canvas (they always show with the slice tool).
+    pub show_slices: bool,
     /// Copied pixels and where they came from.
     pub clipboard: Option<(Clip, Point)>,
 
@@ -190,6 +194,8 @@ impl App {
             wait_for_release: false,
             selection: None,
             floating: None,
+            slice: None,
+            show_slices: true,
             clipboard: None,
             view: View::default(),
             tiled: canvas::Tiled::Off,
@@ -390,7 +396,10 @@ impl App {
             Action::Redo => self.redo(),
             Action::SelectAll => self.select_all(),
             Action::Deselect => self.deselect(),
-            Action::DeleteSelection => self.delete_selection(),
+            Action::DeleteSelection => match self.current_slice() {
+                Some(i) if self.tool == Tool::Slice => self.delete_slice(i),
+                _ => self.delete_selection(),
+            },
             Action::Commit => self.commit_floating(),
             Action::Cancel => {
                 if self.gesture.is_some() {
@@ -511,6 +520,15 @@ impl App {
                         }
                     }
                 });
+                if !self.doc.slices.is_empty() {
+                    ui.menu_button("Export slices (this frame)", |ui| {
+                        for s in [1, 2, 4, 8, 16] {
+                            if ui.button(format!("{s}×")).clicked() {
+                                self.export_slices(s);
+                            }
+                        }
+                    });
+                }
                 if ui
                     .add(self.item("Export animation…", Action::ExportAnimation))
                     .clicked()
@@ -726,6 +744,8 @@ impl App {
             ui.menu_button("View", |ui| {
                 let grid = format!("Pixel grid  ({})", self.keymap.label(Action::ToggleGrid));
                 ui.checkbox(&mut self.show_grid, grid);
+                ui.checkbox(&mut self.show_slices, "Slices")
+                    .on_hover_text("Show slices when another tool is in use");
                 if ui
                     .add(self.item("Fit to window", Action::FitWindow))
                     .clicked()
@@ -759,6 +779,7 @@ impl App {
 
     fn tilemap_menu(&mut self, ui: &mut Ui) {
         let is_map = self.tileset().is_some();
+        let is_group = self.doc.layers[self.layer].group;
         if ui.button("New tilemap layer…").clicked() {
             self.dialog = Some(Dialog::Tilemap {
                 convert: false,
@@ -767,7 +788,10 @@ impl App {
             });
         }
         if ui
-            .add_enabled(!is_map, egui::Button::new("Convert layer to tilemap…"))
+            .add_enabled(
+                !is_map && !is_group,
+                egui::Button::new("Convert layer to tilemap…"),
+            )
             .clicked()
         {
             self.dialog = Some(Dialog::Tilemap {
@@ -792,10 +816,13 @@ impl App {
 
     fn tool_strip(&mut self, ui: &mut Ui) {
         ui.add_space(6.0);
+        // buttons shrink to fit a short window, so every tool stays in reach
+        let gap = ui.spacing().item_spacing.y;
+        let size = ((ui.available_height() - 6.0) / Tool::ALL.len() as f32 - gap).clamp(24.0, 38.0);
         ui.vertical_centered(|ui| {
             for t in Tool::ALL {
                 let selected = self.tool == t;
-                let (rect, resp) = ui.allocate_exact_size(Vec2::splat(38.0), egui::Sense::click());
+                let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::click());
                 let visuals = ui.style().interact_selectable(&resp, selected);
                 ui.painter().rect_filled(rect, 6.0, visuals.weak_bg_fill);
                 let fg = if selected {
@@ -803,7 +830,7 @@ impl App {
                 } else {
                     visuals.fg_stroke.color
                 };
-                icons::paint(ui.painter(), rect.shrink(7.0), t, fg);
+                icons::paint(ui.painter(), rect.shrink(size * 0.18), t, fg);
                 if resp
                     .on_hover_text(match self.keymap.label(Action::Tool(t)) {
                         k if k.is_empty() => t.label().to_string(),
@@ -1003,6 +1030,9 @@ impl App {
                  Del clears, Esc deselects.",
             );
         }
+        if t == Tool::Slice {
+            self.slice_panel(ui);
+        }
         if t == Tool::Eyedropper {
             ui.weak("Left: primary, right: secondary.\nAlt+click with any tool.");
         }
@@ -1147,7 +1177,7 @@ impl eframe::App for App {
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         egui::Panel::bottom("timeline")
             .resizable(true)
-            .default_size(190.0)
+            .default_size(240.0)
             .min_size(120.0)
             .show(ui, |ui| self.timeline(ui));
         egui::Panel::left("tools")
@@ -1156,7 +1186,12 @@ impl eframe::App for App {
             .show(ui, |ui| self.tool_strip(ui));
         egui::Panel::right("side")
             .default_size(240.0)
-            .show(ui, |ui| self.side_panel(ui));
+            .show(ui, |ui| {
+                // long tool options (slices, say) scroll rather than vanish
+                egui::ScrollArea::vertical()
+                    .id_salt("side")
+                    .show(ui, |ui| self.side_panel(ui));
+            });
         egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(self, ui));
         self.preview_window(&ctx);
         self.show_dialogs(&ctx);

@@ -78,7 +78,7 @@ flowchart LR
 | --- | --- |
 | **Menu bar** | **File** (new, open, save, close tab, export PNG or animation, preferences, quit), **Edit** (undo, clipboard, selection, replace colour), **Image** (flip, rotate, outline, canvas size, colour mode, palette), **View** (grid, fit, tiled preview, preview window), **Help** (about, the main shortcuts). |
 | **Tabs** | One for each open file, with a dot (`slime •`) on any that has unsaved changes. See [Tabs](02-projects-and-files.md#tabs). |
-| **Tool strip** | The twelve tools, top to bottom: pencil, eraser, fill, gradient, line, rectangle, ellipse, eyedropper, select, lasso, magic wand, pan. Rest the pointer on one to see its name and key. |
+| **Tool strip** | The thirteen tools, top to bottom: pencil, eraser, fill, gradient, line, rectangle, ellipse, eyedropper, select, lasso, magic wand, slice, pan. Rest the pointer on one to see its name and key. |
 | **Canvas** | Your image, with a checkerboard showing transparent pixels and a grid when you're zoomed in. |
 | **Side panel** | Your two colours, the palette, and options for the current tool (brush size, fill tolerance, mirroring…). |
 | **Timeline** | Your [layers and frames](09-layers-and-animation.md#the-timeline) as a grid, with tags above, and playback, durations, onion skin and the preview window on top. |

@@ -34,6 +34,8 @@ pub struct Export {
     pub tag: Option<String>,
     /// One output per tag.
     pub split_tags: bool,
+    /// PNG: one file per slice.
+    pub split_slices: bool,
     /// PNG: which frame, counted from 1.
     pub frame: usize,
     /// Sheet: frames per row (0 = one row).
@@ -53,6 +55,7 @@ Export without opening a window:
   --scale N            scale each pixel up 1 to 16 times (default 1)
   --tag NAME           only the frames of this tag
   --split-tags         write one file per tag, named FILE-TAG
+  --split-slices       png: write each slice on its own, named FILE-SLICE
   --frame N            png: which frame to write, from 1 (default 1)
   --columns N          sheet: frames per row (default: all in one row)
   --json               sheet: also write Aseprite-format JSON beside it
@@ -105,6 +108,7 @@ pub fn parse(args: &[std::ffi::OsString]) -> Result<Export, String> {
             "--scale" => e.scale = number(Some(&value(s)?), s, 1..=16)? as u32,
             "--tag" => e.tag = Some(value(s)?),
             "--split-tags" => e.split_tags = true,
+            "--split-slices" => e.split_slices = true,
             "--frame" => e.frame = number(Some(&value(s)?), s, 1..=usize::MAX)?,
             "--columns" => e.columns = number(Some(&value(s)?), s, 0..=10_000)?,
             "--json" => e.json = true,
@@ -132,6 +136,9 @@ pub fn parse(args: &[std::ffi::OsString]) -> Result<Export, String> {
             Some("png") if e.json || e.columns > 0 => Format::Sheet,
             _ => Format::Png,
         });
+    }
+    if e.split_slices && (e.format != Some(Format::Png) || e.split_tags) {
+        return Err("--split-slices writes PNGs, one frame (it goes with --frame or --tag)".into());
     }
     if e.json && e.format != Some(Format::Sheet) {
         return Err("--json only goes with --as sheet".into());
@@ -179,7 +186,7 @@ impl Export {
 }
 
 /// A tag name as part of a file name.
-fn slug(s: &str) -> String {
+pub fn slug(s: &str) -> String {
     s.trim()
         .to_lowercase()
         .chars()
@@ -225,7 +232,7 @@ fn write(e: &Export, doc: &Document, tag: Option<usize>, path: &Path) -> Result<
 /// Export every input. Prints each file written; returns how many inputs
 /// failed (each failure is printed and the rest carry on).
 pub fn run(e: &Export) -> usize {
-    if e.inputs.len() > 1 && e.out_is_file() && !e.split_tags {
+    if e.inputs.len() > 1 && e.out_is_file() && !e.split_tags && !e.split_slices {
         eprintln!("pixel-forge: with several files, -o must be a folder");
         return e.inputs.len();
     }
@@ -259,6 +266,9 @@ fn export_one(e: &Export, input: &Path) -> Result<Vec<PathBuf>, String> {
     }
     let doc = loaded.doc;
     let mut jobs: Vec<(Option<usize>, PathBuf)> = Vec::new();
+    if e.split_slices {
+        return export_slices(e, &doc, input);
+    }
     if e.split_tags {
         if doc.tags.is_empty() {
             return Err("it has no tags to split by".into());
@@ -297,6 +307,40 @@ fn export_one(e: &Export, input: &Path) -> Result<Vec<PathBuf>, String> {
         let json = (e.json && e.format() == Format::Sheet).then(|| path.with_extension("json"));
         written.push(path);
         written.extend(json);
+    }
+    Ok(written)
+}
+
+/// `--split-slices`: every slice of one frame, a PNG each.
+fn export_slices(e: &Export, doc: &Document, input: &Path) -> Result<Vec<PathBuf>, String> {
+    if doc.slices.is_empty() {
+        return Err("it has no slices".into());
+    }
+    if e.out_is_file() {
+        return Err("with --split-slices, -o must be a folder".into());
+    }
+    let frame = match &e.tag {
+        Some(name) => doc
+            .tags
+            .iter()
+            .find(|t| t.name.eq_ignore_ascii_case(name))
+            .map(|t| t.from)
+            .ok_or_else(|| format!("no tag called \"{name}\""))?,
+        None => e.frame - 1,
+    };
+    if frame >= doc.frames.len() {
+        return Err(format!(
+            "there's no frame {} (it has {})",
+            frame + 1,
+            doc.frames.len()
+        ));
+    }
+    let mut written = Vec::new();
+    for s in &doc.slices {
+        let path = e.target(input, Some(&s.name));
+        let bytes = io::slice_png_bytes(doc, frame, s, e.scale)?;
+        std::fs::write(&path, bytes).map_err(|err| format!("{}: {err}", path.display()))?;
+        written.push(path);
     }
     Ok(written)
 }
@@ -465,6 +509,30 @@ mod tests {
             });
         }
         d
+    }
+
+    #[test]
+    fn slices_export_one_png_each() {
+        use crate::slices::{Rect, Slice};
+        let d = dir("slices");
+        let input = d.join("ui.pxf");
+        let mut doc = walker();
+        doc.buffer_mut(0, 0)[1] = [9, 9, 9, 255];
+        doc.slices
+            .push(Slice::new("Close Button", Rect::new(1, 0, 1, 2), [0; 4]));
+        doc.slices
+            .push(Slice::new("edge", Rect::new(-1, -1, 2, 2), [0; 4]));
+        io::save_pxf(&input, &doc).unwrap();
+        let e = parse_str(&["--split-slices", "--scale", "2", input.to_str().unwrap()]).unwrap();
+        assert_eq!(run(&e), 0);
+        let img = image::open(d.join("ui-close-button.png"))
+            .unwrap()
+            .to_rgba8();
+        assert_eq!(img.dimensions(), (2, 4));
+        assert_eq!(img.get_pixel(0, 0).0, [9, 9, 9, 255]);
+        let edge = image::open(d.join("ui-edge.png")).unwrap().to_rgba8();
+        assert_eq!(edge.get_pixel(0, 0).0[3], 0, "off the canvas: clear");
+        assert!(parse_str(&["--split-slices", "--as", "gif", "a.pxf"]).is_err());
     }
 
     #[test]

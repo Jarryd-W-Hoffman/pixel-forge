@@ -122,7 +122,7 @@
 
 ### 🔁 Coming from Aseprite
 
-- **Open `.aseprite` and `.ase` files** directly: layers, frames, timing, cel opacity, linked cels, tags and palette all come across. Anything without an equivalent (layer groups, blend modes) is flattened and reported, not refused.
+- **Open `.aseprite` and `.ase` files** directly: layers and groups with their blend modes, frames, timing, cel opacity, linked cels, tags, slices and palette all come across, and every blend mode gives the same pixels as Aseprite. Anything without an equivalent (tilemap layers) is reported, not refused.
 - **Import animated GIFs** frame by frame with their timing, and **sprite sheets** by a grid or by their Aseprite JSON.
 - **Batch export from the command line**: `pixel-forge --export --as sheet --json --split-tags -o build/ art/*.aseprite` turns a folder of art into sheets for your game, in a build script or CI.
 
@@ -175,6 +175,13 @@
 ### 🎞️ Layers and animation
 
 - **A timeline grid** with layers as rows and frames as columns. Layers have visibility, lock, opacity and names, and can be duplicated, reordered and merged.
+- **Layer groups** that nest and fold, and hide, lock, fade, move or flatten their layers together.
+- **19 blend modes** (multiply, screen, overlay, colour dodge, hue and the rest), the same as Aseprite's to the pixel, for shading and lighting on their own layers.
+
+<p align="center">
+    <img src="docs/manual/images/groups.png" alt="A slime in a Character group with a Multiply shading layer, a Lights group with a Screen glow, and a folded, hidden Sketches group." width="700">
+</p>
+
 - **Linked cels:** draw a background once and link it through every frame. Each cel also has its own opacity.
 - **Tags** name parts of an animation (walk, jump, attack) and loop forward, in reverse or ping-pong.
 - **Playback** of any tag at real speed, a floating **preview window** that plays while you draw, and **onion skin** of the previous and next frames.
@@ -188,7 +195,8 @@
 - **Undo everything:** every stroke, shape, fill, move, flip, resize, and layer, frame, cel or tag change is one step. The last 200 steps are kept, up to 256 MB.
 - **PNG export** at 1×, 2×, 4×, 8× or 16×, scaled with hard pixel edges and keeping transparency.
 - **Animated GIF** export of any tag, in its loop direction, with each frame's timing.
-- **Sprite sheets** in as many columns as you like, with **JSON in Aseprite's format**, so existing importers for Godot, Unity, GameMaker and Phaser read the frames, durations and tags.
+- **Sprite sheets** in as many columns as you like, with **JSON in Aseprite's format**, so existing importers for Godot, Unity, GameMaker and Phaser read the frames, durations, tags and slices.
+- **Slices:** named regions with 9-slice centres for stretchy UI and pivots for placing sprites, in the JSON and exported as their own PNGs.
 
 ## User manual
 
@@ -219,6 +227,7 @@ The features above are the short version. The **[user manual](docs/manual/README
 | <kbd>M</kbd> / <kbd>Q</kbd> / <kbd>W</kbd> | Select, lasso, magic wand | | <kbd>X</kbd> | Swap colours |
 | <kbd>H</kbd> | Pan | | <kbd>0</kbd> / <kbd>#</kbd> | Fit to window, toggle grid |
 | <kbd>D</kbd> | Gradient | | <kbd>P</kbd> / <kbd>,</kbd> <kbd>.</kbd> | Play, previous / next frame |
+| <kbd>C</kbd> | Slice | | | |
 
 ## Getting started
 
@@ -285,6 +294,8 @@ flowchart TD
     edit --> transform["transform.rs<br/>RotSprite, Scale2x,<br/>quarter turns, outline"]
     edit --> history["history.rs<br/>undo patches"]
     edit --> document["document.rs<br/>layers, frames, cels,<br/>image pool, tags"]
+    document --> groups["groups.rs + blend.rs<br/>nesting, moves, isolated<br/>compositing, 19 blend modes"]
+    edit --> slices["slices.rs + slices_ui.rs<br/>slices, 9-slice, pivots,<br/>slice tool"]
     selection --> document
     history --> document
     app --> tools["tools.rs<br/>tool catalogue + options"]
@@ -295,7 +306,7 @@ flowchart TD
     main --> appicon["appicon.rs<br/>app icon, --write-icons"]
 ```
 
-The design keeps **pure logic apart from the UI**. `raster`, `document`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli`, `colour`, `transform` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
+The design keeps **pure logic apart from the UI**. `raster`, `document`, `groups`, `blend`, `slices`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli`, `colour`, `transform` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
 
 Each frame works like this:
 
@@ -350,6 +361,16 @@ Pixel Forge is built in milestones, each a pull request:
 | M10 | Tilemap layers, and a scripting and plugin API | ✅ Done |
 | M11 | Git and game engines: text projects with readable diffs, sync to Godot and other engines on save or live | ✅ Done |
 | M12 | Runs in the browser: a WebAssembly build with files through the browser, published with each release | ✅ Done |
+| M13 | Layer groups and blend modes (kept when opening `.aseprite`), and slices: named regions with 9-slice centres and pivots, in the JSON export | ✅ Done |
+| M14 | Working alongside Aseprite: save `.aseprite` files, sprite sheet trim, padding and packing, APNG and WebP export | 🔜 Next |
+| M15 | Brushes and tools: custom brushes from a selection, square and angled brush shapes, spray, contour, polygon, curve, blur and jumble; lock-alpha, behind and copy inks | 📋 Planned |
+| M16 | Colour: hue/saturation, brightness/contrast and curves adjustments, and a palette ramp generator with hue shifting | 📋 Planned |
+| M17 | Drawing aids: reference layers, a custom grid with snapping, rulers and guides, non-square pixels | 📋 Planned |
+| M18 | Tilemaps 2: flipped and rotated tiles, and auto-tiling with terrain rules | 📋 Planned |
+| M19 | Animation 2: moving several cels at once, tag repeat counts, and tweening cels with easing | 📋 Planned |
+| M20 | Scripting 2: dialogs for scripts, and plugins that react to events | 📋 Planned |
+| M21 | Game engines 2: a Unity importer, and normal maps with a lighting preview | 📋 Planned |
+| M22 | Comfort 2: an undo history panel, light and custom themes, rearrangeable panels, translations | 📋 Planned |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

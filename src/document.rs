@@ -142,6 +142,8 @@ pub struct Document {
     pub slices: Vec<crate::slices::Slice>,
     /// The custom grid, guides and pixel ratio.
     pub aids: crate::aids::Aids,
+    /// Named colour swaps, exported beside the art.
+    pub variants: Vec<crate::variants::Variant>,
 }
 
 impl Document {
@@ -161,6 +163,7 @@ impl Document {
             exports: Default::default(),
             slices: Vec::new(),
             aids: Default::default(),
+            variants: Vec::new(),
         };
         doc.add_layer(0, "Layer 1");
         doc

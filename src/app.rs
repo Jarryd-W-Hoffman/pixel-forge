@@ -346,6 +346,7 @@ impl App {
             },
             tag: self.loop_tag(),
             json: true,
+            variant: None,
         }
     }
 
@@ -866,6 +867,28 @@ impl App {
                         ui.close();
                     }
                 });
+                if ui
+                    .button(tr("Reduce colours…"))
+                    .on_hover_text(tr("Keep the best few colours; they become the palette"))
+                    .clicked()
+                {
+                    self.open_reduce();
+                    ui.close();
+                }
+                let n = self.doc.variants.len();
+                let label = if n == 0 {
+                    tr("Colour variants…").to_string()
+                } else {
+                    crate::i18n::trf("Colour variants… ({n})", &[("n", &n)])
+                };
+                if ui
+                    .button(label)
+                    .on_hover_text(tr("The same sprite in other colours, synced beside it"))
+                    .clicked()
+                {
+                    self.open_variants();
+                    ui.close();
+                }
                 ui.menu_button(tr("Palette"), |ui| {
                     let primary = self.primary;
                     if ui.button(tr("Add primary colour")).clicked() {

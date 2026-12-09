@@ -70,6 +70,15 @@ impl App {
             ),
             None => (format!("tab {}", self.tab_id), self.name.clone()),
         };
+        for i in 0..self.doc.variants.len() {
+            let slug = self.doc.variants[i].slug();
+            link.send(
+                format!("{key}#{slug}"),
+                format!("{name}_{slug}"),
+                self.path.clone(),
+                crate::variants::variant_doc(&self.doc, i),
+            );
+        }
         link.send(key, name, self.path.clone(), self.doc.clone());
     }
 

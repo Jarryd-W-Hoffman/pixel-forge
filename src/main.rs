@@ -67,6 +67,8 @@ mod timeline;
 mod tools;
 mod transform;
 mod tween;
+mod variants;
+mod variants_ui;
 mod web;
 
 const HELP: &str = "\

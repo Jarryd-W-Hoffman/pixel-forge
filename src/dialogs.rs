@@ -83,7 +83,8 @@ impl App {
                     sheet,
                     tag,
                     json,
-                } => export_ui(self, ui, (kind, sheet, tag, json), enter, esc),
+                    variant,
+                } => export_ui(self, ui, (kind, sheet, tag, json, variant), enter, esc),
                 Dialog::EditTag { index, tag } => tag_ui(self, ui, *index, tag, enter, esc),
                 Dialog::ReplaceColour {
                     from,
@@ -91,6 +92,31 @@ impl App {
                     tolerance,
                     scope,
                 } => replace_ui(self, ui, (from, to, tolerance, scope), enter, esc),
+                Dialog::Reduce {
+                    colours,
+                    dither,
+                    original,
+                    shown,
+                } => crate::variants_ui::reduce_ui(
+                    self,
+                    ui,
+                    (colours, dither, original, shown),
+                    enter,
+                    esc,
+                ),
+                Dialog::Variants {
+                    variants,
+                    selected,
+                    original,
+                    shown,
+                    hue,
+                } => crate::variants_ui::variants_ui(
+                    self,
+                    ui,
+                    (variants, selected, original, shown, hue),
+                    enter,
+                    esc,
+                ),
                 Dialog::Indexed { dither, changes } => {
                     indexed_ui(self, ui, dither, *changes, enter, esc)
                 }
@@ -300,12 +326,13 @@ type ExportFields<'a> = (
     &'a mut crate::sheet::SheetOptions,
     &'a mut Option<usize>,
     &'a mut bool,
+    &'a mut Option<usize>,
 );
 
 fn export_ui(
     app: &mut App,
     ui: &mut egui::Ui,
-    (kind, sheet, tag, json): ExportFields,
+    (kind, sheet, tag, json, variant): ExportFields,
     enter: bool,
     esc: bool,
 ) -> Choice {
@@ -336,6 +363,23 @@ fn export_ui(
                 }
             });
     });
+    if variant.is_some_and(|v| v >= app.doc.variants.len()) {
+        *variant = None;
+    }
+    if !app.doc.variants.is_empty() {
+        ui.horizontal(|ui| {
+            ui.label(tr("Colours"));
+            let text = variant.map_or(tr("Original"), |v| app.doc.variants[v].name.as_str());
+            egui::ComboBox::from_id_salt("export-variant")
+                .selected_text(text)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(variant, None, tr("Original"));
+                    for (i, v) in app.doc.variants.iter().enumerate() {
+                        ui.selectable_value(variant, Some(i), &v.name);
+                    }
+                });
+        });
+    }
     ui.horizontal(|ui| {
         ui.label(tr("Scale"));
         for s in [1, 2, 4, 8, 16] {
@@ -358,13 +402,13 @@ fn export_ui(
                 ("direction", &direction),
             ],
         ));
-        ui.weak(match kind {
+        ui.weak(tr(match kind {
             ExportKind::Gif => {
                 "GIF has no partial transparency: pixels under 50% alpha become clear, the rest solid."
             }
             ExportKind::Apng => "Full colour and transparency; plays in every browser.",
             _ => "Lossless, full colour and transparency, and smaller than APNG.",
-        });
+        }));
     } else {
         let frames = crate::anim::frames_of(&app.doc, *tag);
         let n = frames.len();
@@ -376,11 +420,9 @@ fn export_ui(
             ui.horizontal(|ui| {
                 ui.label(tr("Columns"));
                 ui.add(egui::DragValue::new(&mut sheet.columns).range(0..=n));
-                ui.weak(if sheet.columns == 0 {
-                    "(all in one row)"
-                } else {
-                    ""
-                });
+                if sheet.columns == 0 {
+                    ui.weak(tr("(all in one row)"));
+                }
             });
         }
         ui.checkbox(&mut sheet.trim, tr("Trim")).on_hover_text(tr(
@@ -435,7 +477,7 @@ fn export_ui(
             app.export_scale = sheet.scale;
             app.export_kind = *kind;
             app.export_sheet = *sheet;
-            app.export_animation(*kind, *sheet, *tag, *json);
+            app.export_animation(*kind, *sheet, *tag, *json, *variant);
             choice = Choice::Close;
         }
         if ui.button(tr("Cancel")).clicked() || esc {

@@ -1182,6 +1182,7 @@ pub fn scene(name: &str) -> App {
                 },
                 tag: None,
                 json: true,
+                variant: None,
             });
         }
         _ => {}

@@ -89,6 +89,9 @@ struct PxfFile {
     /// Custom grid, guides, pixel ratio.
     #[serde(default, skip_serializing_if = "crate::aids::Aids::is_default")]
     aids: crate::aids::Aids,
+    /// Colour variants: named swaps.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    variants: Vec<crate::variants::SavedVariant>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -451,6 +454,7 @@ pub fn to_pxf_as(doc: &Document, layout: PxfLayout) -> Result<Vec<u8>, String> {
         exports: doc.exports.clone(),
         slices: doc.slices.clone(),
         aids: doc.aids.clone(),
+        variants: doc.variants.iter().map(Into::into).collect(),
     };
     if layout == PxfLayout::Text {
         let mut json = serde_json::to_vec_pretty(&file).map_err(|e| e.to_string())?;
@@ -630,6 +634,7 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
         exports: file.exports,
         slices: file.slices,
         aids: file.aids,
+        variants: file.variants.iter().map(|v| v.load()).collect(),
     };
     for s in &mut doc.slices {
         s.clamp();

@@ -67,6 +67,17 @@ struct PxfLayer {
     visible: bool,
     opacity: u8,
     locked: bool,
+    /// Tilemap layers only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tileset: Option<PxfTileset>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PxfTileset {
+    tile_w: u32,
+    tile_h: u32,
+    /// Tiles 1, 2, 3 …, each base64 RGBA (tile 0, the empty tile, is implied).
+    tiles: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -108,6 +119,16 @@ pub fn to_pxf(doc: &Document) -> Result<Vec<u8>, String> {
                 visible: l.visible,
                 opacity: l.opacity,
                 locked: l.locked,
+                tileset: l.tileset.as_ref().map(|t| PxfTileset {
+                    tile_w: t.tile_w,
+                    tile_h: t.tile_h,
+                    tiles: t
+                        .tiles
+                        .iter()
+                        .skip(1)
+                        .map(|p| b64().encode(p.as_flattened()))
+                        .collect(),
+                }),
             })
             .collect(),
         frames: doc
@@ -248,19 +269,41 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
             colour: parse_hex_colour(&t.colour).unwrap_or(crate::document::TAG_COLOURS[0]),
         })
         .collect();
+    let mut layers = Vec::new();
+    for (li, l) in file.layers.into_iter().enumerate() {
+        let tileset = match l.tileset {
+            None => None,
+            Some(t) => {
+                if t.tile_w == 0 || t.tile_h == 0 || t.tile_w > MAX_SIZE || t.tile_h > MAX_SIZE {
+                    return Err(format!("layer {}: bad tile size", li + 1));
+                }
+                let mut set = crate::tilemap::Tileset::new(t.tile_w, t.tile_h);
+                let n = (t.tile_w * t.tile_h * 4) as usize;
+                for (k, data) in t.tiles.iter().enumerate() {
+                    let raw = b64()
+                        .decode(data)
+                        .ok()
+                        .filter(|r| r.len() == n)
+                        .ok_or_else(|| {
+                            format!("layer {}, tile {}: bad pixel data", li + 1, k + 1)
+                        })?;
+                    set.tiles.push(raw.as_chunks::<4>().0.to_vec());
+                }
+                Some(set)
+            }
+        };
+        layers.push(LayerInfo {
+            name: l.name,
+            visible: l.visible,
+            opacity: l.opacity,
+            locked: l.locked,
+            tileset,
+        });
+    }
     let mut doc = Document {
         width: file.width,
         height: file.height,
-        layers: file
-            .layers
-            .into_iter()
-            .map(|l| LayerInfo {
-                name: l.name,
-                visible: l.visible,
-                opacity: l.opacity,
-                locked: l.locked,
-            })
-            .collect(),
+        layers,
         frames,
         images,
         tags,
@@ -276,6 +319,10 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
         doc.indexed = false;
     }
     doc.compact();
+    // a hand-edited file may have cells its tileset lacks
+    for l in 0..doc.layers.len() {
+        doc.absorb_tiles(l);
+    }
     Ok(doc)
 }
 

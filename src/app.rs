@@ -29,6 +29,12 @@ pub struct App {
     pub pressure: Option<f32>,
     /// The preview window shows another tab's document: rebuild it.
     pub preview_stale: bool,
+    /// The script run last, for Scripts → Repeat.
+    pub last_script: Option<crate::script::ScriptInfo>,
+    /// The tile placed in tile mode (an index into the layer's tileset).
+    pub tile: usize,
+    /// The tileset panel's picture of the tiles, and what it was made from.
+    pub tiles_tex: Option<((u64, usize, u64, usize), TextureHandle)>,
     pub doc: Document,
     pub frame: usize,
     pub layer: usize,
@@ -147,6 +153,9 @@ impl App {
             keymap: Keymap::default(),
             pressure: None,
             preview_stale: false,
+            tile: 1,
+            tiles_tex: None,
+            last_script: None,
             doc,
             frame: 0,
             layer: 0,
@@ -394,6 +403,7 @@ impl App {
             }
             Action::FitWindow => self.view.fit_pending = true,
             Action::ToggleGrid => self.show_grid = !self.show_grid,
+            Action::RepeatScript => self.repeat_script(),
         }
     }
 
@@ -453,6 +463,14 @@ impl App {
                 }
                 if ui.add(self.item("Save as…", Action::SaveAs)).clicked() {
                     self.save_as();
+                }
+                let has_tiles = self.doc.layers.iter().any(|l| l.tileset.is_some());
+                if ui
+                    .add_enabled(has_tiles, egui::Button::new("Export tilemap (Tiled)…"))
+                    .on_disabled_hover_text("Needs a tilemap layer (Image → Tilemap)")
+                    .clicked()
+                {
+                    self.export_tilemap();
                 }
                 if ui.add(self.item("Close tab", Action::CloseTab)).clicked() {
                     self.request(Pending::CloseTab);
@@ -584,6 +602,7 @@ impl App {
                         how: crate::transform::Resample::RotSprite,
                     });
                 }
+                ui.menu_button("Tilemap", |ui| self.tilemap_menu(ui));
                 if ui.button("Outline…").clicked() {
                     self.dialog = Some(Dialog::Outline {
                         colour: self.primary,
@@ -674,12 +693,46 @@ impl App {
                     self.preview = open.then(|| crate::panels::Preview::new(self, now));
                 }
             });
+            ui.menu_button("Scripts", |ui| self.scripts_menu(ui));
             ui.menu_button("Help", |ui| {
                 if ui.button("About Pixel Forge").clicked() {
                     self.dialog = Some(Dialog::About);
                 }
             });
         });
+    }
+
+    fn tilemap_menu(&mut self, ui: &mut Ui) {
+        let is_map = self.tileset().is_some();
+        if ui.button("New tilemap layer…").clicked() {
+            self.dialog = Some(Dialog::Tilemap {
+                convert: false,
+                tile_w: 16,
+                tile_h: 16,
+            });
+        }
+        if ui
+            .add_enabled(!is_map, egui::Button::new("Convert layer to tilemap…"))
+            .clicked()
+        {
+            self.dialog = Some(Dialog::Tilemap {
+                convert: true,
+                tile_w: 16,
+                tile_h: 16,
+            });
+        }
+        if ui
+            .add_enabled(is_map, egui::Button::new("Convert to pixel layer"))
+            .clicked()
+        {
+            self.convert_to_pixels();
+        }
+        if ui
+            .add_enabled(is_map, egui::Button::new("Remove unused tiles"))
+            .clicked()
+        {
+            self.remove_unused_tiles();
+        }
     }
 
     fn tool_strip(&mut self, ui: &mut Ui) {
@@ -756,6 +809,7 @@ impl App {
             }
         });
 
+        self.tileset_panel(ui);
         ui.add_space(10.0);
         ui.heading(self.tool.label());
         self.tool_options(ui);

@@ -22,9 +22,13 @@ mod palette;
 mod panels;
 mod prefs;
 mod raster;
+mod script;
+mod script_ui;
 mod selection;
 mod settings;
 mod tabs;
+mod tilemap;
+mod tilemap_ui;
 mod timeline;
 mod tools;
 mod transform;
@@ -43,6 +47,7 @@ Options:
   -V, --version        show the version
   --write-icons DIR    write the app icon as PNGs (16 to 512 px) into DIR
   --export ...         export files without a window (see below)
+  --script ...         run a script on a file without a window (see below)
 
 ";
 
@@ -54,6 +59,7 @@ enum Command {
     Version,
     WriteIcons(std::path::PathBuf),
     Export(cli::Export),
+    Script(cli::ScriptJob),
     Error(String),
 }
 
@@ -69,6 +75,10 @@ fn parse_args(args: &[std::ffi::OsString]) -> Command {
             Ok(e) => Command::Export(e),
             Err(e) => Command::Error(e),
         },
+        Some("--script") => match cli::parse_script(&args[1..]) {
+            Ok(j) => Command::Script(j),
+            Err(e) => Command::Error(e),
+        },
         Some(a) if a.starts_with('-') && a.len() > 1 => {
             Command::Error(format!("unknown option {a} (try --help)"))
         }
@@ -81,7 +91,7 @@ fn main() -> eframe::Result {
     match parse_args(&args) {
         Command::Run => {}
         Command::Help => {
-            print!("{HELP}{}", cli::HELP);
+            print!("{HELP}{}\n{}", cli::HELP, cli::SCRIPT_HELP);
             return Ok(());
         }
         Command::Version => {
@@ -98,6 +108,13 @@ fn main() -> eframe::Result {
         Command::Export(e) => {
             let failed = cli::run(&e);
             std::process::exit(if failed > 0 { 1 } else { 0 });
+        }
+        Command::Script(job) => {
+            if let Err(e) = cli::run_script(&job) {
+                eprintln!("pixel-forge: {e}");
+                std::process::exit(1);
+            }
+            return Ok(());
         }
         Command::Error(e) => {
             eprintln!("pixel-forge: {e}");

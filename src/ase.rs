@@ -213,6 +213,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                             visible: lflags & 1 != 0,
                             opacity: if opacity_valid { opacity } else { 255 },
                             locked: lflags & 2 == 0,
+                            tileset: None,
                         },
                         image: ltype == 0,
                         group: ltype == 1,

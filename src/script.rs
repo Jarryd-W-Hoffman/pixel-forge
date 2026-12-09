@@ -1,0 +1,558 @@
+//! Scripts: small programs in [Rhai](https://rhai.rs) that edit the
+//! sprite. A script sees the document through one value, `sprite`, and
+//! can read and write pixels, layers, frames and the palette. It can't
+//! touch files or the network, and a runaway loop is stopped.
+//!
+//! Colours are whole numbers `0xRRGGBBAA` (so `0xff0000ff` is opaque red),
+//! made and taken apart with `rgba`, `red`, `alpha` and friends.
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use rhai::{Array, Dynamic, Engine, EvalAltResult, Scope, INT};
+
+use crate::document::{Document, Rgba};
+use crate::selection::Sel;
+
+/// The most steps a script may take before it's stopped.
+pub const MAX_OPERATIONS: u64 = 500_000_000;
+
+/// What a script works on.
+struct State {
+    doc: Document,
+    frame: usize,
+    layer: usize,
+    selection: Option<Sel>,
+    changed: bool,
+}
+
+/// The `sprite` value scripts see.
+#[derive(Clone)]
+struct Sprite(Rc<RefCell<State>>);
+
+pub fn to_int(c: Rgba) -> INT {
+    ((c[0] as INT) << 24) | ((c[1] as INT) << 16) | ((c[2] as INT) << 8) | c[3] as INT
+}
+
+pub fn from_int(v: INT) -> Rgba {
+    [(v >> 24) as u8, (v >> 16) as u8, (v >> 8) as u8, v as u8]
+}
+
+fn byte(v: INT) -> INT {
+    v.clamp(0, 255)
+}
+
+impl Sprite {
+    fn index(&self, x: INT, y: INT) -> Option<usize> {
+        let s = self.0.borrow();
+        (x >= 0 && y >= 0 && (x as u32) < s.doc.width && (y as u32) < s.doc.height)
+            .then(|| (y as u32 * s.doc.width + x as u32) as usize)
+    }
+
+    fn cel(&self, frame: INT, layer: INT) -> Result<(usize, usize), Box<EvalAltResult>> {
+        let s = self.0.borrow();
+        let (nf, nl) = (s.doc.frames.len() as INT, s.doc.layers.len() as INT);
+        if !(0..nf).contains(&frame) {
+            return Err(format!("there's no frame {frame} (frames are 0 to {})", nf - 1).into());
+        }
+        if !(0..nl).contains(&layer) {
+            return Err(format!("there's no layer {layer} (layers are 0 to {})", nl - 1).into());
+        }
+        Ok((frame as usize, layer as usize))
+    }
+
+    fn get_at(
+        &mut self,
+        x: INT,
+        y: INT,
+        frame: INT,
+        layer: INT,
+    ) -> Result<INT, Box<EvalAltResult>> {
+        let (f, l) = self.cel(frame, layer)?;
+        Ok(match self.index(x, y) {
+            Some(i) => to_int(self.0.borrow().doc.buffer(f, l)[i]),
+            None => 0,
+        })
+    }
+
+    fn set_at(
+        &mut self,
+        x: INT,
+        y: INT,
+        c: INT,
+        frame: INT,
+        layer: INT,
+    ) -> Result<(), Box<EvalAltResult>> {
+        let (f, l) = self.cel(frame, layer)?;
+        if let Some(i) = self.index(x, y) {
+            let mut s = self.0.borrow_mut();
+            let c = from_int(c);
+            let buf = s.doc.buffer_mut(f, l);
+            if buf[i] != c {
+                buf[i] = c;
+                s.changed = true;
+            }
+        }
+        Ok(())
+    }
+
+    fn here(&self) -> (INT, INT) {
+        let s = self.0.borrow();
+        (s.frame as INT, s.layer as INT)
+    }
+}
+
+fn engine(log: Rc<RefCell<Vec<String>>>, max_operations: u64) -> Engine {
+    let mut e = Engine::new();
+    e.set_max_operations(max_operations);
+    e.set_max_call_levels(64);
+    e.set_max_array_size(64 * 1024 * 1024);
+    e.set_max_string_size(1024 * 1024);
+    let out = log.clone();
+    e.on_print(move |s| out.borrow_mut().push(s.to_string()));
+    e.on_debug(move |s, _, _| log.borrow_mut().push(s.to_string()));
+
+    e.register_type_with_name::<Sprite>("Sprite");
+    e.register_get("width", |s: &mut Sprite| s.0.borrow().doc.width as INT);
+    e.register_get("height", |s: &mut Sprite| s.0.borrow().doc.height as INT);
+    e.register_get("frames", |s: &mut Sprite| {
+        s.0.borrow().doc.frames.len() as INT
+    });
+    e.register_get("layers", |s: &mut Sprite| {
+        s.0.borrow().doc.layers.len() as INT
+    });
+    e.register_get("frame", |s: &mut Sprite| s.0.borrow().frame as INT);
+    e.register_get("layer", |s: &mut Sprite| s.0.borrow().layer as INT);
+    e.register_set(
+        "frame",
+        |s: &mut Sprite, f: INT| -> Result<(), Box<EvalAltResult>> {
+            let (f, _) = s.cel(f, 0)?;
+            s.0.borrow_mut().frame = f;
+            Ok(())
+        },
+    );
+    e.register_set(
+        "layer",
+        |s: &mut Sprite, l: INT| -> Result<(), Box<EvalAltResult>> {
+            let (_, l) = s.cel(0, l)?;
+            s.0.borrow_mut().layer = l;
+            Ok(())
+        },
+    );
+    e.register_get("has_selection", |s: &mut Sprite| {
+        s.0.borrow().selection.is_some()
+    });
+    e.register_fn("selected", |s: &mut Sprite, x: INT, y: INT| {
+        let st = s.0.borrow();
+        st.selection
+            .as_ref()
+            .is_none_or(|sel| sel.contains((x as i32, y as i32)))
+    });
+
+    e.register_fn("get", |s: &mut Sprite, x: INT, y: INT| {
+        let (f, l) = s.here();
+        s.get_at(x, y, f, l)
+    });
+    e.register_fn("get", Sprite::get_at);
+    e.register_fn("set", |s: &mut Sprite, x: INT, y: INT, c: INT| {
+        let (f, l) = s.here();
+        s.set_at(x, y, c, f, l)
+    });
+    e.register_fn("set", Sprite::set_at);
+    e.register_fn("pixel", |s: &mut Sprite, x: INT, y: INT| {
+        match s.index(x, y) {
+            Some(i) => {
+                let st = s.0.borrow();
+                to_int(st.doc.composite_at(st.frame, i))
+            }
+            None => 0,
+        }
+    });
+    e.register_fn("fill", |s: &mut Sprite, c: INT| {
+        let mut st = s.0.borrow_mut();
+        let (f, l) = (st.frame, st.layer);
+        st.doc.buffer_mut(f, l).fill(from_int(c));
+        st.changed = true;
+    });
+
+    e.register_get("palette", |s: &mut Sprite| -> Array {
+        s.0.borrow()
+            .doc
+            .palette
+            .iter()
+            .map(|c| Dynamic::from(to_int(*c)))
+            .collect()
+    });
+    e.register_set(
+        "palette",
+        |s: &mut Sprite, colours: Array| -> Result<(), Box<EvalAltResult>> {
+            let mut pal = Vec::new();
+            for c in colours {
+                let v = c
+                    .as_int()
+                    .map_err(|t| format!("a palette colour must be a number, not {t}"))?;
+                pal.push(from_int(v));
+            }
+            if pal.is_empty() || pal.len() > 256 {
+                return Err("a palette has 1 to 256 colours".into());
+            }
+            let mut st = s.0.borrow_mut();
+            st.doc.palette = pal;
+            st.changed = true;
+            Ok(())
+        },
+    );
+
+    e.register_fn("add_layer", |s: &mut Sprite, name: &str| -> INT {
+        let mut st = s.0.borrow_mut();
+        let at = st.doc.layers.len();
+        st.doc.add_layer(at, name);
+        st.changed = true;
+        at as INT
+    });
+    e.register_fn("add_frame", |s: &mut Sprite| -> INT {
+        let mut st = s.0.borrow_mut();
+        let at = st.doc.frames.len();
+        st.doc.add_frame(at);
+        st.changed = true;
+        at as INT
+    });
+    e.register_fn(
+        "layer_name",
+        |s: &mut Sprite, l: INT| -> Result<String, Box<EvalAltResult>> {
+            let (_, l) = s.cel(0, l)?;
+            Ok(s.0.borrow().doc.layers[l].name.clone())
+        },
+    );
+    e.register_fn(
+        "rename_layer",
+        |s: &mut Sprite, l: INT, name: &str| -> Result<(), Box<EvalAltResult>> {
+            let (_, l) = s.cel(0, l)?;
+            let mut st = s.0.borrow_mut();
+            st.doc.layers[l].name = name.to_string();
+            st.changed = true;
+            Ok(())
+        },
+    );
+
+    e.register_fn("rgba", |r: INT, g: INT, b: INT, a: INT| {
+        (byte(r) << 24) | (byte(g) << 16) | (byte(b) << 8) | byte(a)
+    });
+    e.register_fn("rgb", |r: INT, g: INT, b: INT| {
+        (byte(r) << 24) | (byte(g) << 16) | (byte(b) << 8) | 255
+    });
+    e.register_fn("red", |c: INT| (c >> 24) & 255);
+    e.register_fn("green", |c: INT| (c >> 16) & 255);
+    e.register_fn("blue", |c: INT| (c >> 8) & 255);
+    e.register_fn("alpha", |c: INT| c & 255);
+    e.register_fn("hex", |c: INT| {
+        let [r, g, b, a] = from_int(c);
+        format!("#{r:02x}{g:02x}{b:02x}{a:02x}")
+    });
+    e.register_fn("colour", |s: &str| -> Result<INT, Box<EvalAltResult>> {
+        let h = s.trim_start_matches('#');
+        let v = INT::from_str_radix(h, 16).map_err(|_| format!("\"{s}\" isn't a colour"))?;
+        match h.len() {
+            6 => Ok((v << 8) | 255),
+            8 => Ok(v),
+            _ => Err(format!("\"{s}\" isn't a colour: use #rrggbb or #rrggbbaa").into()),
+        }
+    });
+    e.register_fn("mix", |a: INT, b: INT, t: rhai::FLOAT| {
+        let t = t.clamp(0.0, 1.0);
+        let (a, b) = (from_int(a), from_int(b));
+        let ch = |i: usize| {
+            (a[i] as rhai::FLOAT + (b[i] as rhai::FLOAT - a[i] as rhai::FLOAT) * t).round() as u8
+        };
+        to_int([ch(0), ch(1), ch(2), ch(3)])
+    });
+    e
+}
+
+/// What running a script did.
+pub struct Outcome {
+    /// The edited document, if the script changed anything.
+    pub doc: Option<Document>,
+    /// What it printed.
+    pub log: Vec<String>,
+}
+
+/// Run `source` on a copy of `doc`. `frame`, `layer` and `selection` are
+/// what the script starts with as `sprite.frame` and so on.
+pub fn run(
+    source: &str,
+    doc: &Document,
+    frame: usize,
+    layer: usize,
+    selection: Option<Sel>,
+) -> Result<Outcome, (String, Vec<String>)> {
+    run_limited(source, doc, (frame, layer), selection, MAX_OPERATIONS)
+}
+
+/// [`run`], stopping after `max_operations` steps.
+pub fn run_limited(
+    source: &str,
+    doc: &Document,
+    (frame, layer): (usize, usize),
+    selection: Option<Sel>,
+    max_operations: u64,
+) -> Result<Outcome, (String, Vec<String>)> {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let engine = engine(log.clone(), max_operations);
+    let state = Rc::new(RefCell::new(State {
+        doc: doc.clone(),
+        frame,
+        layer,
+        selection,
+        changed: false,
+    }));
+    let mut scope = Scope::new();
+    scope.push("sprite", Sprite(state.clone()));
+    scope.push_constant("CLEAR", 0 as INT);
+    let result = engine.run_with_scope(&mut scope, source);
+    drop(scope);
+    let log = log.take();
+    if let Err(e) = result {
+        return Err((describe(&e), log));
+    }
+    let state = Rc::try_unwrap(state)
+        .map(RefCell::into_inner)
+        .map_err(|_| ("the script kept hold of the sprite".to_string(), Vec::new()))?;
+    Ok(Outcome {
+        doc: state.changed.then_some(state.doc),
+        log,
+    })
+}
+
+fn describe(e: &EvalAltResult) -> String {
+    match e {
+        EvalAltResult::ErrorTooManyOperations(_) => {
+            "the script ran too long and was stopped (an endless loop?)".into()
+        }
+        e => e.to_string(),
+    }
+}
+
+/// A script file: its name and description come from comment lines at the
+/// top, `// name: …` and `// about: …`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScriptInfo {
+    pub name: String,
+    pub about: String,
+    pub source: ScriptSource,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ScriptSource {
+    File(PathBuf),
+    /// One of the examples built into Pixel Forge.
+    Builtin(&'static str),
+}
+
+impl ScriptInfo {
+    pub fn parse(text: &str, fallback: &str, source: ScriptSource) -> Self {
+        let mut name = fallback.to_string();
+        let mut about = String::new();
+        for line in text
+            .lines()
+            .take_while(|l| l.trim_start().starts_with("//"))
+        {
+            let l = line.trim_start().trim_start_matches('/').trim();
+            if let Some(v) = l.strip_prefix("name:") {
+                name = v.trim().to_string();
+            } else if let Some(v) = l.strip_prefix("about:") {
+                about = v.trim().to_string();
+            }
+        }
+        Self {
+            name,
+            about,
+            source,
+        }
+    }
+
+    pub fn text(&self) -> Result<String, String> {
+        match &self.source {
+            ScriptSource::Builtin(s) => Ok((*s).to_string()),
+            ScriptSource::File(p) => std::fs::read_to_string(p).map_err(|e| e.to_string()),
+        }
+    }
+}
+
+/// The examples that come with Pixel Forge.
+pub fn examples() -> Vec<ScriptInfo> {
+    [
+        ("invert", include_str!("../scripts/examples/invert.rhai")),
+        (
+            "drop-shadow",
+            include_str!("../scripts/examples/drop-shadow.rhai"),
+        ),
+        (
+            "grayscale",
+            include_str!("../scripts/examples/grayscale.rhai"),
+        ),
+        (
+            "checkerboard",
+            include_str!("../scripts/examples/checkerboard.rhai"),
+        ),
+        (
+            "palette-report",
+            include_str!("../scripts/examples/palette-report.rhai"),
+        ),
+    ]
+    .into_iter()
+    .map(|(n, t)| ScriptInfo::parse(t, n, ScriptSource::Builtin(t)))
+    .collect()
+}
+
+/// The `.rhai` files in `dir`, by name.
+pub fn scan(dir: &Path) -> Vec<ScriptInfo> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut found: Vec<ScriptInfo> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "rhai"))
+        .filter_map(|p| {
+            let text = std::fs::read_to_string(&p).ok()?;
+            let stem = p.file_stem()?.to_string_lossy().into_owned();
+            Some(ScriptInfo::parse(&text, &stem, ScriptSource::File(p)))
+        })
+        .collect();
+    found.sort_by_key(|s| s.name.to_lowercase());
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RED: Rgba = [255, 0, 0, 255];
+
+    fn doc() -> Document {
+        let mut d = Document::new(3, 2);
+        d.buffer_mut(0, 0)[0] = RED;
+        d
+    }
+
+    fn ok(src: &str, d: &Document) -> Outcome {
+        run(src, d, 0, 0, None).unwrap_or_else(|(e, _)| panic!("{e}"))
+    }
+
+    #[test]
+    fn colours_are_rrggbbaa_numbers() {
+        assert_eq!(to_int(RED), 0xff0000ff);
+        assert_eq!(from_int(0x11223344), [0x11, 0x22, 0x33, 0x44]);
+        let out = ok(
+            r##"print(hex(rgba(1, 2, 300, -5)));
+               print(red(colour("#102030")));
+               print(alpha(colour("#10203040")));
+               print(hex(mix(rgb(0, 0, 0), rgb(255, 255, 255), 0.5)));"##,
+            &doc(),
+        );
+        assert_eq!(out.log, ["#0102ff00", "16", "64", "#808080ff"]);
+        assert!(out.doc.is_none(), "nothing changed");
+    }
+
+    #[test]
+    fn reads_and_writes_pixels() {
+        let out = ok(
+            r##"
+            for y in 0..sprite.height {
+                for x in 0..sprite.width {
+                    let c = sprite.get(x, y);
+                    if alpha(c) == 0 { sprite.set(x, y, rgb(0, 0, 255)); }
+                }
+            }
+            sprite.set(99, 99, rgb(1, 1, 1)); // off the canvas: ignored
+            print(sprite.width * sprite.height);
+            "##,
+            &doc(),
+        );
+        let d = out.doc.unwrap();
+        assert_eq!(d.buffer(0, 0)[0], RED);
+        assert_eq!(d.buffer(0, 0)[5], [0, 0, 255, 255]);
+        assert_eq!(out.log, ["6"]);
+    }
+
+    #[test]
+    fn layers_frames_and_palette() {
+        let out = ok(
+            r##"
+            let l = sprite.add_layer("Shadow");
+            let f = sprite.add_frame();
+            sprite.set(1, 1, rgb(9, 9, 9), f, l);
+            sprite.layer = l;
+            sprite.frame = f;
+            print(sprite.get(1, 1) == rgb(9, 9, 9));
+            print(sprite.layer_name(l));
+            sprite.palette = [rgb(1, 2, 3), colour("#ffffff")];
+            print(sprite.palette.len());
+            "##,
+            &doc(),
+        );
+        assert_eq!(out.log, ["true", "Shadow", "2"]);
+        let d = out.doc.unwrap();
+        assert_eq!((d.layers.len(), d.frames.len()), (2, 2));
+        assert_eq!(d.palette, vec![[1, 2, 3, 255], [255, 255, 255, 255]]);
+    }
+
+    #[test]
+    fn selection_and_composite() {
+        let sel = Sel::rect(1, 0, 1, 1);
+        let out = run(
+            "print(sprite.has_selection); print(sprite.selected(0, 0)); \
+             print(sprite.selected(1, 0)); print(hex(sprite.pixel(0, 0)));",
+            &doc(),
+            0,
+            0,
+            Some(sel),
+        )
+        .unwrap_or_else(|(e, _)| panic!("{e}"));
+        assert_eq!(out.log, ["true", "false", "true", "#ff0000ff"]);
+    }
+
+    #[test]
+    fn errors_say_where_and_loops_stop() {
+        let (e, log) = run("print(\"hi\");\nsprite.layer = 7;", &doc(), 0, 0, None)
+            .err()
+            .unwrap();
+        assert!(e.contains("no layer 7") && e.contains("line 2"), "{e}");
+        assert_eq!(log, ["hi"], "output before the error is kept");
+        let (e, _) = run_limited("let x = 0; loop { x += 1; }", &doc(), (0, 0), None, 10_000)
+            .err()
+            .unwrap();
+        assert!(e.contains("ran too long"), "{e}");
+        let (e, _) = run("let = ;", &doc(), 0, 0, None).err().unwrap();
+        assert!(e.contains("line 1"), "{e}");
+    }
+
+    #[test]
+    fn examples_parse_and_run() {
+        let ex = examples();
+        assert_eq!(ex.len(), 5);
+        for s in &ex {
+            assert!(!s.about.is_empty(), "{} needs an about line", s.name);
+            let text = s.text().unwrap();
+            if let Err((e, _)) = run(&text, &crate::devshot::demo_document(), 0, 0, None) {
+                panic!("{}: {e}", s.name);
+            }
+        }
+        assert_eq!(ex[0].name, "Invert colours");
+    }
+
+    #[test]
+    fn script_files_are_listed_by_name() {
+        let dir = std::env::temp_dir().join(format!("pf-scripts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("b.rhai"), "// name: Zebra\n// about: stripes\n").unwrap();
+        std::fs::write(dir.join("a.rhai"), "print(1);").unwrap();
+        std::fs::write(dir.join("notes.txt"), "").unwrap();
+        let found = scan(&dir);
+        let names: Vec<&str> = found.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["a", "Zebra"]);
+        assert_eq!(found[1].about, "stripes");
+    }
+}

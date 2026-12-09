@@ -301,6 +301,96 @@ fn export_one(e: &Export, input: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(written)
 }
 
+/// `pixel-forge --script SCRIPT FILE [-o OUT]`: run a script on a file.
+#[derive(Debug, PartialEq)]
+pub struct ScriptJob {
+    pub script: PathBuf,
+    pub input: PathBuf,
+    /// Where to write: a `.pxf` project or a `.png` of the first frame.
+    /// Default: back over the input, when it's a `.pxf`.
+    pub out: Option<PathBuf>,
+}
+
+pub const SCRIPT_HELP: &str = "\
+Run a script without opening a window:
+
+  pixel-forge --script SCRIPT.rhai FILE [-o OUT]
+
+  FILE                 any file Pixel Forge opens
+  -o, --out PATH       write a .pxf project or a .png of the first frame
+                       (default: save back over FILE, if it's a .pxf)
+";
+
+/// Parse the arguments after `--script`.
+pub fn parse_script(args: &[std::ffi::OsString]) -> Result<ScriptJob, String> {
+    let mut plain = Vec::new();
+    let mut out = None;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.to_str() {
+            Some("-o" | "--out") => {
+                out = Some(PathBuf::from(it.next().ok_or("-o needs a path")?));
+            }
+            Some(s) if s.starts_with('-') && s.len() > 1 => {
+                return Err(format!("unknown option {s} for --script"));
+            }
+            _ => plain.push(PathBuf::from(a)),
+        }
+    }
+    match plain.as_slice() {
+        [script, input] => Ok(ScriptJob {
+            script: script.clone(),
+            input: input.clone(),
+            out,
+        }),
+        _ => Err("--script needs a script and one file: --script SCRIPT.rhai FILE".into()),
+    }
+}
+
+/// Run a script job, printing what the script prints. Returns an error
+/// to show (nothing is written then).
+pub fn run_script(job: &ScriptJob) -> Result<(), String> {
+    let source = std::fs::read_to_string(&job.script)
+        .map_err(|e| format!("{}: {e}", job.script.display()))?;
+    let loaded =
+        import::open_any(&job.input).map_err(|e| format!("{}: {e}", job.input.display()))?;
+    let out = match &job.out {
+        Some(o) => o.clone(),
+        None if loaded.project => job.input.clone(),
+        None => return Err("give -o OUT: only .pxf files are saved back in place".into()),
+    };
+    let result = crate::script::run(&source, &loaded.doc, 0, 0, None);
+    let (outcome, log) = match result {
+        Ok(o) => {
+            let log = o.log.clone();
+            (o, log)
+        }
+        Err((e, log)) => {
+            for l in log {
+                println!("{l}");
+            }
+            return Err(format!("{}: {e}", job.script.display()));
+        }
+    };
+    for l in log {
+        println!("{l}");
+    }
+    let mut doc = outcome.doc.unwrap_or(loaded.doc);
+    for l in 0..doc.layers.len() {
+        doc.absorb_tiles(l);
+    }
+    let ext = out
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    match ext.as_str() {
+        "png" => io::export_png(&doc, 0, 1, &out),
+        "pxf" => io::save_pxf(&out, &doc),
+        _ => Err(format!("{}: write a .pxf or a .png", out.display())),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -438,5 +528,34 @@ mod tests {
         let e = parse_str(&["--tag", "jump", input.to_str().unwrap()]).unwrap();
         assert_eq!(run(&e), 1);
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn script_jobs() {
+        let args = |v: &[&str]| v.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
+        let job = parse_script(&args(&["s.rhai", "a.pxf", "-o", "b.png"])).unwrap();
+        assert_eq!(job.out, Some(PathBuf::from("b.png")));
+        assert!(parse_script(&args(&["s.rhai"])).is_err());
+        assert!(parse_script(&args(&["s.rhai", "a.pxf", "--frame", "2"])).is_err());
+
+        let dir = std::env::temp_dir().join(format!("pf-cli-script-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (art, script) = (dir.join("art.pxf"), dir.join("fill.rhai"));
+        io::save_pxf(&art, &Document::new(2, 2)).unwrap();
+        std::fs::write(&script, "sprite.fill(rgb(255, 0, 0));").unwrap();
+        let job = ScriptJob {
+            script: script.clone(),
+            input: art.clone(),
+            out: None,
+        };
+        run_script(&job).unwrap();
+        assert_eq!(
+            io::load_pxf(&art).unwrap().buffer(0, 0)[3],
+            [255, 0, 0, 255]
+        );
+        // a PNG input needs -o; a failing script writes nothing
+        std::fs::write(&script, "sprite.layer = 5;").unwrap();
+        let err = run_script(&job).unwrap_err();
+        assert!(err.contains("no layer 5"), "{err}");
     }
 }

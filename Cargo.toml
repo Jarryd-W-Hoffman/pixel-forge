@@ -14,6 +14,8 @@ flate2 = "1.1.11"
 gif = "0.14.2"
 image = { version = "0.25.10", default-features = false, features = ["png", "gif"] }
 rfd = "0.18.0"
+# scripting: pure Rust, sandboxed (no file or network access)
+rhai = "1.27"
 # TLS for Lospec downloads: rustls with ring (no cmake/NASM needed on any platform)
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1.0.229", features = ["derive"] }

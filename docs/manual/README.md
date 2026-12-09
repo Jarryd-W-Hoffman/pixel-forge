@@ -22,6 +22,8 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | ⌨️ | [Keyboard shortcuts](12-shortcuts.md) | Every key, on one page |
 | 🔁 | [Importing from other tools](13-importing.md) | Aseprite files, animated GIFs, sprite sheets by grid or JSON |
 | ⚙️ | [Preferences, shortcuts and pen pressure](14-preferences.md) | Autosave, undo memory, grid, checkerboard, mouse wheel, rebinding any shortcut, pen pressure |
+| 🧱 | [Tilemaps](15-tilemaps.md) | Tilemap layers, editing every copy of a tile, tile mode, Tiled export |
+| 🧩 | [Scripting](16-scripting.md) | Rhai scripts, the `sprite` API, the examples, running scripts from the command line |
 
 ## Conventions
 

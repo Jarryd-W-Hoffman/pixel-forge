@@ -82,6 +82,16 @@ impl App {
                     percent,
                     how,
                 } => transform_ui(self, ui, degrees, percent, how, enter, esc),
+                Dialog::ScriptOutput {
+                    title,
+                    text,
+                    failed,
+                } => crate::script_ui::output_ui(ui, title, text, *failed, enter, esc),
+                Dialog::Tilemap {
+                    convert,
+                    tile_w,
+                    tile_h,
+                } => crate::tilemap_ui::tilemap_ui(self, ui, *convert, tile_w, tile_h, enter, esc),
                 Dialog::Outline {
                     colour,
                     place,

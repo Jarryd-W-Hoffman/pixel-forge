@@ -130,6 +130,23 @@
     <img src="docs/manual/images/import-sheet.png" alt="The Import sprite sheet dialog cutting a 192×64 image into 32×32 frames." width="700">
 </p>
 
+### 🧱 Tilemaps
+
+- **Tilemap layers:** draw each tile once and place it anywhere. Edit one copy and every copy changes, in every frame, or make a variation as a new tile.
+- **Convert any layer** into tiles: identical cells are stored once, so an existing tileset or level becomes a tilemap in one step.
+- **Export to Tiled** (`.tmj` plus tileset PNGs), which loads in Tiled, Godot, Unity, Defold, GameMaker and Phaser.
+
+<p align="center">
+    <img src="docs/manual/images/tilemap.png" alt="A meadow built from 8 by 8 tiles: a stone wall, grass, a dirt path and a pond, with the tiles panel showing the four tiles." width="700">
+</p>
+
+### 🧩 Scripting
+
+- **Scripts in [Rhai](https://rhai.rs)** read and paint pixels, add layers and frames, and change the palette, as one undo step.
+- **A Scripts menu** of your own scripts and five examples (invert, drop shadow, grayscale, checkerboard, palette report), plus <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> to repeat the last one.
+- **Sandboxed:** scripts can't touch files or the network, and runaway loops are stopped.
+- **From the command line:** `pixel-forge --script shadow.rhai hero.pxf -o hero.png` in a build pipeline.
+
 ### 🎞️ Layers and animation
 
 - **A timeline grid** with layers as rows and frames as columns. Layers have visibility, lock, opacity and names, and can be duplicated, reordered and merged.
@@ -158,6 +175,8 @@ The features above are the short version. The **[user manual](docs/manual/README
 | [Drawing](docs/manual/04-drawing.md) | [Fills and shapes](docs/manual/05-fills-and-shapes.md) | [Mirror drawing](docs/manual/06-mirror.md) |
 | [Colour](docs/manual/07-colour.md) | [Selections and the clipboard](docs/manual/08-selections.md) | [Layers and animation](docs/manual/09-layers-and-animation.md) |
 | [Undo and redo](docs/manual/10-undo.md) | [Exporting](docs/manual/11-exporting.md) | [Keyboard shortcuts](docs/manual/12-shortcuts.md) |
+| [Importing](docs/manual/13-importing.md) | [Preferences and shortcuts](docs/manual/14-preferences.md) | [Tilemaps](docs/manual/15-tilemaps.md) |
+| [Scripting](docs/manual/16-scripting.md) | | |
 
 ## Keyboard shortcuts
 
@@ -226,7 +245,9 @@ flowchart TD
     files --> import["import.rs<br/>open any file: GIF,<br/>sheets by grid or JSON"]
     import --> ase["ase.rs<br/>Aseprite reader"]
     import --> io["io.rs<br/>.pxf, PNG import/export,<br/>GIF, sprite sheet + JSON"]
-    main --> cli["cli.rs<br/>--export batch export"]
+    main --> cli["cli.rs<br/>--export batch export,<br/>--script"]
+    app --> tilemap["tilemap.rs + tilemap_ui.rs<br/>tilesets, tile mode,<br/>Tiled export"]
+    app --> script["script.rs + script_ui.rs<br/>Rhai engine, sprite API,<br/>Scripts menu"]
     cli --> import
     files --> settings["settings.rs<br/>recent files, prefs,<br/>autosaves"]
     app --> tabs["tabs.rs<br/>open files, switching"]
@@ -299,7 +320,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M7 | Colour: indexed (palette) mode, a shading brush that walks palette ramps, replace colour, dithered gradients, Lospec palettes | ✅ Done |
 | M8 | Selection and transform: lasso, magic wand, RotSprite rotate and scale, outline, tiled preview for seamless textures | ✅ Done |
 | M9 | Comfort: tabs for several files, preferences and rebindable shortcuts, pen pressure, canvases beyond 1024 px | ✅ Done |
-| M10 | Tilemap layers, and a scripting and plugin API | 🔜 Next |
+| M10 | Tilemap layers, and a scripting and plugin API | ✅ Done |
+| M11 | The differences below: a browser (WebAssembly) build, a git-friendly uncompressed `.pxf`, live sync into Godot and Unity projects | 🔜 Next |
 
 ### Where Pixel Forge aims to be different
 

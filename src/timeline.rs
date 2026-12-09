@@ -418,55 +418,78 @@ impl App {
 
     // --- export -----------------------------------------------------------
 
-    /// Export the loop `tag` (or every frame): a GIF plays it in order
-    /// (ping-pong included); a sheet holds each of its frames once.
+    /// Export the loop `tag` (or every frame): an animation plays it in
+    /// order (ping-pong included); a sheet holds each of its frames once.
     pub fn export_animation(
         &mut self,
-        gif: bool,
-        scale: u32,
-        columns: usize,
+        kind: io::ExportKind,
+        sheet: crate::sheet::SheetOptions,
         tag: Option<usize>,
         json: bool,
     ) {
         self.stop_playback();
         self.commit_floating();
-        let (filter, ext) = if gif {
-            ("GIF animation", "gif")
-        } else {
-            ("PNG sprite sheet", "png")
-        };
         let tag_name = tag
             .and_then(|t| self.doc.tags.get(t))
-            .map(|t| format!("-{}", t.name.to_lowercase().replace(' ', "-")))
+            .map(|t| format!("-{}", crate::cli::slug(&t.name)))
             .unwrap_or_default();
-        let suffix = if gif {
-            tag_name
+        let suffix = match kind {
+            io::ExportKind::Sheet => format!("{tag_name}-sheet"),
+            io::ExportKind::Apng => format!("{tag_name}-anim"),
+            _ => tag_name,
+        };
+        let ext = kind.ext();
+        let file_name = format!("{}{suffix}.{ext}", self.name);
+        let path = if crate::platform::WEB {
+            None
         } else {
-            format!("{tag_name}-sheet")
+            let Some(mut p) = crate::platform::FileDialog::new()
+                .add_filter(kind.label(), &[ext])
+                .set_file_name(&file_name)
+                .save_file()
+            else {
+                return;
+            };
+            if p.extension().is_none() {
+                p.set_extension(ext);
+            }
+            Some(p)
         };
-        if crate::platform::WEB {
-            let name = format!("{}{suffix}.{ext}", self.name);
-            return self.web_export_animation(&name, gif, scale, columns, tag, json);
-        }
-        let Some(mut path) = crate::platform::FileDialog::new()
-            .add_filter(filter, &[ext])
-            .set_file_name(format!("{}{suffix}.{ext}", self.name))
-            .save_file()
-        else {
-            return;
-        };
-        if path.extension().is_none() {
-            path.set_extension(ext);
-        }
-        let result = if gif {
-            io::export_gif(&self.doc, &anim::sequence(&self.doc, tag), scale, &path)
+        let name = path
+            .as_deref()
+            .and_then(|p| p.file_name())
+            .map_or(file_name.clone(), |n| n.to_string_lossy().into_owned());
+        let stem = name
+            .rsplit_once('.')
+            .map_or(name.as_str(), |(s, _)| s)
+            .to_string();
+        let files = if kind.plays() {
+            kind.encode(&self.doc, &anim::sequence(&self.doc, tag), sheet.scale)
+                .map(|b| (b, None))
         } else {
             let frames = anim::frames_of(&self.doc, tag);
-            io::export_sheet(&self.doc, &frames, scale, columns, json, &path)
+            crate::sheet::sheet_files(&self.doc, &frames, &sheet, json, &stem, &name)
         };
-        match result {
-            Ok(()) => self.notify(format!("Exported {}", path.display())),
-            Err(e) => self.notify(format!("Export failed: {e}")),
+        let result = files.and_then(|(bytes, data)| match &path {
+            Some(p) => {
+                io::write_atomic(p, &bytes)?;
+                match data {
+                    Some(d) => io::write_atomic(&p.with_extension("json"), &d),
+                    None => Ok(()),
+                }
+            }
+            None => {
+                crate::platform::download(&name, &bytes)?;
+                match data {
+                    Some(d) => crate::platform::download(&format!("{stem}.json"), &d),
+                    None => Ok(()),
+                }
+            }
+        });
+        match (result, path) {
+            (Ok(()), Some(p)) => self.notify(format!("Exported {}", p.display())),
+            (Ok(()), None) => self.notify(format!("Downloaded {name}")),
+            (Err(e), _) => self.notify(format!("Export failed: {e}")),
         }
     }
 }

@@ -68,8 +68,9 @@ pub fn open_bytes(name: &str, bytes: &[u8]) -> Result<Loaded, String> {
             Ok(Loaded {
                 doc: f.doc,
                 own_palette: f.has_palette,
+                // saving writes it back, unless something didn't come across
+                project: f.warnings.is_empty(),
                 warnings: f.warnings,
-                project: false,
             })
         }
         "gif" => gif_from_bytes(path, bytes).map(Loaded::imported),
@@ -444,7 +445,14 @@ mod tests {
     fn sheet_and_json_round_trip_keeps_tags_and_timing() {
         let d = animated();
         let path = temp("sheet.png");
-        io::export_sheet(&d, &[0, 1, 2], 1, 2, true, &path).unwrap();
+        crate::sheet::export_sheet(
+            &d,
+            &[0, 1, 2],
+            &crate::sheet::SheetOptions::grid(1, 2),
+            true,
+            &path,
+        )
+        .unwrap();
         let back = import_sheet_with_json(&path).unwrap();
         assert_eq!(back.frames.len(), 3);
         for f in 0..3 {
@@ -455,6 +463,29 @@ mod tests {
         // opening the .json itself does the same
         let via_json = import_sheet_json(&path.with_extension("json")).unwrap();
         assert_eq!(via_json.frames.len(), 3);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_file(path.with_extension("json")).unwrap();
+    }
+
+    #[test]
+    fn packed_trimmed_sheets_come_back_whole() {
+        let mut d = animated();
+        d.add_frame(2); // a copy of frame 2: packed once
+        let o = crate::sheet::SheetOptions {
+            trim: true,
+            pack: true,
+            extrude: true,
+            border: 2,
+            spacing: 1,
+            ..Default::default()
+        };
+        let path = temp("packed.png");
+        crate::sheet::export_sheet(&d, &[0, 1, 2, 3], &o, true, &path).unwrap();
+        let back = import_sheet_with_json(&path).unwrap();
+        assert_eq!(back.frames.len(), 4);
+        for f in 0..4 {
+            assert_eq!(back.composite(f), d.composite(f), "frame {f}");
+        }
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_file(path.with_extension("json")).unwrap();
     }
@@ -539,7 +570,7 @@ mod tests {
         let ase = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/aseprite/layers_and_tags.aseprite");
         let l = open_any(&ase).unwrap();
-        assert!(!l.project);
+        assert!(l.project, "it came across whole, so Save writes it back");
         assert!(!l.doc.tags.is_empty());
         let pxf = temp("p.pxf");
         io::save_pxf(&pxf, &animated()).unwrap();

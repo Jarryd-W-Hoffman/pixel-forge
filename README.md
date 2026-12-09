@@ -122,7 +122,7 @@
 
 ### 🔁 Coming from Aseprite
 
-- **Open `.aseprite` and `.ase` files** directly: layers and groups with their blend modes, frames, timing, cel opacity, linked cels, tags, slices and palette all come across, and every blend mode gives the same pixels as Aseprite. Anything without an equivalent (tilemap layers) is reported, not refused.
+- **Open and save `.aseprite` and `.ase` files** directly: layers and groups with their blend modes, frames, timing, cel opacity, linked cels, tags, slices and palette all come across, and every blend mode gives the same pixels as Aseprite. Anything without an equivalent (tilemap layers) is reported, not refused.
 - **Import animated GIFs** frame by frame with their timing, and **sprite sheets** by a grid or by their Aseprite JSON.
 - **Batch export from the command line**: `pixel-forge --export --as sheet --json --split-tags -o build/ art/*.aseprite` turns a folder of art into sheets for your game, in a build script or CI.
 
@@ -194,8 +194,8 @@
 
 - **Undo everything:** every stroke, shape, fill, move, flip, resize, and layer, frame, cel or tag change is one step. The last 200 steps are kept, up to 256 MB.
 - **PNG export** at 1×, 2×, 4×, 8× or 16×, scaled with hard pixel edges and keeping transparency.
-- **Animated GIF** export of any tag, in its loop direction, with each frame's timing.
-- **Sprite sheets** in as many columns as you like, with **JSON in Aseprite's format**, so existing importers for Godot, Unity, GameMaker and Phaser read the frames, durations, tags and slices.
+- **Animated GIF, PNG and WebP** export of any tag, in its loop direction, with each frame's timing. APNG and WebP keep full colour and soft transparency.
+- **Sprite sheets** in a grid or packed tightly, trimmed, padded and extruded, with **JSON in Aseprite's format**, so existing importers for Godot, Unity, GameMaker and Phaser read the frames, durations, tags and slices.
 - **Slices:** named regions with 9-slice centres for stretchy UI and pivots for placing sprites, in the JSON and exported as their own PNGs.
 
 ## User manual
@@ -278,7 +278,9 @@ flowchart TD
     app --> files["files.rs + dialogs.rs<br/>new, open, save, resize,<br/>autosave, unsaved prompt"]
     files --> import["import.rs<br/>open any file: GIF,<br/>sheets by grid or JSON"]
     import --> ase["ase.rs<br/>Aseprite reader"]
-    import --> io["io.rs<br/>.pxf, PNG import/export,<br/>GIF, sprite sheet + JSON"]
+    import --> io["io.rs<br/>.pxf, PNG import/export,<br/>GIF, APNG, WebP"]
+    files --> asewrite["ase_write.rs<br/>Aseprite writer"]
+    io --> sheet["sheet.rs<br/>sheet layout: trim, pack,<br/>padding, Aseprite JSON"]
     main --> cli["cli.rs<br/>--export batch export,<br/>--script, --sync, --layout"]
     files --> sync["sync.rs + sync_ui.rs<br/>export on save,<br/>Godot SpriteFrames"]
     app --> tilemap["tilemap.rs + tilemap_ui.rs<br/>tilesets, tile mode,<br/>Tiled export"]
@@ -306,7 +308,7 @@ flowchart TD
     main --> appicon["appicon.rs<br/>app icon, --write-icons"]
 ```
 
-The design keeps **pure logic apart from the UI**. `raster`, `document`, `groups`, `blend`, `slices`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli`, `colour`, `transform` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
+The design keeps **pure logic apart from the UI**. `raster`, `document`, `groups`, `blend`, `slices`, `sheet`, `ase_write`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli`, `colour`, `transform` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
 
 Each frame works like this:
 
@@ -362,8 +364,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M11 | Git and game engines: text projects with readable diffs, sync to Godot and other engines on save or live | ✅ Done |
 | M12 | Runs in the browser: a WebAssembly build with files through the browser, published with each release | ✅ Done |
 | M13 | Layer groups and blend modes (kept when opening `.aseprite`), and slices: named regions with 9-slice centres and pivots, in the JSON export | ✅ Done |
-| M14 | Working alongside Aseprite: save `.aseprite` files, sprite sheet trim, padding and packing, APNG and WebP export | 🔜 Next |
-| M15 | Brushes and tools: custom brushes from a selection, square and angled brush shapes, spray, contour, polygon, curve, blur and jumble; lock-alpha, behind and copy inks | 📋 Planned |
+| M14 | Working alongside Aseprite: save `.aseprite` files, sprite sheet trim, padding and packing, APNG and WebP export | ✅ Done |
+| M15 | Brushes and tools: custom brushes from a selection, square and angled brush shapes, spray, contour, polygon, curve, blur and jumble; lock-alpha, behind and copy inks | 🔜 Next |
 | M16 | Colour: hue/saturation, brightness/contrast and curves adjustments, and a palette ramp generator with hue shifting | 📋 Planned |
 | M17 | Drawing aids: reference layers, a custom grid with snapping, rulers and guides, non-square pixels | 📋 Planned |
 | M18 | Tilemaps 2: flipped and rotated tiles, and auto-tiling with terrain rules | 📋 Planned |

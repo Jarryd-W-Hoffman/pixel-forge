@@ -1,6 +1,6 @@
 # Exporting
 
-Export your image as a PNG, at its real size or scaled up with hard pixel edges for sharing. Export an animation, or one tag of it, as a looping GIF or as a sprite sheet with data for game engines.
+Export your image as a PNG, at its real size or scaled up with hard pixel edges for sharing. Export an animation, or one tag of it, as a looping GIF, animated PNG or animated WebP, or as a sprite sheet (trimmed, padded or packed) with data for game engines. To hand a file to someone using Aseprite, [save it as `.aseprite`](02-projects-and-files.md#save).
 
 ## Export a PNG
 
@@ -39,14 +39,22 @@ If there's a floating selection, it's committed before the export so the file ma
 
 ## Export an animation
 
-![The Export animation dialog set to a sprite sheet of all six frames, 3 columns at 4×, with Aseprite-format JSON.](images/export-dialog.png)
+![The Export animation dialog set to a sprite sheet of all six frames at 4×, packed tightly and trimmed with 1 px spacing, with Aseprite-format JSON.](images/export-dialog.png)
 
 1. Choose **File → Export animation…** or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>.
-2. Pick **Animated GIF** or **Sprite sheet (PNG)**.
+2. Pick **GIF**, **Animated PNG**, **Animated WebP** or **Sprite sheet**.
 3. Under **Frames**, choose **All frames** or one [tag](09-layers-and-animation.md#tags). It starts on the loop chosen in the timeline.
 4. Pick a scale.
-5. For a sprite sheet, set **Columns**: how many frames go in each row. **0** puts them all in one row. The dialog shows the size of the image you'll get. Leave **Also write JSON data** on for game engines.
-6. Press **Export…** and choose where to save. The suggested name includes the tag, such as `hero-walk-sheet.png`.
+5. For a sprite sheet, choose its [layout](#sheet-layout): a grid with **Columns** (**0** puts them all in one row), or **Pack tightly**, plus **Trim**, **Extrude edges**, **Border** and **Spacing**. The dialog shows the size of the image you'll get. Leave **Also write JSON data** on for game engines.
+6. Press **Export…** and choose where to save. The suggested name includes the tag, such as `hero-walk-sheet.png`. The dialog remembers your choices for next time.
+
+Which animation format?
+
+| Format | Colours | Transparency | Plays in | Good for |
+| --- | --- | --- | --- | --- |
+| **GIF** | Up to 256 a frame | On or off | Everything | Chat apps, forums, anywhere |
+| **Animated PNG** | Full | Soft edges kept | Every current browser; shows its first frame elsewhere | Sharing on the web without GIF's limits |
+| **Animated WebP** | Full, lossless | Soft edges kept | Browsers, Discord, Telegram and most chat apps | The smallest full-quality files |
 
 ### Animated GIF
 
@@ -64,9 +72,26 @@ to_gif(doc, tag, scale):
         write frame with delay = duration_ms / 10, loop forever
 ```
 
+### Animated PNG and WebP
+
+Both loop forever, keep full colour and soft transparency, and keep each frame's exact duration in milliseconds. Like the GIF, they play in the tag's direction.
+
+- An **animated PNG** (APNG) is an ordinary PNG with extra frames: anything that doesn't know about animation shows the first frame. Its suggested name ends in `-anim.png`.
+- An **animated WebP** stores each frame losslessly, so not one pixel changes, and is usually several times smaller than the APNG.
+
+```text
+to_webp(doc, tag, scale):
+    RIFF "WEBP"
+      VP8X  canvas size, flags: animation + alpha
+      ANIM  clear background, loop forever
+      for each frame in sequence(tag):
+        ANMF  at (0, 0), full size, duration_ms, replace (don't blend)
+              VP8L  lossless image of upscale(composite(frame), scale)
+```
+
 ### Sprite sheet
 
-A sprite sheet is one PNG with every frame (or every frame of the tag) laid out in a grid, left to right, then top to bottom, each frame once. Full transparency is kept.
+A sprite sheet is one PNG with every frame (or every frame of the tag), each frame once. Full transparency is kept. By default the frames sit in a grid, left to right, then top to bottom.
 
 ```mermaid
 flowchart LR
@@ -82,8 +107,34 @@ sheet_layout(n, columns):
     cols = n if columns == 0 else min(columns, n)
     rows = ceil(n / cols)
 
-frame i goes at (i mod cols, i div cols) × (frame width, frame height)
+frame i goes at (i mod cols, i div cols) × (cell width + spacing, cell height + spacing)
 ```
+
+### Sheet layout
+
+| Option | Does | Why |
+| --- | --- | --- |
+| **Trim** | Cuts each frame down to the pixels it uses. The JSON records where the trimmed part sat in the frame (`spriteSourceSize`), so engines put it back in place | Smaller sheets when sprites have a lot of empty space |
+| **Pack tightly** | Fits frames together in rows, tallest first, instead of a grid. Identical frames are stored once and share a place in the JSON | The smallest sheet, especially with Trim, held poses or repeated frames |
+| **Border** | Clear pixels round the whole sheet | Some engines and tools expect a margin |
+| **Spacing** | Clear pixels between frames | Stops neighbours touching |
+| **Extrude edges** | Repeats each frame's outermost pixels one pixel further out, outside its rectangle | With filtering or mipmaps on, the GPU never samples a clear gap or a neighbour's colour, so no seams or halos |
+
+```text
+plan(frames, options):
+    for each frame: pixels = upscale(composite(frame), scale)
+                    keep = trim ? bounds of non-clear pixels : whole frame
+                    box  = keep size + 2 if extrude
+    if pack:
+        same pixels as an earlier frame? → share its place
+        row width = max(widest box, √(total area))
+        place boxes tallest first, left to right, starting a row when full
+    else:
+        grid of cells the size of the biggest box
+    sheet size = boxes' extent + 2 × border
+```
+
+A trimmed, packed sheet with its JSON [imports back](13-importing.md#import-a-sprite-sheet) to exactly the frames you started with.
 
 ### JSON data for game engines
 
@@ -123,7 +174,8 @@ It uses **Aseprite's JSON format** (the "array" layout), so the importers and pl
 }
 ```
 
-- `frame` is where the frame sits in the PNG, in pixels, after scaling.
+- `frame` is where the frame sits in the PNG, in pixels, after scaling (just the trimmed part, when trimmed).
+- `trimmed`, `spriteSourceSize` and `sourceSize` say where a trimmed frame goes in the full frame.
 - `duration` is in milliseconds.
 - `layers` lists groups too; a layer in a group names it as `"group"`.
 - `slices` are your [slices](19-slices.md), scaled with the sheet, with `center` for a 9-slice and `pivot` when set.
@@ -154,11 +206,13 @@ pixel-forge --export --frame 3 --scale 8 hero.pxf
 
 | Option | Meaning |
 | --- | --- |
-| `--as png\|gif\|sheet` | What to write. Without it, it follows `-o`'s extension (`.gif` → GIF), else a PNG of one frame |
+| `--as png\|gif\|apng\|webp\|sheet\|aseprite` | What to write. Without it, it follows `-o`'s extension (`.gif`, `.webp`, `.apng`, `.aseprite`), else a PNG of one frame; any sheet option makes it a sheet. `aseprite` converts the whole file |
 | `-o`, `--out PATH` | A file name (one input) or a folder (created if needed). Without it, output goes beside each input |
 | `--scale N` | 1 to 16 |
 | `--tag NAME` | Only that tag's frames (the name is matched ignoring case) |
 | `--split-tags` | One file per tag, named `FILE-TAG`, e.g. `hero-run-fast-sheet.png` |
+| `--trim`, `--pack`, `--extrude` | For a sheet: the [layout options](#sheet-layout) |
+| `--border N`, `--spacing N` | For a sheet: clear pixels round the sheet and between frames |
 | `--split-slices` | For a PNG: each [slice](19-slices.md) on its own, named `FILE-SLICE`, e.g. `ui-close-button.png` |
 | `--frame N` | For a PNG: which frame, from 1 |
 | `--columns N` | For a sheet: frames per row (default: one row) |
@@ -186,6 +240,7 @@ It uses exactly the same export code as the menus, so a sheet exported from the 
 - **Export at 1× for game engines**, and set the engine's texture filtering to "nearest" (or "point") so it stays crisp.
 - **Share at 8× or more:** websites and chat apps often blur small images when they enlarge them, and pre-scaling avoids that.
 - **Exporting doesn't save your project.** Keep a [`.pxf`](02-projects-and-files.md) to carry on editing later, and export PNGs from it.
-- **For game engines, export a sprite sheet with JSON** at 1×. It keeps soft transparency, and the engine gets the timing and tags from the JSON.
+- **For game engines, export a sprite sheet with JSON** at 1×. It keeps soft transparency, and the engine gets the timing and tags from the JSON. Turn on **Extrude edges** if the engine filters or mipmaps the texture.
+- **Sharing a loop?** Animated WebP gives the best quality for the size; GIF goes everywhere.
 - **Automate it:** run [batch export](#batch-export-from-the-command-line) in your game's build so art is re-exported whenever a `.pxf` or `.aseprite` changes.
 - **One sheet or one per tag?** One sheet of all frames with JSON suits most engines, which read every tag from it. Export a tag on its own when an engine or a teammate wants one animation per file.

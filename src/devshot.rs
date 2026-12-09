@@ -714,9 +714,14 @@ pub fn scene(name: &str) -> App {
         }
         "export-dialog" => {
             app.dialog = Some(Dialog::ExportAnimation {
-                gif: false,
-                scale: 4,
-                columns: 3,
+                kind: crate::io::ExportKind::Sheet,
+                sheet: crate::sheet::SheetOptions {
+                    scale: 4,
+                    trim: true,
+                    pack: true,
+                    spacing: 1,
+                    ..Default::default()
+                },
                 tag: None,
                 json: true,
             });

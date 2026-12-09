@@ -17,8 +17,14 @@ pub enum Format {
     #[default]
     Png,
     Gif,
+    /// Animated PNG.
+    Apng,
+    /// Animated WebP (lossless).
+    Webp,
     /// All frames in one PNG, optionally with Aseprite-format JSON.
     Sheet,
+    /// The whole document as an Aseprite file.
+    Aseprite,
 }
 
 #[derive(Debug, PartialEq, Default)]
@@ -41,6 +47,12 @@ pub struct Export {
     /// Sheet: frames per row (0 = one row).
     pub columns: usize,
     pub json: bool,
+    /// Sheet: trim, pack, border, spacing and extrude.
+    pub trim: bool,
+    pub pack: bool,
+    pub border: u32,
+    pub spacing: u32,
+    pub extrude: bool,
 }
 
 pub const HELP: &str = "\
@@ -49,7 +61,8 @@ Export without opening a window:
   pixel-forge --export [OPTIONS] FILE...
 
   FILE                 .pxf, .aseprite/.ase, .gif, .png or sheet .json files
-  --as png|gif|sheet   what to write (default: from -o's extension, else png)
+  --as png|gif|apng|webp|sheet|aseprite
+                       what to write (default: from -o's extension, else png)
   -o, --out PATH       output file (one input) or folder (default: beside
                        each input)
   --scale N            scale each pixel up 1 to 16 times (default 1)
@@ -59,6 +72,11 @@ Export without opening a window:
   --frame N            png: which frame to write, from 1 (default 1)
   --columns N          sheet: frames per row (default: all in one row)
   --json               sheet: also write Aseprite-format JSON beside it
+  --trim               sheet: cut each frame to the pixels it uses
+  --pack               sheet: pack frames tightly; identical frames once
+  --border N           sheet: N clear pixels round the sheet
+  --spacing N          sheet: N clear pixels between frames
+  --extrude            sheet: repeat frame edges a pixel outwards
 ";
 
 fn number(
@@ -101,7 +119,14 @@ pub fn parse(args: &[std::ffi::OsString]) -> Result<Export, String> {
                     "png" => Format::Png,
                     "gif" => Format::Gif,
                     "sheet" => Format::Sheet,
-                    f => return Err(format!("--as must be png, gif or sheet, not {f}")),
+                    "apng" => Format::Apng,
+                    "webp" => Format::Webp,
+                    "aseprite" | "ase" => Format::Aseprite,
+                    f => {
+                        return Err(format!(
+                            "--as must be png, gif, apng, webp, sheet or aseprite, not {f}"
+                        ))
+                    }
                 })
             }
             "-o" | "--out" => e.out = Some(value(s)?.into()),
@@ -112,6 +137,11 @@ pub fn parse(args: &[std::ffi::OsString]) -> Result<Export, String> {
             "--frame" => e.frame = number(Some(&value(s)?), s, 1..=usize::MAX)?,
             "--columns" => e.columns = number(Some(&value(s)?), s, 0..=10_000)?,
             "--json" => e.json = true,
+            "--trim" => e.trim = true,
+            "--pack" => e.pack = true,
+            "--extrude" => e.extrude = true,
+            "--border" => e.border = number(Some(&value(s)?), s, 0..=1024)? as u32,
+            "--spacing" => e.spacing = number(Some(&value(s)?), s, 0..=1024)? as u32,
             "--" => e.inputs.extend(it.by_ref().map(PathBuf::from)),
             f if f.starts_with('-') && f.len() > 1 => {
                 return Err(format!("unknown export option {f} (try --help)"))
@@ -133,12 +163,32 @@ pub fn parse(args: &[std::ffi::OsString]) -> Result<Export, String> {
             .map(|x| x.to_string_lossy().to_lowercase());
         e.format = Some(match ext.as_deref() {
             Some("gif") => Format::Gif,
-            Some("png") if e.json || e.columns > 0 => Format::Sheet,
+            Some("webp") => Format::Webp,
+            Some("apng") => Format::Apng,
+            Some("aseprite" | "ase") => Format::Aseprite,
+            Some("png")
+                if e.json
+                    || e.columns > 0
+                    || e.trim
+                    || e.pack
+                    || e.extrude
+                    || e.border > 0
+                    || e.spacing > 0 =>
+            {
+                Format::Sheet
+            }
             _ => Format::Png,
         });
     }
     if e.split_slices && (e.format != Some(Format::Png) || e.split_tags) {
         return Err("--split-slices writes PNGs, one frame (it goes with --frame or --tag)".into());
+    }
+    if e.format == Some(Format::Aseprite) && (e.tag.is_some() || e.split_tags) {
+        return Err("an Aseprite file holds every frame: leave out --tag and --split-tags".into());
+    }
+    let sheet_only = e.trim || e.pack || e.extrude || e.border > 0 || e.spacing > 0;
+    if sheet_only && e.format != Some(Format::Sheet) {
+        return Err("--trim, --pack, --extrude, --border and --spacing go with --as sheet".into());
     }
     if e.json && e.format != Some(Format::Sheet) {
         return Err("--json only goes with --as sheet".into());
@@ -176,6 +226,12 @@ impl Export {
         let ext = match self.format() {
             Format::Gif => "gif",
             Format::Png => "png",
+            Format::Apng => {
+                name.push_str("-anim");
+                "png"
+            }
+            Format::Webp => "webp",
+            Format::Aseprite => "aseprite",
             Format::Sheet => {
                 name.push_str("-sheet");
                 "png"
@@ -218,11 +274,33 @@ fn write(e: &Export, doc: &Document, tag: Option<usize>, path: &Path) -> Result<
             io::export_png(doc, frame, e.scale, path)
         }
         Format::Gif => io::export_gif(doc, &anim::sequence(doc, tag), e.scale, path),
-        Format::Sheet => io::export_sheet(
+        Format::Apng => {
+            io::write_atomic(path, &io::to_apng(doc, &anim::sequence(doc, tag), e.scale)?)
+        }
+        Format::Webp => {
+            io::write_atomic(path, &io::to_webp(doc, &anim::sequence(doc, tag), e.scale)?)
+        }
+        Format::Aseprite => {
+            if e.scale != 1 {
+                return Err("an Aseprite file is saved at 1× (leave out --scale)".into());
+            }
+            for n in crate::ase_write::save_ase(path, doc)? {
+                eprintln!("pixel-forge: {}: note: {n}", path.display());
+            }
+            Ok(())
+        }
+        Format::Sheet => crate::sheet::export_sheet(
             doc,
             &anim::frames_of(doc, tag),
-            e.scale,
-            e.columns,
+            &crate::sheet::SheetOptions {
+                scale: e.scale,
+                columns: e.columns,
+                trim: e.trim,
+                pack: e.pack,
+                border: e.border,
+                spacing: e.spacing,
+                extrude: e.extrude,
+            },
             e.json,
             path,
         ),
@@ -509,6 +587,58 @@ mod tests {
             });
         }
         d
+    }
+
+    #[test]
+    fn animated_formats_and_sheet_options() {
+        let d = dir("anim");
+        let input = d.join("walker.pxf");
+        io::save_pxf(&input, &walker()).unwrap();
+        let i = input.to_str().unwrap();
+        assert_eq!(run(&parse_str(&["--as", "apng", i]).unwrap()), 0);
+        assert_eq!(
+            run(&parse_str(&["-o", d.join("w.webp").to_str().unwrap(), i]).unwrap()),
+            0
+        );
+        assert!(d.join("walker-anim.png").exists());
+        assert_eq!(&std::fs::read(d.join("w.webp")).unwrap()[8..12], b"WEBP");
+        let e = parse_str(&[
+            "--trim",
+            "--pack",
+            "--spacing",
+            "1",
+            "--json",
+            "-o",
+            d.join("s.png").to_str().unwrap(),
+            i,
+        ])
+        .unwrap();
+        assert_eq!(e.format, Some(Format::Sheet), "sheet options mean a sheet");
+        assert_eq!(run(&e), 0);
+        assert!(d.join("s.json").exists());
+        assert!(parse_str(&["--as", "gif", "--trim", i]).is_err());
+    }
+
+    #[test]
+    fn converts_to_aseprite() {
+        let d = dir("to-ase");
+        let input = d.join("walker.pxf");
+        io::save_pxf(&input, &walker()).unwrap();
+        let e = parse_str(&[
+            "-o",
+            d.join("out").to_str().unwrap(),
+            "--as",
+            "aseprite",
+            input.to_str().unwrap(),
+        ])
+        .unwrap();
+        assert_eq!(run(&e), 0);
+        let back =
+            crate::ase::from_ase(&std::fs::read(d.join("out/walker.aseprite")).unwrap()).unwrap();
+        assert_eq!(back.doc.tags, walker().tags);
+        let guessed = parse_str(&["-o", "x.ase", "a.pxf"]).unwrap();
+        assert_eq!(guessed.format, Some(Format::Aseprite));
+        assert!(parse_str(&["--as", "aseprite", "--tag", "Idle", "a.pxf"]).is_err());
     }
 
     #[test]

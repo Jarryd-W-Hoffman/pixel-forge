@@ -1,6 +1,6 @@
 # Importing from other tools
 
-Bring existing work into Pixel Forge: **Aseprite files**, **animated GIFs** and **sprite sheets**, whether they come with JSON data or are just an image cut into a grid. All of them open as an unsaved canvas, so the file you started from is never overwritten.
+Bring existing work into Pixel Forge: **Aseprite files**, **animated GIFs** and **sprite sheets**, whether they come with JSON data or are just an image cut into a grid. GIFs and sprite sheets open as an unsaved canvas, so the file you started from is never overwritten. An Aseprite file that comes across whole saves back to itself.
 
 | File | What comes across |
 | --- | --- |
@@ -12,7 +12,7 @@ Bring existing work into Pixel Forge: **Aseprite files**, **animated GIFs** and 
 
 ## Open an Aseprite file
 
-**File → Open…** (<kbd>Ctrl</kbd>+<kbd>O</kbd>), drag and drop, or `pixel-forge hero.aseprite` all work the same way as for a project. The timeline shows the layers, frames and tags just as Aseprite had them. **Save** asks where to keep it as a `.pxf`.
+**File → Open…** (<kbd>Ctrl</kbd>+<kbd>O</kbd>), drag and drop, or `pixel-forge hero.aseprite` all work the same way as for a project. The timeline shows the layers, frames and tags just as Aseprite had them. **Save** writes it back as an `.aseprite`; **Save as…** can keep it as a `.pxf` instead.
 
 RGB, grayscale and indexed files all open, as full-colour (RGBA) canvases. Indexed files bring their palette with them, and it replaces the palette panel.
 

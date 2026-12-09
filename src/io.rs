@@ -611,6 +611,13 @@ pub fn save_pxf_as(path: &Path, doc: &Document, layout: PxfLayout) -> Result<(),
 }
 
 /// The layout of the `.pxf` at `path`, if there is one.
+/// Is this an Aseprite file's name (`.aseprite` or `.ase`)?
+pub fn is_ase(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("aseprite") || e.eq_ignore_ascii_case("ase"))
+}
+
 pub fn layout_of(path: &Path) -> Option<PxfLayout> {
     let mut head = [0u8; 2];
     let mut f = std::fs::File::open(path).ok()?;
@@ -709,148 +716,8 @@ pub fn slice_png_bytes(
     encode_png(&px, w * s, h * s)
 }
 
-/// Columns and rows for `n` frames laid out with up to `columns` per row
-/// (0 = all in one row).
-pub fn sheet_layout(n: usize, columns: usize) -> (usize, usize) {
-    let cols = if columns == 0 { n } else { columns.min(n) }.max(1);
-    (cols, n.div_ceil(cols))
-}
-
-/// The given frames side by side (left to right, then top to bottom),
-/// scaled. Returns (width, height, RGBA bytes).
-pub fn render_sheet(
-    doc: &Document,
-    frames: &[usize],
-    scale: u32,
-    columns: usize,
-) -> (u32, u32, Vec<u8>) {
-    let s = scale.max(1);
-    let (fw, fh) = (doc.width * s, doc.height * s);
-    let (cols, rows) = sheet_layout(frames.len(), columns);
-    let (w, h) = (fw * cols as u32, fh * rows as u32);
-    let mut out = vec![0u8; (w * h * 4) as usize];
-    for (i, &f) in frames.iter().enumerate() {
-        let frame = upscale(&doc.composite(f), doc.width, doc.height, s);
-        let (ox, oy) = ((i % cols) as u32 * fw, (i / cols) as u32 * fh);
-        for y in 0..fh {
-            let src = (y * fw * 4) as usize;
-            let dst = (((oy + y) * w + ox) * 4) as usize;
-            out[dst..dst + (fw * 4) as usize].copy_from_slice(&frame[src..src + (fw * 4) as usize]);
-        }
-    }
-    (w, h, out)
-}
-
 fn hex_rgba(c: Rgba) -> String {
     format!("#{:02x}{:02x}{:02x}{:02x}", c[0], c[1], c[2], c[3])
-}
-
-/// Sprite-sheet data in Aseprite's JSON format ("array" layout), which
-/// Godot, Unity, Phaser and others already import. `frames` must be a
-/// run of consecutive frames; tags are renumbered to match the sheet.
-pub fn sheet_json(
-    doc: &Document,
-    frames: &[usize],
-    scale: u32,
-    columns: usize,
-    name: &str,
-    image: &str,
-) -> serde_json::Value {
-    use serde_json::json;
-    let s = scale.max(1);
-    let (fw, fh) = (doc.width * s, doc.height * s);
-    let (cols, rows) = sheet_layout(frames.len(), columns);
-    let first = frames.first().copied().unwrap_or(0);
-    let last = frames.last().copied().unwrap_or(0);
-    let entries: Vec<_> = frames
-        .iter()
-        .enumerate()
-        .map(|(i, &f)| {
-            json!({
-                "filename": format!("{name} {i}.pxf"),
-                "frame": { "x": (i % cols) as u32 * fw, "y": (i / cols) as u32 * fh, "w": fw, "h": fh },
-                "rotated": false,
-                "trimmed": false,
-                "spriteSourceSize": { "x": 0, "y": 0, "w": fw, "h": fh },
-                "sourceSize": { "w": fw, "h": fh },
-                "duration": doc.frames[f].delay_ms,
-            })
-        })
-        .collect();
-    let tags: Vec<_> = doc
-        .tags
-        .iter()
-        .filter(|t| t.to >= first && t.from <= last)
-        .map(|t| {
-            json!({
-                "name": t.name,
-                "from": t.from.max(first) - first,
-                "to": t.to.min(last) - first,
-                "direction": t.direction.key(),
-                "color": hex_rgba(t.colour),
-            })
-        })
-        .collect();
-    let layers: Vec<_> = doc
-        .layers
-        .iter()
-        .enumerate()
-        .map(|(i, l)| {
-            let mut j = json!({ "name": l.name });
-            if !l.group {
-                j["opacity"] = json!(l.opacity);
-                j["blendMode"] = json!(l.blend.json_key());
-            }
-            if let Some(p) = doc.parent(i) {
-                j["group"] = json!(doc.layers[p].name);
-            }
-            j
-        })
-        .collect();
-    let slices: Vec<_> = doc.slices.iter().map(|sl| sl.to_json(s)).collect();
-    json!({
-        "frames": entries,
-        "meta": {
-            "app": "https://github.com/Jarryd-W-Hoffman/pixel-forge",
-            "version": env!("CARGO_PKG_VERSION"),
-            "image": image,
-            "format": "RGBA8888",
-            "size": { "w": fw * cols as u32, "h": fh * rows as u32 },
-            "scale": s.to_string(),
-            "frameTags": tags,
-            "layers": layers,
-            "slices": slices,
-        }
-    })
-}
-
-/// Write the sheet PNG, and with `json` its data file alongside
-/// (`sheet.png` → `sheet.json`).
-pub fn export_sheet(
-    doc: &Document,
-    frames: &[usize],
-    scale: u32,
-    columns: usize,
-    json: bool,
-    path: &Path,
-) -> Result<(), String> {
-    let (w, h, bytes) = render_sheet(doc, frames, scale, columns);
-    image::save_buffer(path, &bytes, w, h, image::ExtendedColorType::Rgba8)
-        .map_err(|e| e.to_string())?;
-    if json {
-        let name = path
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let image = path
-            .file_name()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let data = sheet_json(doc, frames, scale, columns, &name, &image);
-        let text = serde_json::to_vec_pretty(&data).map_err(|e| e.to_string())?;
-        write_atomic(&path.with_extension("json"), &text)?;
-    }
-    Ok(())
 }
 
 /// Encode `frames` (in playing order; frames may repeat, as in
@@ -881,6 +748,150 @@ pub fn to_gif(doc: &Document, frames: &[usize], scale: u32) -> Result<Vec<u8>, S
             enc.write_frame(&frame).map_err(|e| e.to_string())?;
         }
     }
+    Ok(out)
+}
+
+/// What Export animation writes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ExportKind {
+    #[default]
+    Gif,
+    Apng,
+    Webp,
+    /// Every frame in one PNG (with JSON, if asked).
+    Sheet,
+}
+
+impl ExportKind {
+    pub const ALL: [ExportKind; 4] = [
+        ExportKind::Gif,
+        ExportKind::Apng,
+        ExportKind::Webp,
+        ExportKind::Sheet,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ExportKind::Gif => "GIF",
+            ExportKind::Apng => "Animated PNG",
+            ExportKind::Webp => "Animated WebP",
+            ExportKind::Sheet => "Sprite sheet",
+        }
+    }
+
+    pub fn ext(self) -> &'static str {
+        match self {
+            ExportKind::Gif => "gif",
+            ExportKind::Webp => "webp",
+            ExportKind::Apng | ExportKind::Sheet => "png",
+        }
+    }
+
+    /// An animation that plays (rather than a sheet).
+    pub fn plays(self) -> bool {
+        self != ExportKind::Sheet
+    }
+
+    /// Encode an animation of `frames`, in playing order.
+    pub fn encode(self, doc: &Document, frames: &[usize], scale: u32) -> Result<Vec<u8>, String> {
+        match self {
+            ExportKind::Gif => to_gif(doc, frames, scale),
+            ExportKind::Apng => to_apng(doc, frames, scale),
+            ExportKind::Webp => to_webp(doc, frames, scale),
+            ExportKind::Sheet => Err("a sheet isn't an animation".into()),
+        }
+    }
+}
+
+/// An animated PNG: full colour and partial transparency (unlike GIF),
+/// playing `frames` in order, forever. Browsers show it like a GIF.
+pub fn to_apng(doc: &Document, frames: &[usize], scale: u32) -> Result<Vec<u8>, String> {
+    let s = scale.max(1);
+    let (w, h) = (doc.width * s, doc.height * s);
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, w, h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_animated(frames.len().max(1) as u32, 0)
+            .map_err(|e| e.to_string())?;
+        let mut writer = enc.write_header().map_err(|e| e.to_string())?;
+        for &i in frames {
+            let delay = doc.frames[i].delay_ms.clamp(1, u16::MAX as u32) as u16;
+            writer
+                .set_frame_delay(delay, 1000)
+                .map_err(|e| e.to_string())?;
+            writer
+                .write_image_data(&upscale(&doc.composite(i), doc.width, doc.height, s))
+                .map_err(|e| e.to_string())?;
+        }
+        writer.finish().map_err(|e| e.to_string())?;
+    }
+    Ok(out)
+}
+
+/// A RIFF chunk: tag, little-endian size, data, padded to an even length.
+fn riff_chunk(out: &mut Vec<u8>, tag: &[u8; 4], data: &[u8]) {
+    out.extend(tag);
+    out.extend((data.len() as u32).to_le_bytes());
+    out.extend(data);
+    if data.len() % 2 == 1 {
+        out.push(0);
+    }
+}
+
+fn u24(out: &mut Vec<u8>, v: u32) {
+    out.extend(&v.to_le_bytes()[..3]);
+}
+
+/// The image data (`VP8L` chunk, header included) of one lossless WebP.
+fn webp_frame(rgba: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
+    let mut still = Vec::new();
+    image::codecs::webp::WebPEncoder::new_lossless(&mut still)
+        .encode(rgba, w, h, image::ExtendedColorType::Rgba8)
+        .map_err(|e| e.to_string())?;
+    // RIFF header (12 bytes), then chunks: find the VP8L one
+    let mut pos = 12;
+    while pos + 8 <= still.len() {
+        let size =
+            u32::from_le_bytes(still[pos + 4..pos + 8].try_into().expect("4 bytes")) as usize;
+        let end = (pos + 8 + size + size % 2).min(still.len());
+        if &still[pos..pos + 4] == b"VP8L" {
+            return Ok(still[pos..end].to_vec());
+        }
+        pos = end;
+    }
+    Err("the WebP encoder made no image data".into())
+}
+
+/// An animated WebP, lossless, playing `frames` in order, forever. Each
+/// frame is a whole lossless WebP image in the animation container.
+pub fn to_webp(doc: &Document, frames: &[usize], scale: u32) -> Result<Vec<u8>, String> {
+    let s = scale.max(1);
+    let (w, h) = (doc.width * s, doc.height * s);
+    if w > 1 << 14 || h > 1 << 14 {
+        return Err("WebP images are at most 16384 pixels across".into());
+    }
+    let mut body = b"WEBP".to_vec();
+    let mut vp8x = vec![0x12, 0, 0, 0]; // animation + alpha
+    u24(&mut vp8x, w - 1);
+    u24(&mut vp8x, h - 1);
+    riff_chunk(&mut body, b"VP8X", &vp8x);
+    riff_chunk(&mut body, b"ANIM", &[0, 0, 0, 0, 0, 0]); // clear background, loop forever
+    for &i in frames {
+        let rgba = upscale(&doc.composite(i), doc.width, doc.height, s);
+        let mut anmf = Vec::new();
+        u24(&mut anmf, 0);
+        u24(&mut anmf, 0);
+        u24(&mut anmf, w - 1);
+        u24(&mut anmf, h - 1);
+        u24(&mut anmf, doc.frames[i].delay_ms.min(0xFF_FFFF));
+        anmf.push(0b10); // don't blend onto the previous frame: replace it
+        anmf.extend(webp_frame(&rgba, w, h)?);
+        riff_chunk(&mut body, b"ANMF", &anmf);
+    }
+    let mut out = Vec::with_capacity(body.len() + 8);
+    riff_chunk(&mut out, b"RIFF", &body);
     Ok(out)
 }
 
@@ -927,6 +938,50 @@ mod tests {
         assert_eq!(img.dimensions(), (12, 8));
         assert_eq!(img.get_pixel(3, 3).0, [255, 0, 0, 255]);
         assert_eq!(img.get_pixel(4, 0).0[3], 0);
+    }
+
+    #[test]
+    fn apng_has_every_frame_with_its_delay() {
+        let mut d = Document::new(2, 1);
+        d.buffer_mut(0, 0)[0] = [255, 0, 0, 128];
+        d.add_frame(1);
+        d.frames[1].delay_ms = 250;
+        let bytes = to_apng(&d, &[0, 1, 0], 2).unwrap();
+        let mut reader = png::Decoder::new(std::io::Cursor::new(bytes))
+            .read_info()
+            .unwrap();
+        let info = reader.info();
+        assert_eq!((info.width, info.height), (4, 2));
+        assert_eq!(info.animation_control.unwrap().num_frames, 3);
+        let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+        reader.next_frame(&mut buf).unwrap();
+        assert_eq!(&buf[..4], &[255, 0, 0, 128], "partial alpha survives");
+        reader.next_frame(&mut buf).unwrap();
+        let fc = reader.info().frame_control.unwrap();
+        assert_eq!((fc.delay_num, fc.delay_den), (250, 1000));
+    }
+
+    #[test]
+    fn webp_animation_decodes() {
+        use image::AnimationDecoder;
+        let mut d = Document::new(3, 2);
+        d.buffer_mut(0, 0)[0] = [255, 0, 0, 128];
+        d.add_frame(1);
+        d.buffer_mut(1, 0)[5] = [0, 0, 255, 255];
+        d.frames[1].delay_ms = 250;
+        let bytes = to_webp(&d, &[0, 1], 1).unwrap();
+        let dec = image::codecs::webp::WebPDecoder::new(std::io::Cursor::new(bytes)).unwrap();
+        let frames: Vec<_> = dec.into_frames().collect_frames().unwrap();
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames[0].buffer().get_pixel(0, 0).0, [255, 0, 0, 128]);
+        assert_eq!(frames[1].buffer().get_pixel(2, 1).0, [0, 0, 255, 255]);
+        assert_eq!(
+            frames[1].buffer().get_pixel(0, 0).0[3],
+            0,
+            "frames replace, not pile up"
+        );
+        let (n, dn) = frames[1].delay().numer_denom_ms();
+        assert_eq!(n / dn, 250);
     }
 
     #[test]
@@ -1096,26 +1151,6 @@ mod tests {
     }
 
     #[test]
-    fn sheet_layouts() {
-        assert_eq!(sheet_layout(5, 0), (5, 1));
-        assert_eq!(sheet_layout(5, 2), (2, 3));
-        assert_eq!(sheet_layout(3, 8), (3, 1));
-        assert_eq!(sheet_layout(1, 0), (1, 1));
-    }
-
-    #[test]
-    fn sheet_places_frames_in_grid() {
-        let d = animated();
-        let (w, h, px) = render_sheet(&d, &[0, 1, 2], 2, 2); // 2 columns, 2 rows of 4x2
-        assert_eq!((w, h), (8, 4));
-        let at = |x: u32, y: u32| &px[((y * w + x) * 4) as usize..][..4];
-        assert_eq!(at(0, 0), &[255, 0, 0, 255]); // frame 0, left pixel
-        assert_eq!(at(6, 1), &[0, 0, 255, 255]); // frame 1, right pixel
-        assert_eq!(at(0, 2)[3], 0); // frame 2 is empty
-        assert_eq!(at(4, 3)[3], 0); // unused fourth cell
-    }
-
-    #[test]
     fn gif_has_every_frame_with_delays() {
         let d = animated();
         let bytes = to_gif(&d, &[0, 1, 2], 3).unwrap();
@@ -1146,74 +1181,6 @@ mod tests {
             n += 1;
         }
         assert_eq!(n, 4, "ping-pong repeats the middle frame");
-    }
-
-    #[test]
-    fn sheet_json_matches_aseprite_format() {
-        use crate::document::{Direction, Tag};
-        let mut d = animated();
-        d.add_frame(3);
-        d.tags.push(Tag {
-            name: "walk".into(),
-            from: 1,
-            to: 3,
-            direction: Direction::PingPong,
-            colour: [255, 0, 0, 255],
-        });
-        // export frames 1–3 only, two to a row, at 2×
-        let j = sheet_json(&d, &[1, 2, 3], 2, 2, "hero", "hero.png");
-        let frames = j["frames"].as_array().unwrap();
-        assert_eq!(frames.len(), 3);
-        assert_eq!(
-            frames[2]["frame"],
-            serde_json::json!({"x": 0, "y": 2, "w": 4, "h": 2})
-        );
-        assert_eq!(frames[0]["duration"], 250);
-        assert_eq!(j["meta"]["size"], serde_json::json!({"w": 8, "h": 4}));
-        assert_eq!(j["meta"]["image"], "hero.png");
-        let tag = &j["meta"]["frameTags"][0];
-        assert_eq!(
-            (tag["from"].as_u64(), tag["to"].as_u64()),
-            (Some(0), Some(2))
-        );
-        assert_eq!(tag["direction"], "pingpong");
-        assert_eq!(tag["color"], "#ff0000ff");
-        assert_eq!(j["meta"]["slices"], serde_json::json!([]));
-    }
-
-    #[test]
-    fn sheet_json_has_slices_groups_and_blend_modes() {
-        let mut d = animated();
-        d.add_group(0, 0, "Body");
-        d.layers[1].depth = 1;
-        d.layers[1].blend = crate::blend::BlendMode::ColourDodge;
-        d.slices.push(crate::slices::Slice::new(
-            "hit",
-            crate::slices::Rect::new(0, 0, 1, 1),
-            [1, 2, 3, 255],
-        ));
-        let j = sheet_json(&d, &[0], 3, 0, "x", "x.png");
-        let layers = &j["meta"]["layers"];
-        assert_eq!(layers[0], serde_json::json!({"name": "Body"}));
-        assert_eq!(layers[1]["group"], "Body");
-        assert_eq!(layers[1]["blendMode"], "color_dodge");
-        let s = &j["meta"]["slices"][0];
-        assert_eq!(s["name"], "hit");
-        assert_eq!(s["keys"][0]["bounds"]["w"], 3, "scaled with the sheet");
-    }
-
-    #[test]
-    fn sheet_export_writes_png_and_json() {
-        let d = animated();
-        let path = temp("sheet.png");
-        export_sheet(&d, &[0, 1, 2], 1, 0, true, &path).unwrap();
-        let img = image::open(&path).unwrap();
-        assert_eq!((img.width(), img.height()), (6, 1));
-        let json: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(path.with_extension("json")).unwrap()).unwrap();
-        assert_eq!(json["frames"].as_array().unwrap().len(), 3);
-        std::fs::remove_file(&path).unwrap();
-        std::fs::remove_file(path.with_extension("json")).unwrap();
     }
 
     #[test]

@@ -58,12 +58,11 @@ impl App {
                     has_json,
                 } => import_ui(self, ui, path, *size, grid, use_json, *has_json, enter, esc),
                 Dialog::ExportAnimation {
-                    gif,
-                    scale,
-                    columns,
+                    kind,
+                    sheet,
                     tag,
                     json,
-                } => export_ui(self, ui, (gif, scale, columns, tag, json), enter, esc),
+                } => export_ui(self, ui, (kind, sheet, tag, json), enter, esc),
                 Dialog::EditTag { index, tag } => tag_ui(self, ui, *index, tag, enter, esc),
                 Dialog::ReplaceColour {
                     from,
@@ -267,9 +266,8 @@ fn anchor_picker(ui: &mut egui::Ui, anchor: &mut (u8, u8)) {
 }
 
 type ExportFields<'a> = (
-    &'a mut bool,
-    &'a mut u32,
-    &'a mut usize,
+    &'a mut crate::io::ExportKind,
+    &'a mut crate::sheet::SheetOptions,
     &'a mut Option<usize>,
     &'a mut bool,
 );
@@ -277,15 +275,17 @@ type ExportFields<'a> = (
 fn export_ui(
     app: &mut App,
     ui: &mut egui::Ui,
-    (gif, scale, columns, tag, json): ExportFields,
+    (kind, sheet, tag, json): ExportFields,
     enter: bool,
     esc: bool,
 ) -> Choice {
+    use crate::io::ExportKind;
     ui.heading("Export animation");
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        ui.selectable_value(gif, true, "Animated GIF");
-        ui.selectable_value(gif, false, "Sprite sheet (PNG)");
+        for k in ExportKind::ALL {
+            ui.selectable_value(kind, k, k.label());
+        }
     });
     ui.add_space(6.0);
     if tag.is_some_and(|t| t >= app.doc.tags.len()) {
@@ -309,37 +309,72 @@ fn export_ui(
     ui.horizontal(|ui| {
         ui.label("Scale");
         for s in [1, 2, 4, 8, 16] {
-            ui.selectable_value(scale, s, format!("{s}×"));
+            ui.selectable_value(&mut sheet.scale, s, format!("{s}×"));
         }
     });
-    let (fw, fh) = (app.doc.width * *scale, app.doc.height * *scale);
+    let (fw, fh) = (app.doc.width * sheet.scale, app.doc.height * sheet.scale);
     ui.add_space(4.0);
-    if *gif {
+    if kind.plays() {
         let steps = crate::anim::sequence(&app.doc, *tag).len();
         let direction = tag.map_or("forward".to_string(), |t| {
             app.doc.tags[t].direction.label().to_lowercase()
         });
         ui.label(format!("{steps} frames, {fw}×{fh}, looping {direction}"));
-        ui.weak(
-            "GIF has no partial transparency: pixels under 50% alpha become clear, the rest solid.",
-        );
-    } else {
-        let n = crate::anim::frames_of(&app.doc, *tag).len();
-        ui.horizontal(|ui| {
-            ui.label("Columns");
-            ui.add(egui::DragValue::new(columns).range(0..=n));
-            ui.weak(if *columns == 0 {
-                "(all in one row)"
-            } else {
-                ""
-            });
+        ui.weak(match kind {
+            ExportKind::Gif => {
+                "GIF has no partial transparency: pixels under 50% alpha become clear, the rest solid."
+            }
+            ExportKind::Apng => "Full colour and transparency; plays in every browser.",
+            _ => "Lossless, full colour and transparency, and smaller than APNG.",
         });
-        let (c, r) = crate::io::sheet_layout(n, *columns);
-        ui.label(format!(
-            "{n} frames in {c}×{r}, each {fw}×{fh}: {}×{} image",
-            fw * c as u32,
-            fh * r as u32
-        ));
+    } else {
+        let frames = crate::anim::frames_of(&app.doc, *tag);
+        let n = frames.len();
+        ui.checkbox(&mut sheet.pack, "Pack tightly").on_hover_text(
+            "Fit frames together instead of a grid; identical frames are stored once",
+        );
+        if !sheet.pack {
+            ui.horizontal(|ui| {
+                ui.label("Columns");
+                ui.add(egui::DragValue::new(&mut sheet.columns).range(0..=n));
+                ui.weak(if sheet.columns == 0 {
+                    "(all in one row)"
+                } else {
+                    ""
+                });
+            });
+        }
+        ui.checkbox(&mut sheet.trim, "Trim").on_hover_text(
+            "Cut each frame down to the pixels it uses; the JSON says where they go",
+        );
+        ui.checkbox(&mut sheet.extrude, "Extrude edges")
+            .on_hover_text(
+            "Repeat each frame's edge pixels outwards, so filtering never bleeds in a neighbour",
+        );
+        ui.horizontal(|ui| {
+            ui.label("Border");
+            ui.add(
+                egui::DragValue::new(&mut sheet.border)
+                    .range(0..=64)
+                    .suffix(" px"),
+            );
+            ui.label("Spacing");
+            ui.add(
+                egui::DragValue::new(&mut sheet.spacing)
+                    .range(0..=64)
+                    .suffix(" px"),
+            );
+        });
+        // the size, worked out for real (cheap for sprite-sized canvases)
+        if (fw as u64 * fh as u64) * n as u64 <= 16_000_000 {
+            let plan = crate::sheet::plan(&app.doc, &frames, sheet);
+            ui.label(format!(
+                "{n} frames, each {fw}×{fh}: {}×{} image",
+                plan.width, plan.height
+            ));
+        } else {
+            ui.label(format!("{n} frames, each {fw}×{fh}"));
+        }
         ui.checkbox(json, "Also write JSON data (Aseprite format)")
             .on_hover_text(
                 "Frame positions, durations and tags in a .json beside the PNG, for game engines",
@@ -349,8 +384,10 @@ fn export_ui(
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
         if ui.button(RichText::new("Export…").strong()).clicked() || enter {
-            app.export_scale = *scale;
-            app.export_animation(*gif, *scale, *columns, *tag, *json);
+            app.export_scale = sheet.scale;
+            app.export_kind = *kind;
+            app.export_sheet = *sheet;
+            app.export_animation(*kind, *sheet, *tag, *json);
             choice = Choice::Close;
         }
         if ui.button("Cancel").clicked() || esc {

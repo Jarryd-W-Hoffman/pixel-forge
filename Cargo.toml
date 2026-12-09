@@ -11,7 +11,8 @@ base64 = "0.23.1"
 eframe = { version = "0.38.0", default-features = false, features = ["clipboard", "default_fonts", "glow", "wayland", "x11"] }
 flate2 = "1.1.11"
 gif = "0.14.2"
-image = { version = "0.25.10", default-features = false, features = ["png", "gif"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "gif", "webp"] }
+png = "0.18"
 rfd = "0.18.0"
 # scripting: pure Rust, sandboxed (no file or network access)
 rhai = "1.27"
@@ -38,3 +39,7 @@ opt-level = 2
 [profile.release]
 lto = "thin"
 strip = true
+
+[dev-dependencies]
+# an independent Aseprite reader, to check the files we write
+asefile = "0.3.8"

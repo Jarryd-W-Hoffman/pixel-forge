@@ -47,9 +47,9 @@ pub enum Dialog {
         filter: String,
     },
     ExportAnimation {
-        gif: bool,
-        scale: u32,
-        columns: usize,
+        kind: crate::io::ExportKind,
+        /// The scale (for every kind) and the sheet's layout.
+        sheet: crate::sheet::SheetOptions,
         /// The loop to export (a tag), or every frame.
         tag: Option<usize>,
         /// Write Aseprite-format JSON beside a sprite sheet.
@@ -346,9 +346,15 @@ impl App {
         if crate::platform::WEB {
             return self.web_save();
         }
+        let ext = if self.path.as_deref().is_some_and(io::is_ase) {
+            "aseprite"
+        } else {
+            "pxf"
+        };
         let Some(mut path) = crate::platform::FileDialog::new()
             .add_filter("Pixel Forge project", &["pxf"])
-            .set_file_name(format!("{}.pxf", self.name))
+            .add_filter("Aseprite file", &["aseprite", "ase"])
+            .set_file_name(format!("{}.{ext}", self.name))
             .save_file()
         else {
             return false;
@@ -372,7 +378,10 @@ impl App {
 
     /// The current file's layout, once it's been saved.
     pub fn layout(&self) -> Option<io::PxfLayout> {
-        self.path.as_deref().and_then(io::layout_of)
+        self.path
+            .as_deref()
+            .filter(|p| !io::is_ase(p))
+            .and_then(io::layout_of)
     }
 
     /// Save the current file again in `layout`.
@@ -389,13 +398,26 @@ impl App {
 
     pub fn save_to_as(&mut self, path: &Path, layout: io::PxfLayout) -> bool {
         self.commit_floating();
-        match io::save_pxf_as(path, &self.doc, layout) {
-            Ok(()) => {
+        let saved = if io::is_ase(path) {
+            crate::ase_write::save_ase(path, &self.doc)
+        } else {
+            io::save_pxf_as(path, &self.doc, layout).map(|()| Vec::new())
+        };
+        match saved {
+            Ok(notes) => {
                 self.path = Some(path.to_path_buf());
                 self.name = display_name(path);
                 self.mark_saved();
                 self.remember(path);
-                self.notify(format!("Saved {}", path.display()));
+                if notes.is_empty() {
+                    self.notify(format!("Saved {}", path.display()));
+                } else {
+                    self.notify(format!(
+                        "Saved {}. Note: {}",
+                        path.display(),
+                        notes.join("; ")
+                    ));
+                }
                 self.run_sync(true);
                 true
             }
@@ -610,6 +632,31 @@ mod tests {
         assert_eq!(b.doc, a.doc);
         assert_eq!(b.path.as_deref(), Some(path.as_path()));
         assert!(!b.modified);
+    }
+
+    #[test]
+    fn aseprite_files_save_back_to_themselves() {
+        let mut a = app_with_storage("save-ase");
+        scribble(&mut a);
+        let path = a.storage.as_ref().unwrap().data.join("hero.aseprite");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        assert!(a.save_to(&path));
+        assert_eq!(a.layout(), None, "no text/packed choice for Aseprite files");
+        let mut b = app_with_storage("save-ase-2");
+        b.open_path(&path);
+        assert_eq!(
+            b.path.as_deref(),
+            Some(path.as_path()),
+            "Save writes it back"
+        );
+        assert_eq!(b.doc.composite(0), a.doc.composite(0));
+        scribble(&mut b);
+        assert!(b.save());
+        assert_eq!(
+            &std::fs::read(&path).unwrap()[4..6],
+            &[0xE0, 0xA5],
+            "still Aseprite"
+        );
     }
 
     #[test]

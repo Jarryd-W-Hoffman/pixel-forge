@@ -1,5 +1,6 @@
 //! Modal dialogs: new canvas, canvas size, unsaved changes, recovery.
 
+use crate::i18n::tr;
 use eframe::egui::{self, Color32, Key, RichText, Sense, Vec2};
 
 use crate::app::App;
@@ -11,6 +12,15 @@ use crate::settings;
 use crate::transform::{OutlinePlace, OutlineShape, Resample};
 
 const PRESETS: [u32; 6] = [16, 32, 48, 64, 128, 256];
+
+/// Whether Enter does a dialog's main action. Not while a button or
+/// checkbox has the keyboard focus (from Tab): Enter presses that one.
+pub(crate) fn enter_submits(ui: &egui::Ui) -> bool {
+    match ui.memory(|m| m.focused()) {
+        None => true,
+        Some(id) => egui::TextEdit::load_state(ui.ctx(), id).is_some(),
+    }
+}
 
 /// What a dialog decided this frame.
 pub(crate) enum Choice {
@@ -33,6 +43,7 @@ impl App {
             ui.set_width(360.0);
             let (enter, esc) =
                 ui.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
+            let enter = enter && enter_submits(ui);
             match &mut dialog {
                 Dialog::Unsaved(action) => unsaved_ui(self, ui, action.clone(), enter, esc),
                 Dialog::GridSettings(g) => crate::guides::grid_ui(self, ui, g, enter, esc),
@@ -128,32 +139,35 @@ impl App {
 }
 
 fn unsaved_ui(app: &mut App, ui: &mut egui::Ui, action: Pending, enter: bool, esc: bool) -> Choice {
-    let before = match action {
-        Pending::CloseTab => "closing it",
-        Pending::Quit => "quitting",
+    let question = match action {
+        Pending::CloseTab => tr("You have unsaved changes. Save them before closing it?"),
+        Pending::Quit => tr("You have unsaved changes. Save them before quitting?"),
         // these open new tabs and never ask
-        Pending::New | Pending::Open(_) | Pending::ImportSheet { .. } => "going on",
+        Pending::New | Pending::Open(_) | Pending::ImportSheet { .. } => {
+            tr("You have unsaved changes. Save them before going on?")
+        }
     };
-    ui.heading(format!("Save changes to “{}”?", app.name));
-    ui.add_space(4.0);
-    ui.label(format!(
-        "You have unsaved changes. Save them before {before}?"
+    ui.heading(crate::i18n::trf(
+        "Save changes to “{name}”?",
+        &[("name", &app.name)],
     ));
+    ui.add_space(4.0);
+    ui.label(question);
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Save").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("Save")).strong()).clicked() || enter {
             // if the save dialog is cancelled, nothing happens and the work stays
             if app.save() {
                 app.run(action.clone());
             }
             choice = Choice::Close;
         }
-        if ui.button("Don't save").clicked() {
+        if ui.button(tr("Don't save")).clicked() {
             app.discard_and_run(action.clone());
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });
@@ -162,14 +176,14 @@ fn unsaved_ui(app: &mut App, ui: &mut egui::Ui, action: Pending, enter: bool, es
 
 fn size_fields(ui: &mut egui::Ui, width: &mut u32, height: &mut u32) {
     egui::Grid::new("size").num_columns(2).show(ui, |ui| {
-        ui.label("Width");
+        ui.label(tr("Width"));
         ui.add(
             egui::DragValue::new(width)
                 .range(1..=MAX_SIZE)
                 .suffix(" px"),
         );
         ui.end_row();
-        ui.label("Height");
+        ui.label(tr("Height"));
         ui.add(
             egui::DragValue::new(height)
                 .range(1..=MAX_SIZE)
@@ -187,7 +201,7 @@ fn new_ui(
     enter: bool,
     esc: bool,
 ) -> Choice {
-    ui.heading("New canvas");
+    ui.heading(tr("New canvas"));
     ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
         for s in PRESETS {
@@ -202,11 +216,11 @@ fn new_ui(
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Create").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("Create")).strong()).clicked() || enter {
             app.new_document(*width, *height);
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });
@@ -222,33 +236,36 @@ fn resize_ui(
     enter: bool,
     esc: bool,
 ) -> Choice {
-    ui.heading("Canvas size");
+    ui.heading(tr("Canvas size"));
     ui.add_space(4.0);
-    ui.label(format!("Currently {}×{}", app.doc.width, app.doc.height));
+    ui.label(crate::i18n::trf(
+        "Currently {width}×{height}",
+        &[("width", &app.doc.width), ("height", &app.doc.height)],
+    ));
     ui.add_space(6.0);
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| size_fields(ui, width, height));
         ui.add_space(24.0);
         ui.vertical(|ui| {
-            ui.label("Anchor");
+            ui.label(tr("Anchor"));
             anchor_picker(ui, anchor);
         });
     });
     if *width < app.doc.width || *height < app.doc.height {
         ui.add_space(4.0);
         ui.label(
-            RichText::new("Pixels outside the new size will be cropped.")
+            RichText::new(tr("Pixels outside the new size will be cropped."))
                 .color(Color32::from_rgb(240, 200, 120)),
         );
     }
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Resize").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("Resize")).strong()).clicked() || enter {
             app.resize_canvas(*width, *height, *anchor);
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });
@@ -293,7 +310,7 @@ fn export_ui(
     esc: bool,
 ) -> Choice {
     use crate::io::ExportKind;
-    ui.heading("Export animation");
+    ui.heading(tr("Export animation"));
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         for k in ExportKind::ALL {
@@ -305,22 +322,22 @@ fn export_ui(
         *tag = None;
     }
     ui.horizontal(|ui| {
-        ui.label("Frames");
-        let text = tag.map_or("All frames".to_string(), |t| {
+        ui.label(tr("Frames"));
+        let text = tag.map_or(tr("All frames").to_string(), |t| {
             let t = &app.doc.tags[t];
             format!("{} ({}–{})", t.name, t.from + 1, t.to + 1)
         });
         egui::ComboBox::from_id_salt("export-tag")
             .selected_text(text)
             .show_ui(ui, |ui| {
-                ui.selectable_value(tag, None, "All frames");
+                ui.selectable_value(tag, None, tr("All frames"));
                 for (i, t) in app.doc.tags.iter().enumerate() {
                     ui.selectable_value(tag, Some(i), &t.name);
                 }
             });
     });
     ui.horizontal(|ui| {
-        ui.label("Scale");
+        ui.label(tr("Scale"));
         for s in [1, 2, 4, 8, 16] {
             ui.selectable_value(&mut sheet.scale, s, format!("{s}×"));
         }
@@ -332,7 +349,15 @@ fn export_ui(
         let direction = tag.map_or("forward".to_string(), |t| {
             app.doc.tags[t].direction.label().to_lowercase()
         });
-        ui.label(format!("{steps} frames, {fw}×{fh}, looping {direction}"));
+        ui.label(crate::i18n::trf(
+            "{steps} frames, {fw}×{fh}, looping {direction}",
+            &[
+                ("steps", &steps),
+                ("fw", &fw),
+                ("fh", &fh),
+                ("direction", &direction),
+            ],
+        ));
         ui.weak(match kind {
             ExportKind::Gif => {
                 "GIF has no partial transparency: pixels under 50% alpha become clear, the rest solid."
@@ -343,12 +368,13 @@ fn export_ui(
     } else {
         let frames = crate::anim::frames_of(&app.doc, *tag);
         let n = frames.len();
-        ui.checkbox(&mut sheet.pack, "Pack tightly").on_hover_text(
-            "Fit frames together instead of a grid; identical frames are stored once",
-        );
+        ui.checkbox(&mut sheet.pack, tr("Pack tightly"))
+            .on_hover_text(tr(
+                "Fit frames together instead of a grid; identical frames are stored once",
+            ));
         if !sheet.pack {
             ui.horizontal(|ui| {
-                ui.label("Columns");
+                ui.label(tr("Columns"));
                 ui.add(egui::DragValue::new(&mut sheet.columns).range(0..=n));
                 ui.weak(if sheet.columns == 0 {
                     "(all in one row)"
@@ -357,21 +383,21 @@ fn export_ui(
                 });
             });
         }
-        ui.checkbox(&mut sheet.trim, "Trim").on_hover_text(
+        ui.checkbox(&mut sheet.trim, tr("Trim")).on_hover_text(tr(
             "Cut each frame down to the pixels it uses; the JSON says where they go",
-        );
-        ui.checkbox(&mut sheet.extrude, "Extrude edges")
-            .on_hover_text(
+        ));
+        ui.checkbox(&mut sheet.extrude, tr("Extrude edges"))
+            .on_hover_text(tr(
             "Repeat each frame's edge pixels outwards, so filtering never bleeds in a neighbour",
-        );
+        ));
         ui.horizontal(|ui| {
-            ui.label("Border");
+            ui.label(tr("Border"));
             ui.add(
                 egui::DragValue::new(&mut sheet.border)
                     .range(0..=64)
                     .suffix(" px"),
             );
-            ui.label("Spacing");
+            ui.label(tr("Spacing"));
             ui.add(
                 egui::DragValue::new(&mut sheet.spacing)
                     .range(0..=64)
@@ -381,29 +407,38 @@ fn export_ui(
         // the size, worked out for real (cheap for sprite-sized canvases)
         if (fw as u64 * fh as u64) * n as u64 <= 16_000_000 {
             let plan = crate::sheet::plan(&app.doc, &frames, sheet);
-            ui.label(format!(
-                "{n} frames, each {fw}×{fh}: {}×{} image",
-                plan.width, plan.height
+            ui.label(crate::i18n::trf(
+                "{n} frames, each {fw}×{fh}: {width}×{height} image",
+                &[
+                    ("n", &n),
+                    ("fw", &fw),
+                    ("fh", &fh),
+                    ("width", &plan.width),
+                    ("height", &plan.height),
+                ],
             ));
         } else {
-            ui.label(format!("{n} frames, each {fw}×{fh}"));
+            ui.label(crate::i18n::trf(
+                "{n} frames, each {fw}×{fh}",
+                &[("n", &n), ("fw", &fw), ("fh", &fh)],
+            ));
         }
-        ui.checkbox(json, "Also write JSON data (Aseprite format)")
-            .on_hover_text(
+        ui.checkbox(json, tr("Also write JSON data (Aseprite format)"))
+            .on_hover_text(tr(
                 "Frame positions, durations and tags in a .json beside the PNG, for game engines",
-            );
+            ));
     }
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Export…").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("Export…")).strong()).clicked() || enter {
             app.export_scale = sheet.scale;
             app.export_kind = *kind;
             app.export_sheet = *sheet;
             app.export_animation(*kind, *sheet, *tag, *json);
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });
@@ -428,28 +463,28 @@ fn replace_ui(
     enter: bool,
     esc: bool,
 ) -> Choice {
-    ui.heading("Replace colour");
+    ui.heading(tr("Replace colour"));
     ui.add_space(6.0);
     egui::Grid::new("replace-fields")
         .num_columns(2)
         .spacing([12.0, 8.0])
         .show(ui, |ui| {
-            ui.label("Replace");
+            ui.label(tr("Replace"));
             ui.horizontal(|ui| colour_button(ui, from));
             ui.end_row();
-            ui.label("With");
+            ui.label(tr("With"));
             ui.horizontal(|ui| {
                 colour_button(ui, to);
-                if ui.small_button("swap").clicked() {
+                if ui.small_button(tr("swap")).clicked() {
                     std::mem::swap(from, to);
                 }
             });
             ui.end_row();
-            ui.label("Tolerance");
+            ui.label(tr("Tolerance"));
             ui.add(egui::Slider::new(tolerance, 0..=255))
-                .on_hover_text("Also replace colours this close, per channel");
+                .on_hover_text(tr("Also replace colours this close, per channel"));
             ui.end_row();
-            ui.label("In");
+            ui.label(tr("In"));
             ui.vertical(|ui| {
                 for s in Scope::ALL {
                     ui.radio_value(scope, s, s.label());
@@ -458,15 +493,15 @@ fn replace_ui(
             ui.end_row();
         });
     if *scope == Scope::Cel && app.selection.is_some() {
-        ui.weak("Only inside the selection.");
+        ui.weak(tr("Only inside the selection."));
     }
     if app.doc.indexed {
-        ui.weak("Indexed mode: the new colour snaps to the palette.");
+        ui.weak(tr("Indexed mode: the new colour snaps to the palette."));
     }
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Replace").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("Replace")).strong()).clicked() || enter {
             let n = app.replace_colour(*from, *to, *tolerance, *scope);
             app.notify(match n {
                 0 => "No pixels matched".to_string(),
@@ -475,7 +510,7 @@ fn replace_ui(
             });
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });
@@ -490,37 +525,43 @@ fn indexed_ui(
     enter: bool,
     esc: bool,
 ) -> Choice {
-    ui.heading("Indexed colour mode");
+    ui.heading(tr("Indexed colour mode"));
     ui.add_space(6.0);
-    ui.label(format!(
-        "Every pixel becomes one of the palette's {} colours. Changing a \
+    ui.label(crate::i18n::trf(
+        "Every pixel becomes one of the palette's {len} colours. Changing a \
          palette colour then recolours the art, and loading a palette swaps \
          colours by position.",
-        app.doc.palette.len()
+        &[("len", &app.doc.palette.len())],
     ));
     ui.add_space(6.0);
     if changes == 0 {
-        ui.weak("Every pixel is already a palette colour: nothing changes.");
+        ui.weak(tr(
+            "Every pixel is already a palette colour: nothing changes.",
+        ));
     } else {
-        ui.label(format!(
-            "{changes} pixel{} will change to the nearest palette colour.",
-            if changes == 1 { "" } else { "s" }
+        ui.label(crate::i18n::plural(
+            changes,
+            "{n} pixel will change to the nearest palette colour.",
+            "{n} pixels will change to the nearest palette colour.",
+            &[],
         ));
         ui.horizontal(|ui| {
-            ui.label("Dither");
-            ui.selectable_value(dither, Dither::None, "None");
-            ui.selectable_value(dither, Dither::Bayer4, "Ordered 4×4")
-                .on_hover_text("Mix nearby palette colours in a pattern for in-between colours");
+            ui.label(tr("Dither"));
+            ui.selectable_value(dither, Dither::None, tr("None"));
+            ui.selectable_value(dither, Dither::Bayer4, tr("Ordered 4×4"))
+                .on_hover_text(tr(
+                    "Mix nearby palette colours in a pattern for in-between colours",
+                ));
         });
     }
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Convert").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("Convert")).strong()).clicked() || enter {
             app.set_indexed(true, *dither);
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });
@@ -540,7 +581,10 @@ fn edit_colour_ui(
     let Some(&old) = app.doc.palette.get(index) else {
         return Choice::Close; // undone underneath us
     };
-    ui.heading(format!("Palette colour {index}"));
+    ui.heading(crate::i18n::trf(
+        "Palette colour {index}",
+        &[("index", &index)],
+    ));
     ui.add_space(6.0);
     // was | now, side by side
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 36.0), Sense::hover());
@@ -563,7 +607,7 @@ fn edit_colour_ui(
                     .changed();
                 ui.end_row();
             }
-            ui.label("Hex");
+            ui.label(tr("Hex"));
             ui.horizontal(|ui| {
                 ui.monospace("#");
                 let field = egui::TextEdit::singleline(hex)
@@ -582,20 +626,20 @@ fn edit_colour_ui(
         *hex = format!("{:02x}{:02x}{:02x}", colour[0], colour[1], colour[2]);
     }
     if app.doc.indexed {
-        ui.weak("Indexed mode: every pixel of this colour changes too.");
+        ui.weak(tr("Indexed mode: every pixel of this colour changes too."));
     }
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("OK").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("OK")).strong()).clicked() || enter {
             app.edit_palette_colour(index, *colour);
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
         if ui
-            .add_enabled(app.doc.palette.len() > 1, egui::Button::new("Remove"))
+            .add_enabled(app.doc.palette.len() > 1, egui::Button::new(tr("Remove")))
             .clicked()
         {
             app.remove_palette_colour(index);
@@ -641,31 +685,36 @@ fn lospec_ui(
         }
     }
     let busy = app.lospec_job.is_some();
-    ui.heading("Download a Lospec palette");
+    ui.heading(tr("Download a Lospec palette"));
     ui.add_space(6.0);
-    ui.label("Type a palette's name or paste its lospec.com link:");
+    ui.label(tr("Type a palette's name or paste its lospec.com link:"));
     let field = ui.add_enabled(
         !busy,
         egui::TextEdit::singleline(input)
-            .hint_text("endesga-32  or  https://lospec.com/palette-list/…"),
+            .hint_text(tr("endesga-32  or  https://lospec.com/palette-list/…")),
     );
     if !busy && input.is_empty() {
         field.request_focus();
     }
     ui.horizontal(|ui| {
-        ui.weak("Browse thousands at");
-        ui.hyperlink_to("lospec.com/palette-list", "https://lospec.com/palette-list");
+        ui.weak(tr("Browse thousands at"));
+        ui.hyperlink_to(
+            tr("lospec.com/palette-list"),
+            "https://lospec.com/palette-list",
+        );
     });
     if busy {
         ui.horizontal(|ui| {
             ui.spinner();
-            ui.label("Downloading…");
+            ui.label(tr("Downloading…"));
         });
     } else if let Some(e) = error {
         ui.colored_label(ui.visuals().error_fg_color, e.as_str());
     }
     if app.doc.indexed {
-        ui.weak("Indexed mode: the art swaps to the new colours by position.");
+        ui.weak(tr(
+            "Indexed mode: the art swaps to the new colours by position.",
+        ));
     }
     ui.add_space(12.0);
     let slug = crate::palette::lospec_slug(input);
@@ -674,7 +723,7 @@ fn lospec_ui(
         let go = ui
             .add_enabled(
                 !busy && slug.is_some(),
-                egui::Button::new(RichText::new("Download").strong()),
+                egui::Button::new(RichText::new(tr("Download")).strong()),
             )
             .clicked()
             || (enter && !busy);
@@ -684,7 +733,7 @@ fn lospec_ui(
                 app.start_lospec(slug);
             }
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             app.lospec_job = None; // the thread finishes on its own
             choice = Choice::Close;
         }
@@ -702,22 +751,20 @@ fn transform_ui(
     enter: bool,
     esc: bool,
 ) -> Choice {
-    let target = if app.selection.is_some() || app.floating.is_some() {
-        "the selection"
+    let about = if app.selection.is_some() || app.floating.is_some() {
+        tr("Transforms the selection; the result floats so you can place it.")
     } else {
-        "the layer"
+        tr("Transforms the layer; the result floats so you can place it.")
     };
-    ui.heading("Rotate and scale");
+    ui.heading(tr("Rotate and scale"));
     ui.add_space(4.0);
-    ui.weak(format!(
-        "Transforms {target}; the result floats so you can place it."
-    ));
+    ui.weak(about);
     ui.add_space(6.0);
     egui::Grid::new("transform-fields")
         .num_columns(2)
         .spacing([12.0, 8.0])
         .show(ui, |ui| {
-            ui.label("Rotate");
+            ui.label(tr("Rotate"));
             ui.horizontal(|ui| {
                 ui.add(
                     egui::Slider::new(degrees, -180.0..=180.0)
@@ -731,7 +778,7 @@ fn transform_ui(
                 }
             });
             ui.end_row();
-            ui.label("Scale");
+            ui.label(tr("Scale"));
             ui.horizontal(|ui| {
                 ui.add(
                     egui::Slider::new(percent, 10.0..=800.0)
@@ -745,7 +792,7 @@ fn transform_ui(
                 }
             });
             ui.end_row();
-            ui.label("Pixels");
+            ui.label(tr("Pixels"));
             ui.horizontal(|ui| {
                 for r in [Resample::RotSprite, Resample::Nearest] {
                     ui.selectable_value(how, r, r.label());
@@ -760,12 +807,12 @@ fn transform_ui(
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Apply").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("Apply")).strong()).clicked() || enter {
             let (d, s, r) = (*degrees, *percent / 100.0, *how);
             app.transform(|px, w, h| crate::transform::rotate_scale(px, w, h, d, s, r));
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });
@@ -781,43 +828,43 @@ fn outline_ui(
     enter: bool,
     esc: bool,
 ) -> Choice {
-    ui.heading("Outline");
+    ui.heading(tr("Outline"));
     ui.add_space(6.0);
     egui::Grid::new("outline-fields")
         .num_columns(2)
         .spacing([12.0, 8.0])
         .show(ui, |ui| {
-            ui.label("Colour");
+            ui.label(tr("Colour"));
             ui.horizontal(|ui| colour_button(ui, colour));
             ui.end_row();
-            ui.label("Place");
+            ui.label(tr("Place"));
             ui.horizontal(|ui| {
-                ui.selectable_value(place, OutlinePlace::Outside, "Outside")
-                    .on_hover_text("Around the art, on the clear pixels touching it");
-                ui.selectable_value(place, OutlinePlace::Inside, "Inside")
-                    .on_hover_text("On the art's own edge pixels");
+                ui.selectable_value(place, OutlinePlace::Outside, tr("Outside"))
+                    .on_hover_text(tr("Around the art, on the clear pixels touching it"));
+                ui.selectable_value(place, OutlinePlace::Inside, tr("Inside"))
+                    .on_hover_text(tr("On the art's own edge pixels"));
             });
             ui.end_row();
-            ui.label("Corners");
+            ui.label(tr("Corners"));
             ui.horizontal(|ui| {
-                ui.selectable_value(shape, OutlineShape::Round, "Round")
-                    .on_hover_text("Only pixels touching up, down, left or right");
-                ui.selectable_value(shape, OutlineShape::Square, "Square")
-                    .on_hover_text("Diagonal neighbours too");
+                ui.selectable_value(shape, OutlineShape::Round, tr("Round"))
+                    .on_hover_text(tr("Only pixels touching up, down, left or right"));
+                ui.selectable_value(shape, OutlineShape::Square, tr("Square"))
+                    .on_hover_text(tr("Diagonal neighbours too"));
             });
             ui.end_row();
         });
     if app.selection.is_some() {
-        ui.weak("Only inside the selection.");
+        ui.weak(tr("Only inside the selection."));
     }
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Outline").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("Outline")).strong()).clicked() || enter {
             app.outline(*colour, *place, *shape);
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });
@@ -836,7 +883,7 @@ fn import_ui(
     enter: bool,
     esc: bool,
 ) -> Choice {
-    ui.heading("Import sprite sheet");
+    ui.heading(tr("Import sprite sheet"));
     ui.add_space(4.0);
     ui.weak(format!(
         "{}  ·  {w}×{h}",
@@ -847,16 +894,16 @@ fn import_ui(
         ui.radio_value(
             use_json,
             true,
-            "Use its JSON data (frames, durations and tags)",
+            tr("Use its JSON data (frames, durations and tags)"),
         );
-        ui.radio_value(use_json, false, "Cut it into a grid");
+        ui.radio_value(use_json, false, tr("Cut it into a grid"));
     }
     if !*use_json {
         egui::Grid::new("import-grid")
             .num_columns(2)
             .spacing([12.0, 8.0])
             .show(ui, |ui| {
-                ui.label("Frame size");
+                ui.label(tr("Frame size"));
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut grid.frame_w).range(1..=w.min(MAX_SIZE)));
                     ui.label("×");
@@ -864,25 +911,28 @@ fn import_ui(
                 });
                 ui.end_row();
                 ui.label("");
-                ui.checkbox(&mut grid.skip_empty_tail, "Skip empty frames at the end");
+                ui.checkbox(
+                    &mut grid.skip_empty_tail,
+                    tr("Skip empty frames at the end"),
+                );
                 ui.end_row();
             });
         let (c, r) = grid.cells(w, h);
-        ui.label(format!(
-            "{c} × {r} = up to {} frames, left to right, top to bottom",
-            c * r
+        ui.label(crate::i18n::trf(
+            "{c} × {r} = up to {n} frames, left to right, top to bottom",
+            &[("c", &c), ("r", &r), ("n", &(c * r))],
         ));
         if !w.is_multiple_of(grid.frame_w) || !h.is_multiple_of(grid.frame_h) {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                "The image isn't a whole number of frames: the leftover edge is ignored.",
+                tr("The image isn't a whole number of frames: the leftover edge is ignored."),
             );
         }
     }
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Import").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("Import")).strong()).clicked() || enter {
             let grid = (!*use_json).then_some(*grid);
             choice = Choice::Close;
             app.request(Pending::ImportSheet {
@@ -890,7 +940,7 @@ fn import_ui(
                 grid,
             });
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });
@@ -909,42 +959,42 @@ fn tag_ui(
         return Choice::Close; // undone underneath us
     }
     let last = app.doc.frames.len();
-    ui.heading("Tag");
+    ui.heading(tr("Tag"));
     ui.add_space(6.0);
     egui::Grid::new("tag-fields")
         .num_columns(2)
         .spacing([12.0, 8.0])
         .show(ui, |ui| {
-            ui.label("Name");
+            ui.label(tr("Name"));
             ui.text_edit_singleline(&mut tag.name);
             ui.end_row();
-            ui.label("Frames");
+            ui.label(tr("Frames"));
             ui.horizontal(|ui| {
                 let (mut from, mut to) = (tag.from + 1, tag.to + 1);
                 ui.add(egui::DragValue::new(&mut from).range(1..=last));
-                ui.label("to");
+                ui.label(tr("to"));
                 ui.add(egui::DragValue::new(&mut to).range(1..=last));
                 tag.from = from - 1;
                 tag.to = to.max(from) - 1;
             });
             ui.end_row();
-            ui.label("Loop");
+            ui.label(tr("Loop"));
             ui.horizontal(|ui| {
                 for d in crate::document::Direction::ALL {
                     ui.selectable_value(&mut tag.direction, d, d.label());
                 }
             });
             ui.end_row();
-            ui.label("Repeat");
+            ui.label(tr("Repeat"));
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(&mut tag.repeat).range(0..=999).suffix("×"))
-                    .on_hover_text("How many times the whole animation plays this tag (in its loop direction) before going on. 0: once, straight through.");
+                    .on_hover_text(tr("How many times the whole animation plays this tag (in its loop direction) before going on. 0: once, straight through."));
                 if tag.repeat == 0 {
-                    ui.weak("once");
+                    ui.weak(tr("once"));
                 }
             });
             ui.end_row();
-            ui.label("Colour");
+            ui.label(tr("Colour"));
             ui.horizontal(|ui| {
                 for c in crate::document::TAG_COLOURS {
                     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::click());
@@ -968,14 +1018,14 @@ fn tag_ui(
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("OK").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("OK")).strong()).clicked() || enter {
             app.update_tag(index, tag.clone());
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
-        if ui.button("Delete tag").clicked() {
+        if ui.button(tr("Delete tag")).clicked() {
             app.delete_tag(index);
             choice = Choice::Close;
         }
@@ -1012,9 +1062,12 @@ fn about_ui(ui: &mut egui::Ui, enter: bool, esc: bool) -> Choice {
         }
         ui.add_space(8.0);
         ui.vertical(|ui| {
-            ui.heading("Pixel Forge");
-            ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
-            ui.weak("A desktop pixel art editor. MIT licence.");
+            ui.heading(tr("Pixel Forge"));
+            ui.label(crate::i18n::trf(
+                "Version {version}",
+                &[("version", &env!("CARGO_PKG_VERSION"))],
+            ));
+            ui.weak(tr("A desktop pixel art editor. MIT licence."));
         });
     });
     ui.add_space(10.0);
@@ -1026,9 +1079,11 @@ fn about_ui(ui: &mut egui::Ui, enter: bool, esc: bool) -> Choice {
         }
     });
     ui.add_space(6.0);
-    ui.weak("Every shortcut is in the user manual, under docs/manual.");
+    ui.weak(tr(
+        "Every shortcut is in the user manual, under docs/manual.",
+    ));
     ui.add_space(10.0);
-    if ui.button("Close").clicked() || enter || esc {
+    if ui.button(tr("Close")).clicked() || enter || esc {
         Choice::Close
     } else {
         Choice::Keep
@@ -1036,7 +1091,7 @@ fn about_ui(ui: &mut egui::Ui, enter: bool, esc: bool) -> Choice {
 }
 
 fn recover_ui(ui: &mut egui::Ui, files: usize, enter: bool, esc: bool) -> Choice {
-    ui.heading("Recover unsaved work?");
+    ui.heading(tr("Recover unsaved work?"));
     ui.add_space(4.0);
     ui.label(if files == 1 {
         "Pixel Forge didn't close cleanly last time. \
@@ -1052,15 +1107,15 @@ fn recover_ui(ui: &mut egui::Ui, files: usize, enter: bool, esc: bool) -> Choice
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Recover").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("Recover")).strong()).clicked() || enter {
             choice = Choice::Recover;
         }
-        if ui.button("Discard").clicked() {
+        if ui.button(tr("Discard")).clicked() {
             choice = Choice::Discard;
         }
         if ui
-            .button("Decide later")
-            .on_hover_text("Keeps the autosave for next time")
+            .button(tr("Decide later"))
+            .on_hover_text(tr("Keeps the autosave for next time"))
             .clicked()
             || esc
         {
@@ -1068,4 +1123,74 @@ fn recover_ui(ui: &mut egui::Ui, files: usize, enter: bool, esc: bool) -> Choice
         }
     });
     choice
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Tab to the Cancel button and press Enter: only Cancel happens.
+    /// Enter with nothing focused still creates the canvas.
+    #[test]
+    fn enter_presses_the_focused_button() {
+        let ctx = egui::Context::default();
+        let key = |key, shift| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers {
+                shift,
+                ..Default::default()
+            },
+        };
+        let mut frame = 0.0;
+        let mut pass = |a: &mut App, events: Vec<egui::Event>| {
+            frame += 0.1;
+            ctx.begin_pass(egui::RawInput {
+                time: Some(frame),
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1200.0, 900.0),
+                )),
+                events,
+                ..Default::default()
+            });
+            a.show_dialogs(&ctx);
+            ctx.end_pass().textures_delta.clear();
+        };
+        let new = || Dialog::NewDocument {
+            width: 16,
+            height: 16,
+        };
+
+        let mut a = App::with_document(crate::document::Document::new(4, 4));
+        a.dialog = Some(new());
+        for _ in 0..3 {
+            pass(&mut a, vec![]);
+        }
+        // Tab to the first widget, Shift+Tab wraps round to the last
+        for shift in [false, true] {
+            pass(&mut a, vec![key(Key::Tab, shift)]);
+            pass(&mut a, vec![]);
+        }
+        assert!(
+            ctx.memory(|m| m.focused()).is_some(),
+            "Tab focuses a widget"
+        );
+        pass(&mut a, vec![key(Key::Enter, false)]);
+        pass(&mut a, vec![]);
+        assert!(a.dialog.is_none(), "Cancel closed it");
+        assert_eq!(a.doc.width, 4, "and nothing was created");
+
+        let mut a = App::with_document(crate::document::Document::new(4, 4));
+        ctx.memory_mut(|m| m.stop_text_input());
+        a.dialog = Some(new());
+        for _ in 0..3 {
+            pass(&mut a, vec![]);
+        }
+        pass(&mut a, vec![key(Key::Enter, false)]);
+        assert!(a.dialog.is_none());
+        assert_eq!(a.doc.width, 16, "Enter is Create");
+    }
 }

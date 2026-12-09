@@ -2,6 +2,7 @@
 //! the canvas.
 
 use crate::app::App;
+use crate::i18n::tr;
 use crate::tools::{BrushShape, CustomBrush};
 use eframe::egui::{self, Color32, Ui, Vec2};
 
@@ -27,22 +28,25 @@ impl App {
                 };
                 (px, sel.w, sel.h)
             }
-            (None, None) => return self.notify("Select some pixels to make a brush from"),
+            (None, None) => return self.notify(tr("Select some pixels to make a brush from")),
         };
         let (w, h) = (w as u32, h as u32);
         if w > MAX_CUSTOM || h > MAX_CUSTOM {
-            return self.notify(format!("A brush can be at most {MAX_CUSTOM}×{MAX_CUSTOM}"));
+            return self.notify(crate::i18n::trf(
+                "A brush can be at most {max}×{max}",
+                &[("max", &MAX_CUSTOM)],
+            ));
         }
         if pixels.iter().all(|p| p[3] == 0) {
-            return self.notify("The selection is empty: there's nothing to make a brush from");
+            return self.notify(tr(
+                "The selection is empty: there's nothing to make a brush from",
+            ));
         }
         self.commit_floating();
         self.opts.custom_brush = Some(CustomBrush { w, h, pixels });
         self.deselect();
         self.set_tool(crate::tools::Tool::Pencil);
-        self.notify(format!(
-            "New {w}×{h} brush: left click paints its colours, right click its shape in the secondary colour"
-        ));
+        self.notify(crate::i18n::trf("New {w}×{h} brush: left click paints its colours, right click its shape in the secondary colour", &[("w", &w), ("h", &h)]));
     }
 
     /// Size, shape and angle; or the custom brush, with a way back.
@@ -73,11 +77,14 @@ impl App {
                         }
                     }
                 }
-                ui.label(format!("Custom brush {w}×{h}"));
+                ui.label(crate::i18n::trf(
+                    "Custom brush {w}×{h}",
+                    &[("w", &w), ("h", &h)],
+                ));
             });
             if ui
-                .button("Back to a shape brush")
-                .on_hover_text("Forget the custom brush")
+                .button(tr("Back to a shape brush"))
+                .on_hover_text(tr("Forget the custom brush"))
                 .clicked()
             {
                 self.opts.custom_brush = None;
@@ -85,10 +92,11 @@ impl App {
             return;
         }
         ui.add(
-            egui::Slider::new(&mut self.opts.brush, 1..=crate::tools::MAX_BRUSH).text("size  [ ]"),
+            egui::Slider::new(&mut self.opts.brush, 1..=crate::tools::MAX_BRUSH)
+                .text(tr("size  [ ]")),
         );
         ui.horizontal(|ui| {
-            ui.label("Shape");
+            ui.label(tr("Shape"));
             for s in BrushShape::ALL {
                 ui.selectable_value(&mut self.opts.brush_shape, s, s.label());
             }
@@ -100,7 +108,7 @@ impl App {
                     .suffix("°"),
             );
         }
-        ui.weak("Ctrl+B: a brush from the selection");
+        ui.weak(tr("Ctrl+B: a brush from the selection"));
     }
 }
 

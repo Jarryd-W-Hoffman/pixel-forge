@@ -83,36 +83,39 @@ impl App {
         ui.horizontal(|ui| {
             if ui
                 .button("<")
-                .on_hover_text("Previous frame  (,)")
+                .on_hover_text(tr("Previous frame  (,)"))
                 .clicked()
             {
                 self.step_frame(-1);
             }
-            let label = if self.playback.playing {
+            let label = tr(if self.playback.playing {
                 "Pause"
             } else {
                 "Play"
-            };
+            });
             if ui
                 .add_enabled(n > 1, egui::Button::new(label))
-                .on_hover_text("Play or pause the loop  (P)")
+                .on_hover_text(tr("Play or pause the loop  (P)"))
                 .clicked()
             {
                 self.toggle_playback(now);
             }
             if ui
-                .button(tr(">"))
-                .on_hover_text("Next frame  (.)")
+                .button(">")
+                .on_hover_text(tr("Next frame  (.)"))
                 .clicked()
             {
                 self.step_frame(1);
             }
-            ui.monospace(format!("frame {}/{}", self.frame + 1, n));
+            ui.monospace(crate::i18n::trf(
+                "frame {frame}/{frames}",
+                &[("frame", &(self.frame + 1)), ("frames", &n)],
+            ));
             ui.separator();
             ui.label(tr("Loop"));
-            let current = self
-                .loop_tag()
-                .map_or("All frames".to_string(), |t| self.doc.tags[t].name.clone());
+            let current = self.loop_tag().map_or(tr("All frames").to_string(), |t| {
+                self.doc.tags[t].name.clone()
+            });
             let mut choice = self.loop_tag();
             egui::ComboBox::from_id_salt("loop")
                 .selected_text(current)
@@ -123,7 +126,7 @@ impl App {
                     }
                 })
                 .response
-                .on_hover_text("What Play, the preview and Export animation use");
+                .on_hover_text(tr("What Play, the preview and Export animation use"));
             if choice != self.loop_tag() {
                 self.stop_playback();
                 self.play_tag = choice;
@@ -137,7 +140,7 @@ impl App {
                         .range(10..=10_000)
                         .suffix(" ms"),
                 )
-                .on_hover_text("How long this frame shows")
+                .on_hover_text(tr("How long this frame shows"))
                 .changed()
             {
                 self.set_delay(ms, false);
@@ -145,23 +148,23 @@ impl App {
             ui.weak(format!("{:.1} fps", 1000.0 / ms as f32));
             if ui
                 .small_button(tr("All frames"))
-                .on_hover_text("Give every frame this duration")
+                .on_hover_text(tr("Give every frame this duration"))
                 .clicked()
             {
                 self.set_delay(ms, true);
             }
             ui.separator();
             if ui
-                .checkbox(&mut self.onion, "Onion skin")
-                .on_hover_text("Show the previous and next frames faintly")
+                .checkbox(&mut self.onion, tr("Onion skin"))
+                .on_hover_text(tr("Show the previous and next frames faintly"))
                 .changed()
             {
                 self.dirty = true;
             }
             let mut open = self.preview.is_some();
             if ui
-                .toggle_value(&mut open, "Preview")
-                .on_hover_text("A window that plays the loop while you draw")
+                .toggle_value(&mut open, tr("Preview"))
+                .on_hover_text(tr("A window that plays the loop while you draw"))
                 .changed()
             {
                 self.preview = open.then(|| Preview::new(self, now));
@@ -176,7 +179,7 @@ impl App {
             ui.weak(tr("Frame"));
             if ui
                 .small_button(tr("New"))
-                .on_hover_text("Add a blank frame after this one")
+                .on_hover_text(tr("Add a blank frame after this one"))
                 .clicked()
             {
                 self.add_frame();
@@ -187,7 +190,7 @@ impl App {
             if ui
                 .small_button(tr("Duplicate linked"))
                 .on_hover_text(
-                    "Copy this frame with its cels linked: drawing on either changes both",
+                    tr("Copy this frame with its cels linked: drawing on either changes both"),
                 )
                 .clicked()
             {
@@ -213,7 +216,7 @@ impl App {
             }
             if ui
                 .add_enabled(n > 1, egui::Button::new(tr("Tween")).small())
-                .on_hover_text("Fill the frames between two key cels with the art moving and fading between them")
+                .on_hover_text(tr("Fill the frames between two key cels with the art moving and fading between them"))
                 .clicked()
             {
                 self.open_tween();
@@ -222,14 +225,14 @@ impl App {
             ui.weak(tr("Layer"));
             if ui
                 .small_button(tr("New"))
-                .on_hover_text("Add a layer above this one")
+                .on_hover_text(tr("Add a layer above this one"))
                 .clicked()
             {
                 self.add_layer();
             }
             if ui
                 .small_button(tr("Group"))
-                .on_hover_text("Add an empty group above this layer")
+                .on_hover_text(tr("Add an empty group above this layer"))
                 .clicked()
             {
                 self.new_group();
@@ -248,7 +251,7 @@ impl App {
                     self.doc.can_move(self.layer, true),
                     egui::Button::new(tr("Up")).small(),
                 )
-                .on_hover_text("Up past the next layer, into a group it meets, or out of its group")
+                .on_hover_text(tr("Up past the next layer, into a group it meets, or out of its group"))
                 .clicked()
             {
                 self.move_layer(true);
@@ -259,7 +262,7 @@ impl App {
                     egui::Button::new(tr("Down")).small(),
                 )
                 .on_hover_text(
-                    "Down past the next layer, into a group it meets, or out of its group",
+                    tr("Down past the next layer, into a group it meets, or out of its group"),
                 )
                 .clicked()
             {
@@ -312,7 +315,7 @@ impl App {
         painter.text(
             Pos2::new(rect.left() + 6.0, rect.top() + TAG_ROW + HEADER / 2.0),
             Align2::LEFT_CENTER,
-            "Layers",
+            tr("Layers"),
             FontId::proportional(12.0),
             ui.visuals().weak_text_color(),
         );
@@ -390,7 +393,7 @@ impl App {
                     ]
                 };
                 painter.add(egui::Shape::convex_polygon(pts, colour, Stroke::NONE));
-                if resp.on_hover_text("Fold or unfold the group").clicked() {
+                if resp.on_hover_text(tr("Fold or unfold the group")).clicked() {
                     self.toggle_collapsed(layer);
                 }
             }
@@ -461,8 +464,10 @@ impl App {
                 self.set_layer(layer);
                 self.menu_target = Some(MenuTarget::Layer(layer));
             }
-            resp.on_hover_text("Click to select, double-click to rename, right-click for more")
-                .context_menu(|ui| self.target_menu(ui));
+            resp.on_hover_text(tr(
+                "Click to select, double-click to rename, right-click for more",
+            ))
+            .context_menu(|ui| self.target_menu(ui));
         }
     }
 
@@ -747,7 +752,10 @@ impl App {
             Some(MenuTarget::Cel(f, l))
                 if f < self.doc.frames.len() && l < self.doc.layers.len() =>
             {
-                ui.weak(format!("{}, frame {}", self.doc.layers[l].name, f + 1));
+                ui.weak(crate::i18n::trf(
+                    "{name}, frame {frame}",
+                    &[("name", &self.doc.layers[l].name), ("frame", &(f + 1))],
+                ));
                 let mut pct = (self.doc.cel(f, l).opacity as f32 / 2.55).round() as u8;
                 if ui
                     .add(
@@ -765,7 +773,7 @@ impl App {
                         egui::Button::new(tr("Link to previous frame")),
                     )
                     .on_hover_text(
-                        "Share the previous frame's pixels on this layer (this cel's own are discarded)",
+                        tr("Share the previous frame's pixels on this layer (this cel's own are discarded)"),
                     )
                     .clicked()
                 {
@@ -777,7 +785,7 @@ impl App {
                         self.doc.link_count(f, l) > 1,
                         egui::Button::new(tr("Unlink")),
                     )
-                    .on_hover_text("Give this cel its own copy of the pixels")
+                    .on_hover_text(tr("Give this cel its own copy of the pixels"))
                     .clicked()
                 {
                     self.unlink_cel(f, l);
@@ -882,9 +890,9 @@ impl App {
                     };
                     if ui
                         .button(label)
-                        .on_hover_text(
+                        .on_hover_text(tr(
                             "Reference layers show under the art, and aren't exported or drawn on",
-                        )
+                        ))
                         .clicked()
                     {
                         self.layer = l;
@@ -900,7 +908,7 @@ impl App {
                         && ui
                             .button(label)
                             .on_hover_text(
-                                "A normal map lights the art in the lighting preview and in game engines; it isn't part of the art",
+                                tr("A normal map lights the art in the lighting preview and in game engines; it isn't part of the art"),
                             )
                             .clicked()
                     {
@@ -910,8 +918,8 @@ impl App {
                     }
                 }
                 if ui
-                    .button("Put in a group")
-                    .on_hover_text("Make a new group around this layer")
+                    .button(tr("Put in a group"))
+                    .on_hover_text(tr("Make a new group around this layer"))
                     .clicked()
                 {
                     self.group_layer();
@@ -919,16 +927,18 @@ impl App {
                 }
                 if self.doc.layers[l].group {
                     if ui
-                        .button("Ungroup")
-                        .on_hover_text("Remove the group, keeping its layers")
+                        .button(tr("Ungroup"))
+                        .on_hover_text(tr("Remove the group, keeping its layers"))
                         .clicked()
                     {
                         self.ungroup();
                         ui.close();
                     }
                     if ui
-                        .button("Flatten group")
-                        .on_hover_text("Merge everything in it into one layer that looks the same")
+                        .button(tr("Flatten group"))
+                        .on_hover_text(tr(
+                            "Merge everything in it into one layer that looks the same",
+                        ))
                         .clicked()
                     {
                         self.flatten_group();
@@ -996,13 +1006,13 @@ impl App {
             p.shown = Some(key);
         }
         let mut open = true;
-        egui::Window::new("Preview")
+        egui::Window::new(tr("Preview"))
             .open(&mut open)
             .resizable(false)
             .default_pos(ctx.content_rect().right_top() + Vec2::new(-380.0, 60.0))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    let label = if p.playback.playing { "Pause" } else { "Play" };
+                    let label = tr(if p.playback.playing { "Pause" } else { "Play" });
                     if ui.small_button(label).clicked() {
                         if p.playback.playing {
                             p.playback.playing = false;
@@ -1014,7 +1024,10 @@ impl App {
                     for z in [1u32, 2, 4, 8] {
                         ui.selectable_value(&mut p.zoom, z, format!("{z}×"));
                     }
-                    ui.weak(format!("frame {}", frame + 1));
+                    ui.weak(crate::i18n::trf(
+                        "frame {frame}",
+                        &[("frame", &(frame + 1))],
+                    ));
                 });
                 let (rx, ry) = self.doc.aids.pixel_ratio;
                 let size = Vec2::new(

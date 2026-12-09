@@ -34,12 +34,12 @@ impl Tiled {
     pub const ALL: [Tiled; 4] = [Tiled::Off, Tiled::X, Tiled::Y, Tiled::Both];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             Tiled::Off => "Off",
             Tiled::X => "Horizontal",
             Tiled::Y => "Vertical",
             Tiled::Both => "Both",
-        }
+        })
     }
 
     /// Bring `p` back onto a `w`×`h` canvas along the tiled axes.

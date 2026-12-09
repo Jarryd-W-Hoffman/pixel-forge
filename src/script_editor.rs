@@ -730,7 +730,7 @@ impl App {
                 Do::Export => self.export_editor_script(),
                 Do::Copy => {
                     ctx.copy_text(self.script_editor.doc.text.clone());
-                    self.notify("Copied the script: paste it anywhere to share it");
+                    self.notify(tr("Copied the script: paste it anywhere to share it"));
                 }
             }
         }
@@ -787,7 +787,7 @@ fn toolbar(
             });
             if ui
                 .button(tr("Open file…"))
-                .on_hover_text("One of yours opens where it is; any other opens as a copy to install")
+                .on_hover_text(tr("One of yours opens where it is; any other opens as a copy to install"))
                 .clicked()
             {
                 todo.push(Do::OpenFile);
@@ -796,7 +796,7 @@ fn toolbar(
             if !crate::platform::WEB
                 && ui
                     .button(tr("Install from a link…"))
-                    .on_hover_text("A raw link, a GitHub file or a gist")
+                    .on_hover_text(tr("A raw link, a GitHub file or a gist"))
                     .clicked()
             {
                 ed.link = Some(String::new());
@@ -807,7 +807,7 @@ fn toolbar(
         ui.menu_button(tr("Share"), |ui| {
             if ui
                 .button(tr("Copy script"))
-                .on_hover_text("Paste it in a chat, an issue or a gist")
+                .on_hover_text(tr("Paste it in a chat, an issue or a gist"))
                 .clicked()
             {
                 todo.push(Do::Copy);
@@ -823,7 +823,7 @@ fn toolbar(
                 ed.doc.changed() || ed.doc.path.is_none(),
                 egui::Button::new(tr("Save")),
             )
-            .on_hover_text("Ctrl+S");
+            .on_hover_text(tr("Ctrl+S"));
         if save.clicked() {
             todo.push(Do::Save);
         }
@@ -833,7 +833,7 @@ fn toolbar(
         ui.separator();
         let run = ui
             .add(egui::Button::new(RichText::new(tr("Run")).strong()))
-            .on_hover_text("Ctrl+Enter: run on the sprite, as one undo step");
+            .on_hover_text(tr("Ctrl+Enter: run on the sprite, as one undo step"));
         if run.clicked() {
             todo.push(Do::Run);
         }
@@ -847,7 +847,7 @@ fn toolbar(
         }
         ui.checkbox(&mut ed.keep_runs, tr("Keep each run"))
             .on_hover_text(
-                "Off: running again undoes the last run first, so you can tweak and rerun.\nOn: each run adds to the last",
+                tr("Off: running again undoes the last run first, so you can tweak and rerun.\nOn: each run adds to the last"),
             );
         if !info.events.is_empty() {
             ui.separator();
@@ -859,13 +859,13 @@ fn toolbar(
                     ed.event.clone()
                 })
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut ed.event, String::new(), "run by hand");
+                    ui.selectable_value(&mut ed.event, String::new(), tr("run by hand"));
                     for (e, _) in crate::plugins::EVENTS {
                         ui.selectable_value(&mut ed.event, e.to_string(), e);
                     }
                 })
                 .response
-                .on_hover_text("The value of `event` when you run it here");
+                .on_hover_text(tr("The value of `event` when you run it here"));
         }
     });
     if let Some(name) = &mut ed.naming {
@@ -873,7 +873,7 @@ fn toolbar(
         ui.horizontal(|ui| {
             ui.label(tr("Save as"));
             let r = ui.add(egui::TextEdit::singleline(name).desired_width(200.0));
-            ui.label(".rhai");
+            ui.label(tr(".rhai"));
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if ui.button(tr("Save")).clicked() || enter {
                 done = Some(true);
@@ -897,7 +897,7 @@ fn toolbar(
             let r = ui.add_enabled(
                 !busy,
                 egui::TextEdit::singleline(link)
-                    .hint_text("https://gist.github.com/…")
+                    .hint_text(tr("https://gist.github.com/…"))
                     .desired_width(360.0),
             );
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
@@ -975,7 +975,7 @@ fn console(ui: &mut Ui, ed: &ScriptEditor) {
                 ui.colored_label(warn, RichText::new(format!("Preview: {e}")).monospace());
             }
             if ed.console.is_empty() && ed.problems.is_empty() && ed.preview.error.is_none() {
-                ui.weak("Run the script to see what it prints here.");
+                ui.weak(tr("Run the script to see what it prints here."));
             }
             for (kind, line) in &ed.console {
                 let text = RichText::new(line).monospace();
@@ -1004,9 +1004,9 @@ fn side(
                 ui.weak(&info.about);
             }
             if !info.events.is_empty() {
-                ui.weak(format!(
-                    "Plugin: runs on {} once saved",
-                    info.events.join(", ")
+                ui.weak(crate::i18n::trf(
+                    "Plugin: runs on {events} once saved",
+                    &[("events", &(info.events.join(", ")))],
                 ));
             }
             ui.add_space(6.0);
@@ -1213,8 +1213,10 @@ fn suggestions(
                         }
                     });
                 ui.weak(
-                    RichText::new("Up and Down to choose, Enter or Tab to take, Esc to close")
-                        .small(),
+                    RichText::new(tr(
+                        "Up and Down to choose, Enter or Tab to take, Esc to close",
+                    ))
+                    .small(),
                 );
             });
         });

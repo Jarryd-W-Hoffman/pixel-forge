@@ -109,7 +109,7 @@
 - **Never lose work:** you're asked before unsaved changes are discarded, and an autosave for every tab brings your work back after a crash.
 - **Preferences:** rebind any shortcut, set autosave, undo memory, the grid, the checkerboard and the mouse wheel, and use **pen pressure** for brush size.
 - **Undo history panel:** every step by name (the tool, the script, or what changed); click one to jump back or forward to it.
-- **Make it yours:** dark, light or custom themes; tools, side panel and timeline on whichever side you like, with the side panel's sections in your order; <kbd>Tab</kbd> hides the panels. The interface is also in German, Spanish and French.
+- **Make it yours:** dark, light or custom themes; tools, side panel and timeline on whichever side you like, with the side panel's sections in your order; <kbd>Tab</kbd> hides the panels; an **interface size** from 50% to 300%. Every menu, tooltip, dialog and message is also in German, Spanish and French, and dialogs work from the keyboard (<kbd>Tab</kbd>, <kbd>Enter</kbd>, <kbd>Esc</kbd>).
 
 <p align="center">
     <img src="docs/manual/images/custom-theme.png" alt="A custom theme in German, rearranged: the timeline at the top, the tools on the right, and the side panel on the left." width="700">
@@ -424,6 +424,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M22 | Comfort 2: an undo history panel, light and custom themes, rearrangeable panels, translations | ✅ Done |
 | M23 | Script editor: write, check, run and save scripts inside the app, with templates, live params, a reference and a console | ✅ Done |
 | M24 | Scripting 3: live preview, more API (drawing, selections, tags, slices, tilemaps, cels), suggestions as you type, sharing and installing scripts | ✅ Done |
+| M25 | Finishing touches: every tooltip, dialog and message translated (German, Spanish, French), interface size, Enter and Tab in dialogs | ✅ Done |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

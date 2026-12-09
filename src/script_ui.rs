@@ -1,6 +1,7 @@
 //! Running scripts from the editor: the Scripts menu, and the output
 //! window that shows what a script printed (or why it failed).
 
+use crate::i18n::tr;
 use std::path::PathBuf;
 
 use eframe::egui::{self, RichText, Ui};
@@ -121,7 +122,10 @@ impl App {
                 let info = ScriptInfo::parse(&text, &stem, ScriptSource::File(path));
                 self.run_script(&info);
             }
-            Err(e) => self.notify(format!("Couldn't read {}: {e}", path.display())),
+            Err(e) => self.notify(crate::i18n::trf(
+                "Couldn't read {file}: {error}",
+                &[("file", &path.display()), ("error", &e)],
+            )),
         }
     }
 
@@ -132,7 +136,7 @@ impl App {
                 let values = crate::script_params::values_for(self, &s);
                 self.run_script_with(&s, values)
             }
-            None => self.notify("No script has run yet"),
+            None => self.notify(tr("No script has run yet")),
         }
     }
 
@@ -142,7 +146,7 @@ impl App {
                 egui::Button::new(crate::i18n::tr("Script editor…"))
                     .shortcut_text(self.keymap.label(Action::ScriptEditor)),
             )
-            .on_hover_text("Write, test and save your own scripts")
+            .on_hover_text(tr("Write, test and save your own scripts"))
             .clicked()
         {
             self.open_script_editor(None);
@@ -170,7 +174,7 @@ impl App {
         let (plugins, mine): (Vec<ScriptInfo>, Vec<ScriptInfo>) =
             all.into_iter().partition(|s| !s.events.is_empty());
         if mine.is_empty() && !crate::platform::WEB {
-            ui.weak("Your scripts appear here");
+            ui.weak(tr("Your scripts appear here"));
         }
         for s in mine {
             match script_button(ui, &s) {
@@ -180,9 +184,9 @@ impl App {
             }
         }
         if !crate::platform::WEB {
-            ui.menu_button("Plugins", |ui| {
+            ui.menu_button(tr("Plugins"), |ui| {
                 if plugins.is_empty() {
-                    ui.weak("Scripts with an “// on: …” line run by themselves\nwhen that happens, and are listed here");
+                    ui.weak(tr("Scripts with an “// on: …” line run by themselves\nwhen that happens, and are listed here"));
                 }
                 for p in &plugins {
                     let mut on = self.plugin_on(&p.name);
@@ -201,7 +205,7 @@ impl App {
             // pick up plugins added or edited since
             self.plugins = Some(plugins);
         }
-        ui.menu_button("Examples", |ui| {
+        ui.menu_button(tr("Examples"), |ui| {
             for s in script::examples() {
                 match script_button(ui, &s) {
                     Some(Pick::Run) => self.run_script(&s),
@@ -211,12 +215,12 @@ impl App {
             }
         });
         ui.separator();
-        if ui.button("Run script file…").clicked() {
+        if ui.button(tr("Run script file…")).clicked() {
             self.run_script_file();
         }
         if let Some(dir) = self.scripts_dir().filter(|_| !crate::platform::WEB) {
             if ui
-                .button("Open scripts folder")
+                .button(tr("Open scripts folder"))
                 .on_hover_text(dir.display().to_string())
                 .clicked()
             {
@@ -225,7 +229,10 @@ impl App {
                     .and_then(|_| open_folder(&dir))
                 {
                     Ok(()) => {}
-                    Err(e) => self.notify(format!("Couldn't open {}: {e}", dir.display())),
+                    Err(e) => self.notify(crate::i18n::trf(
+                        "Couldn't open {file}: {error}",
+                        &[("file", &dir.display()), ("error", &e)],
+                    )),
                 }
             }
         }
@@ -326,15 +333,15 @@ pub fn output_ui(
             );
         });
     if failed {
-        ui.weak("Nothing was changed.");
+        ui.weak(tr("Nothing was changed."));
     }
     ui.add_space(8.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Close").strong()).clicked() || enter || esc {
+        if ui.button(RichText::new(tr("Close")).strong()).clicked() || enter || esc {
             choice = Choice::Close;
         }
-        if ui.button("Copy").clicked() {
+        if ui.button(tr("Copy")).clicked() {
             ui.ctx().copy_text(text.to_string());
         }
     });

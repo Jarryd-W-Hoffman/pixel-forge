@@ -35,6 +35,9 @@ pub struct App {
     pub script_editor: crate::script_editor::ScriptEditor,
     /// The theme last put into effect (to notice changes).
     pub applied_look: Option<(crate::look::Theme, crate::look::CustomTheme)>,
+    /// The interface size last asked of egui, to tell a change made by
+    /// Ctrl+Plus/Minus from one made in Preferences.
+    pub applied_scale: f32,
     /// The undo history window is open.
     pub show_history: bool,
     /// Only the canvas, menus and status bar show (Tab).
@@ -221,6 +224,7 @@ impl App {
             script_editor: Default::default(),
             light: Default::default(),
             applied_look: None,
+            applied_scale: 1.0,
             show_history: false,
             hide_panels: false,
             script_params: Default::default(),
@@ -322,7 +326,10 @@ impl App {
                     has_json,
                 });
             }
-            Err(e) => self.notify(format!("Couldn't read {}: {e}", path.display())),
+            Err(e) => self.notify(crate::i18n::trf(
+                "Couldn't read {file}: {error}",
+                &[("file", &path.display()), ("error", &e)],
+            )),
         }
     }
 
@@ -382,8 +389,11 @@ impl App {
             return;
         };
         match io::export_png(&self.doc, self.frame, scale, &path) {
-            Ok(()) => self.notify(format!("Exported {}", path.display())),
-            Err(e) => self.notify(format!("Export failed: {e}")),
+            Ok(()) => self.notify(crate::i18n::trf(
+                "Exported {file}",
+                &[("file", &path.display())],
+            )),
+            Err(e) => self.notify(crate::i18n::trf("Export failed: {error}", &[("error", &e)])),
         }
     }
 
@@ -570,17 +580,17 @@ impl App {
                         });
                     });
                     if ui
-                        .button("Import sprite sheet…")
-                        .on_hover_text("Cut a sheet image into frames, by a grid or by its JSON")
+                        .button(tr("Import sprite sheet…"))
+                        .on_hover_text(tr("Cut a sheet image into frames, by a grid or by its JSON"))
                         .clicked()
                     {
                         self.import_sheet_dialog();
                     }
                 }
                 if ui
-                    .button("Import reference image…")
+                    .button(tr("Import reference image…"))
                     .on_hover_text(
-                        "An image to trace or match, shown under your art and never exported",
+                        tr("An image to trace or match, shown under your art and never exported"),
                     )
                     .clicked()
                 {
@@ -595,8 +605,8 @@ impl App {
                 }
                 if crate::platform::WEB
                     && ui
-                        .button("Download as .aseprite")
-                        .on_hover_text("An Aseprite file of this document")
+                        .button(tr("Download as .aseprite"))
+                        .on_hover_text(tr("An Aseprite file of this document"))
                         .clicked()
                 {
                     self.web_save_ase();
@@ -614,7 +624,7 @@ impl App {
                              Off: smaller, packed files.",
                         )
                         .on_disabled_hover_text(
-                            "Save the file first (Preferences sets new files' layout)",
+                            tr("Save the file first (Preferences sets new files' layout)"),
                         )
                         .changed()
                     {
@@ -661,7 +671,7 @@ impl App {
                     if ui
                         .button(label)
                         .on_hover_text(
-                            "Export into a Godot or other game project every time you save",
+                            tr("Export into a Godot or other game project every time you save"),
                         )
                         .clicked()
                     {
@@ -670,7 +680,7 @@ impl App {
                     let has_tiles = self.doc.layers.iter().any(|l| l.tileset.is_some());
                     if ui
                         .add_enabled(has_tiles, egui::Button::new(tr("Export tilemap (Tiled)…")))
-                        .on_disabled_hover_text("Needs a tilemap layer (Image → Tilemap)")
+                        .on_disabled_hover_text(tr("Needs a tilemap layer (Image → Tilemap)"))
                         .clicked()
                     {
                         self.export_tilemap();
@@ -764,36 +774,33 @@ impl App {
                 }
             });
             ui.menu_button(tr("Image"), |ui| {
-                let target = if self.selection.is_some() {
-                    "selection"
-                } else {
-                    "layer"
-                };
-                if ui.button(format!("Flip {target} horizontally")).clicked() {
+                let sel = self.selection.is_some();
+                let pick = |selection: &'static str, layer: &'static str| if sel { selection } else { layer };
+                if ui.button(pick(tr("Flip selection horizontally"), tr("Flip layer horizontally"))).clicked() {
                     self.flip(true);
                 }
-                if ui.button(format!("Flip {target} vertically")).clicked() {
+                if ui.button(pick(tr("Flip selection vertically"), tr("Flip layer vertically"))).clicked() {
                     self.flip(false);
                 }
                 if ui
-                    .button(format!("Rotate {target} 90° clockwise"))
+                    .button(pick(tr("Rotate selection 90° clockwise"), tr("Rotate layer 90° clockwise")))
                     .clicked()
                 {
                     self.transform(|px, w, h| crate::transform::rotate90(px, w, h, true));
                 }
                 if ui
-                    .button(format!("Rotate {target} 90° anticlockwise"))
+                    .button(pick(tr("Rotate selection 90° anticlockwise"), tr("Rotate layer 90° anticlockwise")))
                     .clicked()
                 {
                     self.transform(|px, w, h| crate::transform::rotate90(px, w, h, false));
                 }
-                if ui.button(format!("Rotate {target} 180°")).clicked() {
+                if ui.button(pick(tr("Rotate selection 180°"), tr("Rotate layer 180°"))).clicked() {
                     self.transform(|px, w, h| {
                         let how = crate::transform::Resample::RotSprite;
                         crate::transform::rotate_scale(px, w, h, 180.0, 1.0, how)
                     });
                 }
-                if ui.button(format!("Rotate and scale {target}…")).clicked() {
+                if ui.button(pick(tr("Rotate and scale selection…"), tr("Rotate and scale layer…"))).clicked() {
                     self.dialog = Some(Dialog::Transform {
                         degrees: 0.0,
                         percent: 100.0,
@@ -816,8 +823,8 @@ impl App {
                     }
                 });
                 if ui
-                    .button("Normal map…")
-                    .on_hover_text("Make a normal map of the art, for lighting")
+                    .button(tr("Normal map…"))
+                    .on_hover_text(tr("Make a normal map of the art, for lighting"))
                     .clicked()
                 {
                     self.dialog = Some(Dialog::Normals(Default::default()));
@@ -844,8 +851,8 @@ impl App {
                         ui.close();
                     }
                     if ui
-                        .radio(self.doc.indexed, "Indexed…")
-                        .on_hover_text("Every pixel is a palette colour")
+                        .radio(self.doc.indexed, tr("Indexed…"))
+                        .on_hover_text(tr("Every pixel is a palette colour"))
                         .clicked()
                         && !self.doc.indexed
                     {
@@ -898,32 +905,32 @@ impl App {
                     self.keymap.label(Action::ToggleHistory)
                 );
                 ui.checkbox(&mut self.show_history, history)
-                    .on_hover_text("Every step, by name: click one to go back to it");
+                    .on_hover_text(tr("Every step, by name: click one to go back to it"));
                 let hide = format!("Hide panels  ({})", self.keymap.label(Action::TogglePanels));
                 ui.checkbox(&mut self.hide_panels, hide)
-                    .on_hover_text("Only the canvas: more room to draw");
+                    .on_hover_text(tr("Only the canvas: more room to draw"));
                 ui.checkbox(&mut self.show_slices, tr("Slices"))
-                    .on_hover_text("Show slices when another tool is in use");
+                    .on_hover_text(tr("Show slices when another tool is in use"));
                 ui.separator();
                 ui.checkbox(&mut self.show_custom_grid, tr("Custom grid"))
-                    .on_hover_text("Lines every few pixels, set in Grid settings");
+                    .on_hover_text(tr("Lines every few pixels, set in Grid settings"));
                 ui.checkbox(&mut self.snap, tr("Snap to grid and guides"))
                     .on_hover_text(
-                        "Selections, shapes and lines line up with the custom grid and guides",
+                        tr("Selections, shapes and lines line up with the custom grid and guides"),
                     );
                 if ui.button(tr("Grid settings…")).clicked() {
                     self.dialog = Some(Dialog::GridSettings(self.doc.aids.grid));
                     ui.close();
                 }
                 if ui
-                    .checkbox(&mut self.light.on, "Lighting preview")
-                    .on_hover_text("Light the art with a light that follows the pointer, using its normal maps")
+                    .checkbox(&mut self.light.on, tr("Lighting preview"))
+                    .on_hover_text(tr("Light the art with a light that follows the pointer, using its normal maps"))
                     .changed()
                 {
                     self.dirty = true;
                 }
                 ui.checkbox(&mut self.show_rulers, tr("Rulers and guides"))
-                    .on_hover_text("Drag from a ruler to make a guide; drag it back to remove it");
+                    .on_hover_text(tr("Drag from a ruler to make a guide; drag it back to remove it"));
                 if ui
                     .add_enabled(
                         !self.doc.aids.guides.is_empty(),
@@ -947,7 +954,7 @@ impl App {
                     }
                 })
                 .response
-                .on_hover_text("For art made for screens with non-square pixels");
+                .on_hover_text(tr("For art made for screens with non-square pixels"));
                 ui.separator();
                 if ui
                     .add(self.item(tr("Fit to window"), Action::FitWindow))
@@ -964,7 +971,7 @@ impl App {
                     }
                 })
                 .response
-                .on_hover_text("Repeat the canvas around itself; painting wraps across the edges");
+                .on_hover_text(tr("Repeat the canvas around itself; painting wraps across the edges"));
                 let mut open = self.preview.is_some();
                 if ui.checkbox(&mut open, tr("Preview window")).changed() {
                     let now = ui.input(|i| i.time);
@@ -1082,12 +1089,12 @@ impl App {
         ui.heading(crate::i18n::tr("Colour"));
         ui.horizontal(|ui| {
             ui.color_edit_button_srgba_unmultiplied(&mut self.primary)
-                .on_hover_text("Primary (left click)");
+                .on_hover_text(tr("Primary (left click)"));
             ui.color_edit_button_srgba_unmultiplied(&mut self.secondary)
-                .on_hover_text("Secondary (right click)");
+                .on_hover_text(tr("Secondary (right click)"));
             if ui
                 .small_button(tr("swap"))
-                .on_hover_text("Swap  (X)")
+                .on_hover_text(tr("Swap  (X)"))
                 .clicked()
             {
                 std::mem::swap(&mut self.primary, &mut self.secondary);
@@ -1111,19 +1118,25 @@ impl App {
         });
         ui.horizontal(|ui| {
             if self.doc.indexed {
-                ui.label(RichText::new("Indexed").small().strong())
-                    .on_hover_text("Every pixel is a palette colour (Image → Colour mode)");
+                ui.label(RichText::new(tr("Indexed")).small().strong())
+                    .on_hover_text(tr("Every pixel is a palette colour (Image → Colour mode)"));
             }
             match &range {
                 Some(r) => {
-                    ui.weak(format!("Ramp: {} colours", r.end() - r.start() + 1));
+                    ui.weak(crate::i18n::trf(
+                        "Ramp: {n} colours",
+                        &[("n", &(r.end() - r.start() + 1))],
+                    ));
                     if ui.small_button(tr("clear")).clicked() {
                         self.palette_range = None;
                     }
                 }
                 None => {
-                    ui.weak(format!("{} colours", self.doc.palette.len()))
-                        .on_hover_text("Shift+click a swatch to pick a ramp for shading");
+                    ui.weak(crate::i18n::trf(
+                        "{n} colours",
+                        &[("n", &self.doc.palette.len())],
+                    ))
+                    .on_hover_text(tr("Shift+click a swatch to pick a ramp for shading"));
                 }
             }
         });
@@ -1208,19 +1221,22 @@ impl App {
             }
         }
         if t == Tool::Pencil && self.opts.ink == Ink::Shading {
-            ui.weak(format!(
+            ui.weak(crate::i18n::trf(
                 "Left: next colour in the ramp, right: previous.\n\
-                 Ramp: {}.",
-                if self.palette_range.is_some() {
-                    "the Shift+clicked range"
-                } else {
-                    "the whole palette (Shift+click to pick)"
-                }
+                 Ramp: {value}.",
+                &[(
+                    "value",
+                    &(if self.palette_range.is_some() {
+                        "the Shift+clicked range"
+                    } else {
+                        "the whole palette (Shift+click to pick)"
+                    }),
+                )],
             ));
         }
         if matches!(t, Tool::Pencil | Tool::Eraser) {
             ui.checkbox(&mut self.opts.pixel_perfect, tr("Pixel perfect"))
-                .on_hover_text("Removes L-shaped corners from 1px strokes");
+                .on_hover_text(tr("Removes L-shaped corners from 1px strokes"));
         }
         if t == Tool::Gradient {
             ui.horizontal(|ui| {
@@ -1234,7 +1250,9 @@ impl App {
                     });
             });
             ui.checkbox(&mut self.opts.gradient_ramp, tr("Through the palette ramp"))
-                .on_hover_text("Step through every ramp colour instead of primary → secondary");
+                .on_hover_text(tr(
+                    "Step through every ramp colour instead of primary → secondary",
+                ));
             ui.weak(
                 "Drag across the area to fill:\n\
                  the selection, or the region you\n\
@@ -1282,7 +1300,7 @@ impl App {
         if t == Tool::Wand {
             ui.add(egui::Slider::new(&mut self.opts.fill_tolerance, 0..=255).text("tolerance"));
             ui.checkbox(&mut self.opts.fill_contiguous, tr("Contiguous"))
-                .on_hover_text("Off: every pixel of a similar colour, anywhere");
+                .on_hover_text(tr("Off: every pixel of a similar colour, anywhere"));
         }
         if t.selects() {
             ui.weak(match t {
@@ -1301,7 +1319,9 @@ impl App {
             self.slice_panel(ui);
         }
         if t == Tool::Eyedropper {
-            ui.weak("Left: primary, right: secondary.\nAlt+click with any tool.");
+            ui.weak(tr(
+                "Left: primary, right: secondary.\nAlt+click with any tool.",
+            ));
         }
         if t.uses_brush() {
             ui.horizontal(|ui| {
@@ -1336,13 +1356,15 @@ impl App {
             ui.separator();
             ui.label(self.tool.label());
             ui.separator();
-            ui.label(format!(
-                "{}  ·  layer {}/{}  ·  frame {}/{}",
-                self.doc.layers[self.layer].name,
-                self.layer + 1,
-                self.doc.layers.len(),
-                self.frame + 1,
-                self.doc.frames.len()
+            ui.label(crate::i18n::trf(
+                "{name}  ·  layer {layer}/{layers}  ·  frame {frame}/{frames}",
+                &[
+                    ("name", &self.doc.layers[self.layer].name),
+                    ("layer", &(self.layer + 1)),
+                    ("layers", &self.doc.layers.len()),
+                    ("frame", &(self.frame + 1)),
+                    ("frames", &self.doc.frames.len()),
+                ],
             ));
             if let Some(s) = &self.selection {
                 ui.separator();

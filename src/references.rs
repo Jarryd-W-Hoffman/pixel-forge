@@ -3,6 +3,7 @@
 
 use crate::app::App;
 use crate::document::{blend, mul, Document, LayerInfo, Rgba, TRANSPARENT};
+use crate::i18n::tr;
 
 impl Document {
     /// The visible reference layers of `frame`, combined; `None` when
@@ -74,7 +75,9 @@ impl App {
             }
         });
         self.layer += 1;
-        self.notify("Added a reference layer: it shows under your art, and isn't exported");
+        self.notify(tr(
+            "Added a reference layer: it shows under your art, and isn't exported",
+        ));
     }
 
     /// Load an image file as a reference layer.
@@ -84,7 +87,10 @@ impl App {
                 let px = fit_reference(&img.to_rgba8(), self.doc.width, self.doc.height);
                 self.add_reference(name, px);
             }
-            Err(e) => self.notify(format!("Couldn't read {name}: {e}")),
+            Err(e) => self.notify(crate::i18n::trf(
+                "Couldn't read {name}: {error}",
+                &[("name", &name), ("error", &e)],
+            )),
         }
     }
 
@@ -105,7 +111,10 @@ impl App {
             .unwrap_or_default();
         match std::fs::read(&path) {
             Ok(bytes) => self.import_reference_bytes(&name, &bytes),
-            Err(e) => self.notify(format!("Couldn't read {name}: {e}")),
+            Err(e) => self.notify(crate::i18n::trf(
+                "Couldn't read {name}: {error}",
+                &[("name", &name), ("error", &e)],
+            )),
         }
     }
 
@@ -113,7 +122,7 @@ impl App {
     pub fn toggle_reference(&mut self) {
         let l = self.layer;
         if self.doc.layers[l].group {
-            return self.notify("A group can't be a reference layer");
+            return self.notify(tr("A group can't be a reference layer"));
         }
         let on = !self.doc.layers[l].reference;
         self.structural(|d| {

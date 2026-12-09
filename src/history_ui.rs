@@ -1,6 +1,7 @@
 //! The undo history panel: every step, by name, to jump back or forward
 //! to any of them.
 
+use crate::i18n::tr;
 use eframe::egui::{self, RichText};
 
 use crate::app::App;
@@ -44,10 +45,11 @@ impl App {
             .default_size([220.0, 320.0])
             .default_pos(ctx.content_rect().right_top() + egui::vec2(-480.0, 90.0))
             .show(ctx, |ui| {
-                ui.weak(format!(
-                    "{} step{} · click one to go back to it",
+                ui.weak(crate::i18n::plural(
                     done.len(),
-                    if done.len() == 1 { "" } else { "s" }
+                    "{n} step · click one to go back to it",
+                    "{n} steps · click one to go back to it",
+                    &[],
                 ));
                 ui.separator();
                 egui::ScrollArea::vertical()
@@ -55,7 +57,7 @@ impl App {
                     .show(ui, |ui| {
                         let here = done.len();
                         if ui
-                            .selectable_label(here == 0, RichText::new("Start").italics())
+                            .selectable_label(here == 0, RichText::new(tr("Start")).italics())
                             .clicked()
                         {
                             jump = Some(0);
@@ -77,7 +79,7 @@ impl App {
                                     false,
                                     RichText::new(format!("{n}  {label}")).weak(),
                                 )
-                                .on_hover_text("Undone: click to redo up to here");
+                                .on_hover_text(tr("Undone: click to redo up to here"));
                             if r.clicked() {
                                 jump = Some(n);
                             }

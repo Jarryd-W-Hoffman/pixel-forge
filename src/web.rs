@@ -43,7 +43,10 @@ impl App {
                 Purpose::Open => self.open_bytes(&p.name, &p.bytes),
                 Purpose::Palette => match crate::palette::load_bytes(&p.name, &p.bytes) {
                     Ok(c) => self.use_palette(c, &stem(&p.name)),
-                    Err(e) => self.notify(format!("Couldn't load palette: {e}")),
+                    Err(e) => self.notify(crate::i18n::trf(
+                        "Couldn't load palette: {error}",
+                        &[("error", &e)],
+                    )),
                 },
                 Purpose::Reference => self.import_reference_bytes(&stem(&p.name), &p.bytes),
                 Purpose::ScriptEdit => self.open_script_bytes(&p.name, p.bytes, None),
@@ -56,7 +59,10 @@ impl App {
                         );
                         self.run_script(&info);
                     }
-                    Err(_) => self.notify(format!("{} isn't a text file", p.name)),
+                    Err(_) => self.notify(crate::i18n::trf(
+                        "{name} isn't a text file",
+                        &[("name", &p.name)],
+                    )),
                 },
             }
         }
@@ -71,15 +77,18 @@ impl App {
                 }
                 self.open_tab(loaded.doc, None, stem(name));
                 if loaded.warnings.is_empty() {
-                    self.notify(format!("Opened {name}"));
+                    self.notify(crate::i18n::trf("Opened {name}", &[("name", &name)]));
                 } else {
-                    self.notify(format!(
-                        "Opened {name}. Note: {}",
-                        loaded.warnings.join("; ")
+                    self.notify(crate::i18n::trf(
+                        "Opened {name}. Note: {notes}",
+                        &[("name", &name), ("notes", &(loaded.warnings.join("; ")))],
                     ));
                 }
             }
-            Err(e) => self.notify(format!("Couldn't open {name}: {e}")),
+            Err(e) => self.notify(crate::i18n::trf(
+                "Couldn't open {name}: {error}",
+                &[("name", &name), ("error", &e)],
+            )),
         }
     }
 
@@ -104,11 +113,11 @@ impl App {
         match io::to_pxf_as(&self.doc, layout).and_then(|b| platform::download(&name, &b)) {
             Ok(()) => {
                 self.mark_saved();
-                self.notify(format!("Downloaded {name}"));
+                self.notify(crate::i18n::trf("Downloaded {name}", &[("name", &name)]));
                 true
             }
             Err(e) => {
-                self.notify(format!("Couldn't save: {e}"));
+                self.notify(crate::i18n::trf("Couldn't save: {error}", &[("error", &e)]));
                 false
             }
         }
@@ -129,8 +138,8 @@ impl App {
 
     fn report_download(&mut self, name: &str, result: Result<(), String>) {
         match result {
-            Ok(()) => self.notify(format!("Downloaded {name}")),
-            Err(e) => self.notify(format!("Export failed: {e}")),
+            Ok(()) => self.notify(crate::i18n::trf("Downloaded {name}", &[("name", &name)])),
+            Err(e) => self.notify(crate::i18n::trf("Export failed: {error}", &[("error", &e)])),
         }
     }
 }

@@ -3,6 +3,7 @@
 //! marks cells as that terrain, and each marked cell (and its neighbours)
 //! takes the tile that fits.
 
+use crate::i18n::tr;
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Ui, Vec2};
 
 use crate::app::App;
@@ -59,7 +60,9 @@ impl App {
         }
         let terrain = ts.terrains[t].clone();
         let Some(any) = terrain.pick(15) else {
-            return self.notify("This terrain has no tiles yet: assign some in the Tiles panel");
+            return self.notify(tr(
+                "This terrain has no tiles yet: assign some in the Tiles panel",
+            ));
         };
         let (cols, rows) = ts.grid(w, h);
         let (frame, layer) = (self.frame, self.layer);
@@ -122,7 +125,7 @@ impl App {
             return;
         };
         if self.tile == 0 {
-            return self.notify("Pick a tile to build the terrain from");
+            return self.notify(tr("Pick a tile to build the terrain from"));
         }
         // a clear border would just cut the tile's edge off
         let edge = if self.secondary[3] == 0 {
@@ -148,14 +151,14 @@ impl App {
         });
         self.terrain = Some(n);
         self.opts.tile_mode = true;
-        self.notify("Made 16 edge tiles from the chosen tile, bordered where they don't join: draw over them to finish");
+        self.notify(tr("Made 16 edge tiles from the chosen tile, bordered where they don't join: draw over them to finish"));
     }
 
     /// Flip or turn the way tile mode places tiles.
     pub fn turn_tile(&mut self, step: tilemap::Orient) {
         let square = self.tileset().is_some_and(|t| t.tile_w == t.tile_h);
         if step & tilemap::FLIP_D != 0 && !square {
-            return self.notify("Only square tiles can be turned a quarter");
+            return self.notify(tr("Only square tiles can be turned a quarter"));
         }
         self.tile_orient = tilemap::then(self.tile_orient, step);
     }
@@ -178,36 +181,38 @@ impl App {
             .and_then(|t| ts.terrains.get(t))
             .map(|t| t.tiles);
         ui.horizontal(|ui| {
-            ui.label("Place");
+            ui.label(tr("Place"));
             if ui
-                .small_button("Flip H")
-                .on_hover_text("Flip left-right  (Shift+H)")
+                .small_button(tr("Flip H"))
+                .on_hover_text(tr("Flip left-right  (Shift+H)"))
                 .clicked()
             {
                 self.turn_tile(tilemap::FLIP_H);
             }
             if ui
-                .small_button("Flip V")
-                .on_hover_text("Flip top-bottom  (Shift+V)")
+                .small_button(tr("Flip V"))
+                .on_hover_text(tr("Flip top-bottom  (Shift+V)"))
                 .clicked()
             {
                 self.turn_tile(tilemap::FLIP_V);
             }
             if ui
-                .add_enabled(square, egui::Button::new("Turn").small())
-                .on_hover_text("Turn a quarter clockwise  (Shift+T)")
+                .add_enabled(square, egui::Button::new(tr("Turn")).small())
+                .on_hover_text(tr("Turn a quarter clockwise  (Shift+T)"))
                 .clicked()
             {
                 self.turn_tile(tilemap::ROTATE);
             }
-            if self.tile_orient != 0 && ui.small_button("reset").clicked() {
+            if self.tile_orient != 0 && ui.small_button(tr("reset")).clicked() {
                 self.tile_orient = 0;
             }
         });
         let mut f = flips;
         if ui
-            .checkbox(&mut f, "Match flipped tiles")
-            .on_hover_text("A cell showing a tile flipped or turned counts as that tile")
+            .checkbox(&mut f, tr("Match flipped tiles"))
+            .on_hover_text(tr(
+                "A cell showing a tile flipped or turned counts as that tile",
+            ))
             .changed()
         {
             self.edit_tileset(|ts| ts.flips = f);
@@ -215,7 +220,7 @@ impl App {
 
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            ui.label("Terrain");
+            ui.label(tr("Terrain"));
             let shown = self
                 .terrain
                 .and_then(|t| names.get(t))
@@ -224,14 +229,14 @@ impl App {
             egui::ComboBox::from_id_salt("terrain")
                 .selected_text(shown)
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.terrain, None, "None: place tiles");
+                    ui.selectable_value(&mut self.terrain, None, tr("None: place tiles"));
                     for (i, n) in names.iter().enumerate() {
                         ui.selectable_value(&mut self.terrain, Some(i), n);
                     }
                 });
             if ui
                 .small_button("+")
-                .on_hover_text("New empty terrain")
+                .on_hover_text(tr("New empty terrain"))
                 .clicked()
             {
                 let n = names.len();
@@ -243,7 +248,7 @@ impl App {
             if let Some(t) = self.terrain {
                 if ui
                     .small_button("−")
-                    .on_hover_text("Delete this terrain (its tiles stay)")
+                    .on_hover_text(tr("Delete this terrain (its tiles stay)"))
                     .clicked()
                 {
                     self.edit_tileset(|ts| {
@@ -254,8 +259,8 @@ impl App {
             }
         });
         if ui
-            .button("Make terrain from tile")
-            .on_hover_text("16 copies of the chosen tile, bordered in the secondary colour (or primary, if that's clear) where they don't join")
+            .button(tr("Make terrain from tile"))
+            .on_hover_text(tr("16 copies of the chosen tile, bordered in the secondary colour (or primary, if that's clear) where they don't join"))
             .clicked()
         {
             self.generate_terrain();
@@ -264,7 +269,7 @@ impl App {
             return;
         };
         let t = self.terrain.expect("slots come from it");
-        ui.weak("Click a slot to give it the chosen tile; right-click to clear it. In tile mode the pencil paints the terrain.");
+        ui.weak(tr("Click a slot to give it the chosen tile; right-click to clear it. In tile mode the pencil paints the terrain."));
         let cell = 30.0;
         let mut assign: Option<(usize, usize)> = None;
         for r in 0..4 {
@@ -302,7 +307,10 @@ impl App {
                             ui.painter().line_segment([ctr, ctr + d * cell * 0.5], arm);
                         }
                     }
-                    let resp = resp.on_hover_text(format!("Joins: {}", joins(m as u8)));
+                    let resp = resp.on_hover_text(crate::i18n::trf(
+                        "Joins: {joins}",
+                        &[("joins", &(joins(m as u8)))],
+                    ));
                     if resp.clicked() && self.tile != 0 {
                         assign = Some((m, self.tile));
                     }

@@ -106,7 +106,7 @@ impl BlendMode {
     }
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             BlendMode::Normal => "Normal",
             BlendMode::Multiply => "Multiply",
             BlendMode::Screen => "Screen",
@@ -126,7 +126,7 @@ impl BlendMode {
             BlendMode::Addition => "Addition",
             BlendMode::Subtract => "Subtract",
             BlendMode::Divide => "Divide",
-        }
+        })
     }
 }
 

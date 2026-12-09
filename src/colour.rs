@@ -2,6 +2,7 @@
 //! indexed mode they recolour the art), replace colour, switching colour
 //! mode, the shading brush's ramp, and dithered gradients.
 
+use crate::i18n::tr;
 use std::collections::BTreeSet;
 
 use crate::app::App;
@@ -24,11 +25,11 @@ impl Scope {
     pub const ALL: [Scope; 3] = [Scope::Cel, Scope::Layer, Scope::All];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             Scope::Cel => "This cel",
             Scope::Layer => "This layer, every frame",
             Scope::All => "Everything",
-        }
+        })
     }
 }
 
@@ -47,12 +48,12 @@ impl Dither {
     pub const ALL: [Dither; 4] = [Dither::None, Dither::Bayer2, Dither::Bayer4, Dither::Bayer8];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             Dither::None => "Smooth",
             Dither::Bayer2 => "Ordered 2×2",
             Dither::Bayer4 => "Ordered 4×4",
             Dither::Bayer8 => "Ordered 8×8",
-        }
+        })
     }
 
     /// The ordered-dither threshold at (x, y), or `None` for smooth.
@@ -291,9 +292,9 @@ impl App {
         if on {
             self.primary = self.paint_colour(self.primary);
             self.secondary = self.paint_colour(self.secondary);
-            self.notify("Indexed mode: every pixel is now a palette colour");
+            self.notify(tr("Indexed mode: every pixel is now a palette colour"));
         } else {
-            self.notify("RGB mode: any colour can be painted");
+            self.notify(tr("RGB mode: any colour can be painted"));
         }
     }
 

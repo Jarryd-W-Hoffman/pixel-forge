@@ -1,6 +1,7 @@
 //! Game-engine sync in the app: the File → Sync to game dialog, exporting
 //! on save, and live exports a moment after each change.
 
+use crate::i18n::tr;
 use eframe::egui::{self, RichText, Ui};
 
 use crate::app::App;
@@ -28,14 +29,14 @@ impl App {
             return;
         }
         match sync::run(&self.doc, &path) {
-            Ok(files) if saved => self.notify(format!(
-                "Saved {}, and synced {} file{}",
-                self.name,
+            Ok(files) if saved => self.notify(crate::i18n::plural(
                 files.len(),
-                if files.len() == 1 { "" } else { "s" }
+                "Saved {name}, and synced {n} file",
+                "Saved {name}, and synced {n} files",
+                &[("name", &self.name)],
             )),
             Ok(_) => {}
-            Err(e) => self.notify(format!("Couldn't sync: {e}")),
+            Err(e) => self.notify(crate::i18n::trf("Couldn't sync: {error}", &[("error", &e)])),
         }
     }
 
@@ -97,7 +98,7 @@ pub fn sync_ui(
     esc: bool,
 ) -> Choice {
     ui.set_width(560.0);
-    ui.heading("Sync to game");
+    ui.heading(tr("Sync to game"));
     ui.label(
         "Every time you save, these files are exported again, so your game \
          sees the new art straight away.",
@@ -107,7 +108,7 @@ pub fn sync_ui(
     if !saved {
         ui.colored_label(
             ui.visuals().warn_fg_color,
-            "Save the project first: targets are kept in it, relative to where it's saved.",
+            tr("Save the project first: targets are kept in it, relative to where it's saved."),
         );
     }
     let mut remove = None;
@@ -125,10 +126,10 @@ pub fn sync_ui(
                     }
                 });
             ui.add_sized([230.0, 20.0], egui::TextEdit::singleline(&mut t.path))
-                .on_hover_text("Relative to the project file");
+                .on_hover_text(tr("Relative to the project file"));
             ui.add(egui::DragValue::new(&mut t.scale).range(1..=16).suffix("×"))
-                .on_hover_text("Scale");
-            if ui.small_button("Remove").clicked() {
+                .on_hover_text(tr("Scale"));
+            if ui.small_button(tr("Remove")).clicked() {
                 remove = Some(i);
             }
         });
@@ -137,12 +138,12 @@ pub fn sync_ui(
         exports.targets.remove(i);
     }
     if exports.targets.is_empty() {
-        ui.weak("No targets yet.");
+        ui.weak(tr("No targets yet."));
     }
     ui.add_space(4.0);
     ui.add_enabled_ui(saved, |ui| {
         ui.horizontal(|ui| {
-            ui.label("Add:");
+            ui.label(tr("Add:"));
             for k in Kind::ALL {
                 if ui.button(k.label()).clicked() {
                     if let Some(t) = app.pick_target(k) {
@@ -185,9 +186,11 @@ pub fn sync_ui(
     ui.add_space(6.0);
     ui.checkbox(
         &mut exports.live,
-        "Live: also export a moment after each change",
+        tr("Live: also export a moment after each change"),
     )
-    .on_hover_text("Without saving. The game editor picks up the change when you switch to it.");
+    .on_hover_text(tr(
+        "Without saving. The game editor picks up the change when you switch to it.",
+    ));
     ui.weak(
         "Godot targets write a sprite sheet and a SpriteFrames resource with an \
          animation for each tag, for an AnimatedSprite2D.",
@@ -195,7 +198,7 @@ pub fn sync_ui(
     ui.add_space(8.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("OK").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("OK")).strong()).clicked() || enter {
             if *exports != app.doc.exports {
                 let new = exports.clone();
                 app.structural(|d| d.exports = new);
@@ -203,7 +206,7 @@ pub fn sync_ui(
             app.run_sync(app.path.is_some() && !app.modified);
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });

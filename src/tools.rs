@@ -71,7 +71,7 @@ impl Tool {
     ];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             Tool::Pencil => "Pencil",
             Tool::Spray => "Spray",
             Tool::Eraser => "Eraser",
@@ -91,7 +91,7 @@ impl Tool {
             Tool::Wand => "Magic wand",
             Tool::Slice => "Slice",
             Tool::Pan => "Pan",
-        }
+        })
     }
 
     /// The tool's key, and whether it takes Shift.
@@ -178,12 +178,12 @@ impl Mirror {
     pub const ALL: [Mirror; 4] = [Mirror::Off, Mirror::X, Mirror::Y, Mirror::Both];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             Mirror::Off => "Off",
             Mirror::X => "X",
             Mirror::Y => "Y",
             Mirror::Both => "Both",
-        }
+        })
     }
 
     /// The point plus its mirror images on a `w`×`h` canvas.
@@ -227,13 +227,13 @@ impl Ink {
     ];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             Ink::Simple => "Simple",
             Ink::Blend => "Blend",
             Ink::LockAlpha => "Lock alpha",
             Ink::Behind => "Behind",
             Ink::Shading => "Shading",
-        }
+        })
     }
 
     pub fn help(self) -> &'static str {
@@ -279,11 +279,11 @@ impl BrushShape {
     pub const ALL: [BrushShape; 3] = [BrushShape::Square, BrushShape::Circle, BrushShape::Line];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             BrushShape::Square => "Square",
             BrushShape::Circle => "Circle",
             BrushShape::Line => "Line",
-        }
+        })
     }
 }
 

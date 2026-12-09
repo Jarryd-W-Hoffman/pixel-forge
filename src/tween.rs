@@ -2,6 +2,7 @@
 //! from one to the other (following its bounding box) and fading between
 //! their opacities, eased.
 
+use crate::i18n::tr;
 use eframe::egui::{self, Color32, RichText, Sense, Stroke, Vec2};
 
 use crate::app::App;
@@ -26,12 +27,12 @@ impl Easing {
     ];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             Easing::Linear => "Linear",
             Easing::EaseIn => "Ease in",
             Easing::EaseOut => "Ease out",
             Easing::EaseInOut => "Ease in-out",
-        }
+        })
     }
 
     /// How far along (0–1) at time `t` (0–1).
@@ -168,7 +169,7 @@ impl App {
             } else if a > 0 {
                 a -= 1;
             } else {
-                self.notify("Tweening needs two frames: add a frame for the end");
+                self.notify(tr("Tweening needs two frames: add a frame for the end"));
                 return;
             }
         }
@@ -187,16 +188,23 @@ impl App {
         self.structural_named(Some("Tween"), |d| d.tween(&layers, &o));
         self.range = Some((o.from, o.to + o.insert));
         self.layer_range = layer_range;
-        self.notify(format!(
-            "Tweened {} frame{} on {} layer{}",
-            o.to + o.insert - o.from - 1,
-            if o.to + o.insert - o.from == 2 {
-                ""
-            } else {
-                "s"
-            },
-            layers.len(),
-            if layers.len() == 1 { "" } else { "s" },
+        self.notify(crate::i18n::trf(
+            "Tweened {frames} on {layers}",
+            &[
+                (
+                    "frames",
+                    &crate::i18n::plural(
+                        o.to + o.insert - o.from - 1,
+                        "{n} frame",
+                        "{n} frames",
+                        &[],
+                    ),
+                ),
+                (
+                    "layers",
+                    &crate::i18n::plural(layers.len(), "{n} layer", "{n} layers", &[]),
+                ),
+            ],
         ));
     }
 }
@@ -230,27 +238,27 @@ pub(crate) fn tween_ui(
     esc: bool,
 ) -> Choice {
     let n = app.doc.frames.len();
-    ui.heading("Tween cels");
+    ui.heading(tr("Tween cels"));
     ui.add_space(6.0);
     egui::Grid::new("tween-fields")
         .num_columns(2)
         .spacing([12.0, 8.0])
         .show(ui, |ui| {
-            ui.label("Key frames");
+            ui.label(tr("Key frames"));
             ui.horizontal(|ui| {
                 let (mut a, mut b) = (o.from + 1, o.to + 1);
                 ui.add(egui::DragValue::new(&mut a).range(1..=n - 1));
-                ui.label("to");
+                ui.label(tr("to"));
                 ui.add(egui::DragValue::new(&mut b).range(2..=n));
                 o.from = a - 1;
                 o.to = (b - 1).max(o.from + 1);
             });
             ui.end_row();
-            ui.label("Add frames");
+            ui.label(tr("Add frames"));
             ui.add(egui::DragValue::new(&mut o.insert).range(0..=60))
-                .on_hover_text("Blank frames to add between the key frames before tweening");
+                .on_hover_text(tr("Blank frames to add between the key frames before tweening"));
             ui.end_row();
-            ui.label("Easing");
+            ui.label(tr("Easing"));
             ui.horizontal(|ui| {
                 egui::ComboBox::from_id_salt("tween-easing")
                     .selected_text(o.easing.label())
@@ -262,23 +270,31 @@ pub(crate) fn tween_ui(
                 curve(ui, o.easing);
             });
             ui.end_row();
-            ui.label("Tween");
+            ui.label(tr("Tween"));
             ui.vertical(|ui| {
-                ui.checkbox(&mut o.position, "Position")
-                    .on_hover_text("Move the art from where it is in the first key to where it is in the last (by the middle of its bounding box)");
-                ui.checkbox(&mut o.opacity, "Cel opacity");
-                ui.checkbox(&mut o.swap_halfway, "Switch to the last key halfway")
-                    .on_hover_text("Show the last key's art for the second half, so the art can change on the way");
+                ui.checkbox(&mut o.position, tr("Position"))
+                    .on_hover_text(tr("Move the art from where it is in the first key to where it is in the last (by the middle of its bounding box)"));
+                ui.checkbox(&mut o.opacity, tr("Cel opacity"));
+                ui.checkbox(&mut o.swap_halfway, tr("Switch to the last key halfway"))
+                    .on_hover_text(tr("Show the last key's art for the second half, so the art can change on the way"));
             });
             ui.end_row();
         });
     let between = o.to + o.insert - o.from - 1;
     let layers = app.selected_layers().len();
     ui.add_space(6.0);
-    ui.weak(format!(
-        "Replaces {between} in-between cel{} on {layers} layer{}",
-        if between == 1 { "" } else { "s" },
-        if layers == 1 { "" } else { "s" },
+    ui.weak(crate::i18n::trf(
+        "Replaces {cels} on {layers}",
+        &[
+            (
+                "cels",
+                &crate::i18n::plural(between, "{n} in-between cel", "{n} in-between cels", &[]),
+            ),
+            (
+                "layers",
+                &crate::i18n::plural(layers, "{n} layer", "{n} layers", &[]),
+            ),
+        ],
     ));
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
@@ -286,7 +302,7 @@ pub(crate) fn tween_ui(
         if ui
             .add_enabled(
                 between > 0 && layers > 0,
-                egui::Button::new(RichText::new("Tween").strong()),
+                egui::Button::new(RichText::new(tr("Tween")).strong()),
             )
             .clicked()
             || (enter && between > 0)
@@ -294,7 +310,7 @@ pub(crate) fn tween_ui(
             app.tween(*o);
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });

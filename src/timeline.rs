@@ -512,9 +512,16 @@ impl App {
             }
         });
         match (result, path) {
-            (Ok(()), Some(p)) => self.notify(format!("Exported {}", p.display())),
-            (Ok(()), None) => self.notify(format!("Downloaded {name}")),
-            (Err(e), _) => self.notify(format!("Export failed: {e}")),
+            (Ok(()), Some(p)) => self.notify(crate::i18n::trf(
+                "Exported {file}",
+                &[("file", &p.display())],
+            )),
+            (Ok(()), None) => {
+                self.notify(crate::i18n::trf("Downloaded {name}", &[("name", &name)]))
+            }
+            (Err(e), _) => {
+                self.notify(crate::i18n::trf("Export failed: {error}", &[("error", &e)]))
+            }
         }
     }
 }

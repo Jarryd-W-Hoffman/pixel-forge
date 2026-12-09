@@ -5,6 +5,7 @@
 //! about tabs. The others wait in `App::tabs` as [`Tab`]s; switching swaps
 //! the current state out into its slot and the chosen tab's state in.
 
+use crate::i18n::tr;
 use std::path::PathBuf;
 
 use eframe::egui::{self, Color32, RichText, Ui};
@@ -235,7 +236,10 @@ impl App {
         if let Some(st) = &self.storage {
             let slot = slot(self.tab_id);
             if let Err(e) = settings::write_autosave(st, &slot, &self.doc, self.path.as_deref()) {
-                self.notify(format!("Autosave failed: {e}"));
+                self.notify(crate::i18n::trf(
+                    "Autosave failed: {error}",
+                    &[("error", &e)],
+                ));
             }
         }
         self.autosaved_revision = self.revision;
@@ -289,7 +293,7 @@ impl App {
                                 }
                                 let x = ui
                                     .add(egui::Button::new("×").small().frame(false))
-                                    .on_hover_text("Close tab");
+                                    .on_hover_text(tr("Close tab"));
                                 if x.clicked() {
                                     close = Some(i);
                                 }
@@ -298,7 +302,7 @@ impl App {
                     }
                     if ui
                         .add(egui::Button::new("+").small().frame(false))
-                        .on_hover_text("New canvas")
+                        .on_hover_text(tr("New canvas"))
                         .clicked()
                     {
                         self.request(Pending::New);

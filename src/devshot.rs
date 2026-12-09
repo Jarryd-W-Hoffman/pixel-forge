@@ -19,8 +19,10 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 64] = [
+pub const SCENES: [&str; 66] = [
     "workspace",
+    "german-dialog",
+    "interface-size",
     "script-preview",
     "script-complete",
     "script-install",
@@ -473,10 +475,9 @@ pub fn scene(name: &str) -> App {
         | "pixel-shape" => App::with_document(demo_document()),
         "big-canvas" => App::with_document(big_document()),
         "tilemap" => App::with_document(tile_world()),
-        "history" | "light-theme" | "custom-theme" | "prefs-look" | "script-editor"
-        | "script-error" | "script-preview" | "script-complete" | "script-install" => {
-            App::with_document(demo_document())
-        }
+        "history" | "light-theme" | "custom-theme" | "prefs-look" | "interface-size"
+        | "script-editor" | "script-error" | "script-preview" | "script-complete"
+        | "script-install" => App::with_document(demo_document()),
         "tilemap-dialog" | "script-output" | "script-params" | "sync" | "lighting"
         | "normal-map" | "normal-dialog" => App::with_document(demo_document()),
         _ => App::with_document(Document::new(32, 32)),
@@ -485,9 +486,8 @@ pub fn scene(name: &str) -> App {
         "layers" => layered(&mut app),
         "groups" => grouped(&mut app),
         "slices" => sliced(&mut app),
-        "animation" | "export-dialog" | "tag-dialog" | "preview" | "import-sheet" => {
-            bouncing(&mut app)
-        }
+        "animation" | "export-dialog" | "german-dialog" | "tag-dialog" | "preview"
+        | "import-sheet" => bouncing(&mut app),
         "tween" | "tween-dialog" => kites(&mut app),
         _ => {}
     }
@@ -846,9 +846,13 @@ pub fn scene(name: &str) -> App {
             l.timeline_top = true;
             l.sections = vec![crate::look::Section::Tool, crate::look::Section::Colour];
             app.settings.prefs.language = "de".into();
+            #[cfg(not(test))] // tests share the language: keep them in English
             crate::i18n::set_language("de");
         }
-        "prefs-look" => {
+        "prefs-look" | "interface-size" => {
+            if name == "interface-size" {
+                app.settings.prefs.ui_scale = 1.25;
+            }
             app.dialog = Some(Dialog::Preferences {
                 page: crate::files::PrefsPage::Look,
                 recording: None,
@@ -1159,7 +1163,12 @@ pub fn scene(name: &str) -> App {
                 p.playback.playing = false; // hold still for the screenshot
             }
         }
-        "export-dialog" => {
+        "german-dialog" | "export-dialog" => {
+            if name == "german-dialog" {
+                app.settings.prefs.language = "de".into();
+                #[cfg(not(test))]
+                crate::i18n::set_language("de");
+            }
             app.dialog = Some(Dialog::ExportAnimation {
                 kind: crate::io::ExportKind::Sheet,
                 sheet: crate::sheet::SheetOptions {

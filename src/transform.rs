@@ -83,10 +83,10 @@ pub enum Resample {
 
 impl Resample {
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             Resample::RotSprite => "RotSprite",
             Resample::Nearest => "Nearest neighbour",
-        }
+        })
     }
 }
 

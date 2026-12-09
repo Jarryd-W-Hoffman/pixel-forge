@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Pixel Forge</title>
     <meta name="description" content="A free, open source pixel art editor that runs in your browser.">
-    <link data-trunk rel="rust" data-bin="pixel-forge" data-wasm-opt="2">
+    <!-- wasm-opt needs the WebAssembly features Rust uses by default -->
+    <link data-trunk rel="rust" data-bin="pixel-forge" data-wasm-opt="2"
+          data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue">
     <link data-trunk rel="icon" href="web/favicon.png">
     <link data-trunk rel="copy-file" href="web/icon-256.png">
     <style>

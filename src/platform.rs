@@ -94,6 +94,11 @@ pub fn set_unsaved(unsaved: bool) {
     imp::set_unsaved(unsaved)
 }
 
+/// The page address's query (after `?`); empty outside the browser.
+pub fn page_query() -> String {
+    imp::page_query()
+}
+
 /// Files picked since last asked.
 pub fn take_picked() -> Vec<Picked> {
     imp::take_picked()
@@ -142,6 +147,10 @@ mod imp {
     pub fn pick(_: Purpose, _: &str, _: &[&str]) {}
 
     pub fn set_context(_: &eframe::egui::Context) {}
+
+    pub fn page_query() -> String {
+        String::new()
+    }
 
     // the desktop app asks in its own Unsaved changes dialog
     pub fn set_unsaved(_: bool) {}
@@ -265,6 +274,13 @@ mod imp {
 
     thread_local! {
         static UNSAVED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    pub fn page_query() -> String {
+        web_sys::window()
+            .and_then(|w| w.location().search().ok())
+            .map(|s| s.trim_start_matches('?').to_string())
+            .unwrap_or_default()
     }
 
     pub fn set_unsaved(unsaved: bool) {

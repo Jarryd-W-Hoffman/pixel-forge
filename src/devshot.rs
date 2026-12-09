@@ -64,6 +64,9 @@ pub const SCENES: [&str; 40] = [
 
 pub fn demo_requested() -> bool {
     std::env::var_os("PF_DEMO").is_some()
+        || crate::platform::page_query()
+            .split('&')
+            .any(|p| p == "demo")
 }
 
 /// A 32×32 potion bottle drawn with the raster helpers.

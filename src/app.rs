@@ -31,6 +31,12 @@ pub struct App {
     pub preview_stale: bool,
     /// The script run last, for Scripts → Repeat.
     pub last_script: Option<crate::script::ScriptInfo>,
+    /// The theme last put into effect (to notice changes).
+    pub applied_look: Option<(crate::look::Theme, crate::look::CustomTheme)>,
+    /// The undo history window is open.
+    pub show_history: bool,
+    /// Only the canvas, menus and status bar show (Tab).
+    pub hide_panels: bool,
     /// The lighting preview's light.
     pub light: crate::normals::Light,
     /// The param values each script (by name) last ran with.
@@ -185,6 +191,7 @@ impl App {
             app.settings = Settings::load(st);
             app.keymap = Keymap::with_overrides(&app.settings.keys);
             app.history.set_budget(app.settings.prefs.undo_bytes());
+            crate::i18n::set_language(&app.settings.prefs.language);
             let found = settings::read_autosaves(st);
             if !found.is_empty() {
                 app.dialog = Some(Dialog::Recover(found));
@@ -210,6 +217,9 @@ impl App {
             tiles_tex: None,
             last_script: None,
             light: Default::default(),
+            applied_look: None,
+            show_history: false,
+            hide_panels: false,
             script_params: Default::default(),
             plugins: None,
             plugins_failed: Default::default(),
@@ -499,6 +509,8 @@ impl App {
             }
             Action::FitWindow => self.view.fit_pending = true,
             Action::ToggleGrid => self.show_grid = !self.show_grid,
+            Action::ToggleHistory => self.show_history = !self.show_history,
+            Action::TogglePanels => self.hide_panels = !self.hide_panels,
             Action::RepeatScript => self.repeat_script(),
             Action::TileFlipH => self.turn_tile(crate::tilemap::FLIP_H),
             Action::TileFlipV => self.turn_tile(crate::tilemap::FLIP_V),
@@ -877,6 +889,15 @@ impl App {
             ui.menu_button("View", |ui| {
                 let grid = format!("Pixel grid  ({})", self.keymap.label(Action::ToggleGrid));
                 ui.checkbox(&mut self.show_grid, grid);
+                let history = format!(
+                    "Undo history  ({})",
+                    self.keymap.label(Action::ToggleHistory)
+                );
+                ui.checkbox(&mut self.show_history, history)
+                    .on_hover_text("Every step, by name: click one to go back to it");
+                let hide = format!("Hide panels  ({})", self.keymap.label(Action::TogglePanels));
+                ui.checkbox(&mut self.hide_panels, hide)
+                    .on_hover_text("Only the canvas: more room to draw");
                 ui.checkbox(&mut self.show_slices, "Slices")
                     .on_hover_text("Show slices when another tool is in use");
                 ui.separator();
@@ -1049,7 +1070,12 @@ impl App {
 
     fn side_panel(&mut self, ui: &mut Ui) {
         ui.add_space(6.0);
-        ui.heading("Colour");
+        self.side_sections(ui);
+    }
+
+    /// The colours, palette and swatches.
+    pub fn colour_section(&mut self, ui: &mut Ui) {
+        ui.heading(crate::i18n::t("Colour"));
         ui.horizontal(|ui| {
             ui.color_edit_button_srgba_unmultiplied(&mut self.primary)
                 .on_hover_text("Primary (left click)");
@@ -1093,12 +1119,6 @@ impl App {
                 }
             }
         });
-
-        self.tileset_panel(ui);
-        self.normals_panel(ui);
-        ui.add_space(10.0);
-        ui.heading(self.tool.label());
-        self.tool_options(ui);
     }
 
     fn swatch(&mut self, ui: &mut Ui, index: usize, c: Rgba, in_range: bool) {
@@ -1151,7 +1171,7 @@ impl App {
         }
     }
 
-    fn tool_options(&mut self, ui: &mut Ui) {
+    pub(crate) fn tool_options(&mut self, ui: &mut Ui) {
         let t = self.tool;
         let filled_shape =
             matches!(t, Tool::Rect | Tool::Ellipse | Tool::Polygon) && self.opts.shape_filled;
@@ -1400,6 +1420,7 @@ impl eframe::App for App {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
         }
         devshot::tick(&ctx, &mut self.frame_no);
+        self.apply_look(&ctx);
 
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));
         egui::Panel::top("tab-bar")
@@ -1415,25 +1436,42 @@ impl eframe::App for App {
             )
             .show(ui, |ui| self.tab_bar(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
-        egui::Panel::bottom("timeline")
-            .resizable(true)
-            .default_size(240.0)
-            .min_size(120.0)
-            .show(ui, |ui| self.timeline(ui));
-        egui::Panel::left("tools")
-            .resizable(false)
-            .exact_size(52.0)
-            .show(ui, |ui| self.tool_strip(ui));
-        egui::Panel::right("side")
-            .default_size(240.0)
-            .show(ui, |ui| {
+        if !self.hide_panels {
+            let layout = self.settings.prefs.layout.clone();
+            let timeline = if layout.timeline_top {
+                egui::Panel::top("timeline")
+            } else {
+                egui::Panel::bottom("timeline")
+            };
+            timeline
+                .resizable(true)
+                .default_size(240.0)
+                .min_size(120.0)
+                .show(ui, |ui| self.timeline(ui));
+            let tools = if layout.tools_right {
+                egui::Panel::right("tools")
+            } else {
+                egui::Panel::left("tools")
+            };
+            tools
+                .resizable(false)
+                .exact_size(52.0)
+                .show(ui, |ui| self.tool_strip(ui));
+            let side = if layout.panel_left {
+                egui::Panel::left("side")
+            } else {
+                egui::Panel::right("side")
+            };
+            side.default_size(240.0).show(ui, |ui| {
                 // long tool options (slices, say) scroll rather than vanish
                 egui::ScrollArea::vertical()
                     .id_salt("side")
                     .show(ui, |ui| self.side_panel(ui));
             });
+        }
         egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(self, ui));
         self.preview_window(&ctx);
+        self.history_window(&ctx);
         self.show_dialogs(&ctx);
     }
 }

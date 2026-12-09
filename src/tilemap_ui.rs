@@ -82,6 +82,8 @@ impl App {
             self.doc.edit_tiles_everywhere(layer, image, before);
         }
         self.doc.absorb_tiles(layer);
+        self.history
+            .name_next(format!("{} (tiles)", self.tool.label()));
         self.history.push(Edit::Document {
             before: Box::new(prior),
             after: Box::new(self.doc.clone()),

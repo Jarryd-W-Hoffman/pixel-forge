@@ -5,7 +5,9 @@ use eframe::egui::{self, Color32, RichText};
 use crate::app::App;
 use crate::dialogs::Choice;
 use crate::files::PrefsPage;
+use crate::i18n::t;
 use crate::keymap::{Action, Binding};
+use crate::look::{Section, Theme};
 use crate::settings::{Checker, Prefs};
 
 pub fn prefs_ui(
@@ -19,14 +21,16 @@ pub fn prefs_ui(
     ui.set_width(560.0);
     let was_recording = recording.is_some();
     ui.horizontal(|ui| {
-        ui.heading("Preferences");
+        ui.heading(t("Preferences"));
         ui.add_space(16.0);
-        ui.selectable_value(page, PrefsPage::General, "General");
-        ui.selectable_value(page, PrefsPage::Shortcuts, "Shortcuts");
+        ui.selectable_value(page, PrefsPage::General, t("General"));
+        ui.selectable_value(page, PrefsPage::Look, t("Look and layout"));
+        ui.selectable_value(page, PrefsPage::Shortcuts, t("Shortcuts"));
     });
     ui.separator();
     match page {
         PrefsPage::General => general(app, ui),
+        PrefsPage::Look => look(app, ui),
         PrefsPage::Shortcuts => shortcuts(app, ui, recording, filter),
     }
     ui.add_space(10.0);
@@ -121,6 +125,114 @@ fn general(app: &mut App, ui: &mut egui::Ui) {
     }
     if app.settings.prefs != before {
         apply(app, &before);
+        app.save_settings();
+    }
+}
+
+fn look(app: &mut App, ui: &mut egui::Ui) {
+    let before = app.settings.prefs.clone();
+    let p = &mut app.settings.prefs;
+    egui::Grid::new("prefs-look")
+        .num_columns(2)
+        .spacing([16.0, 10.0])
+        .show(ui, |ui| {
+            ui.label(t("Theme"));
+            ui.horizontal(|ui| {
+                for th in Theme::ALL {
+                    ui.selectable_value(&mut p.theme, th, t(th.label()));
+                }
+            });
+            ui.end_row();
+            if p.theme == Theme::Custom {
+                let c = &mut p.custom_theme;
+                ui.label("");
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut c.light, false, t("Dark base"));
+                        ui.selectable_value(&mut c.light, true, t("Light base"));
+                    });
+                    egui::Grid::new("custom-theme")
+                        .num_columns(2)
+                        .show(ui, |ui| {
+                            for (label, colour) in [
+                                ("Panels", &mut c.panel),
+                                ("Background", &mut c.background),
+                                ("Text", &mut c.text),
+                                ("Accent", &mut c.accent),
+                            ] {
+                                ui.label(t(label));
+                                ui.color_edit_button_srgba_unmultiplied(colour);
+                                ui.end_row();
+                            }
+                        });
+                    if ui.small_button(t("Reset colours")).clicked() {
+                        *c = Default::default();
+                    }
+                });
+                ui.end_row();
+            }
+
+            ui.label(t("Language"));
+            egui::ComboBox::from_id_salt("language")
+                .selected_text(
+                    crate::i18n::LANGUAGES
+                        .iter()
+                        .find(|l| l.code == p.language)
+                        .map_or("English", |l| l.name),
+                )
+                .show_ui(ui, |ui| {
+                    for l in &crate::i18n::LANGUAGES {
+                        let (done, all) = crate::i18n::coverage(l.code);
+                        let r = ui.selectable_value(&mut p.language, l.code.to_string(), l.name);
+                        if l.code != "en" {
+                            r.on_hover_text(format!("{done} of {all} phrases translated"));
+                        }
+                    }
+                });
+            ui.end_row();
+
+            ui.label(t("Layout"));
+            ui.vertical(|ui| {
+                let l = &mut p.layout;
+                ui.checkbox(&mut l.tools_right, t("Tools on the right"));
+                ui.checkbox(&mut l.panel_left, t("Side panel on the left"));
+                ui.checkbox(&mut l.timeline_top, t("Timeline at the top"));
+            });
+            ui.end_row();
+
+            ui.label(t("Side panel"));
+            ui.vertical(|ui| {
+                let order = p.layout.order();
+                for (i, s) in order.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(i > 0, egui::Button::new("↑").small())
+                            .on_hover_text(t("Move up"))
+                            .clicked()
+                        {
+                            p.layout.shift(i, -1);
+                        }
+                        if ui
+                            .add_enabled(i + 1 < order.len(), egui::Button::new("↓").small())
+                            .on_hover_text(t("Move down"))
+                            .clicked()
+                        {
+                            p.layout.shift(i, 1);
+                        }
+                        ui.label(t(s.label()));
+                    });
+                }
+                if p.layout.order() != Section::ALL.to_vec()
+                    && ui.small_button(t("Default order")).clicked()
+                {
+                    p.layout.sections = Section::ALL.to_vec();
+                }
+            });
+            ui.end_row();
+        });
+    ui.weak(t("Tab hides and shows the panels, for more room to draw."));
+    if app.settings.prefs != before {
+        crate::i18n::set_language(&app.settings.prefs.language);
         app.save_settings();
     }
 }

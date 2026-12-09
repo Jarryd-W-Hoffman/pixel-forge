@@ -79,7 +79,7 @@ impl App {
         }
         let (a, b) = self.selected_frames();
         let (range, layer_range) = (self.range, self.layer_range);
-        self.structural(|doc| {
+        self.structural_named(Some("Move cels"), |doc| {
             doc.move_cels(&layers, a, b, d);
         });
         let shift = |f: usize| (f as isize + d) as usize;

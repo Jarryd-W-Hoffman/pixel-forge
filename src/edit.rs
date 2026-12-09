@@ -277,6 +277,7 @@ impl App {
         }
         let w = self.doc.width;
         if let Some(p) = Patch::diff(w, self.frame, self.layer, before, self.layer_buf()) {
+            self.history.name_next(self.tool.label());
             self.history.push(Edit::Pixels(p));
             self.mark_modified();
         }

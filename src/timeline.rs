@@ -11,9 +11,22 @@ use crate::{anim, io};
 impl App {
     /// Apply a structural change to the document as one undoable step.
     pub fn structural(&mut self, change: impl FnOnce(&mut Document)) {
+        self.structural_named(None::<String>, change);
+    }
+
+    /// [`Self::structural`], called `label` in the undo history (`None`:
+    /// described by what changed).
+    pub fn structural_named(
+        &mut self,
+        label: Option<impl Into<String>>,
+        change: impl FnOnce(&mut Document),
+    ) {
         self.stop_playback();
         self.cancel_gesture();
         self.commit_floating();
+        if let Some(l) = label {
+            self.history.name_next(l);
+        }
         let before = Box::new(self.doc.clone());
         change(&mut self.doc);
         self.history.push(Edit::Document {

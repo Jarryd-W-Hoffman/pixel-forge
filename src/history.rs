@@ -112,16 +112,95 @@ impl Edit {
             Edit::Slices { after, .. } => doc.slices = after.clone(),
         }
     }
+
+    /// A name for the step, when nothing better was given: what changed.
+    pub fn describe(&self) -> String {
+        match self {
+            Edit::Pixels(_) => "Draw".into(),
+            Edit::Slices { .. } => "Slices".into(),
+            Edit::Document { before, after } => describe_change(before, after),
+        }
+    }
+}
+
+/// What changed between two documents, in a few words.
+fn describe_change(a: &Document, b: &Document) -> String {
+    let count = |n: usize, what: &str| {
+        if n == 1 {
+            what.to_string()
+        } else {
+            format!("{n} {what}s")
+        }
+    };
+    if (a.width, a.height) != (b.width, b.height) {
+        return format!("Canvas size {}×{}", b.width, b.height);
+    }
+    let (fa, fb) = (a.frames.len(), b.frames.len());
+    if fb > fa {
+        return format!("Add {}", count(fb - fa, "frame"));
+    }
+    if fb < fa {
+        return format!("Delete {}", count(fa - fb, "frame"));
+    }
+    let (la, lb) = (a.layers.len(), b.layers.len());
+    if lb > la {
+        let new = b
+            .layers
+            .iter()
+            .find(|l| !a.layers.iter().any(|o| o.name == l.name));
+        return match new {
+            Some(l) if lb == la + 1 => format!("Add layer “{}”", l.name),
+            _ => format!("Add {}", count(lb - la, "layer")),
+        };
+    }
+    if lb < la {
+        return format!("Delete {}", count(la - lb, "layer"));
+    }
+    if a.tags != b.tags {
+        return "Tags".into();
+    }
+    if a.palette != b.palette || a.indexed != b.indexed {
+        return "Palette".into();
+    }
+    if a.layers != b.layers {
+        return "Layers".into();
+    }
+    if a.slices != b.slices {
+        return "Slices".into();
+    }
+    if a.aids != b.aids {
+        return "Grid and guides".into();
+    }
+    if a.exports != b.exports {
+        return "Sync targets".into();
+    }
+    if a.frames
+        .iter()
+        .zip(&b.frames)
+        .any(|(x, y)| x.delay_ms != y.delay_ms)
+    {
+        return "Frame timing".into();
+    }
+    "Edit pixels".into()
+}
+
+/// One undo step: the change, and what to call it.
+#[derive(Clone, Debug)]
+struct Step {
+    edit: Edit,
+    label: String,
 }
 
 /// Most memory the undo history may hold before dropping old steps.
 pub const BYTE_BUDGET: usize = 256 * 1024 * 1024;
 
 pub struct History {
-    undo: Vec<Edit>,
-    redo: Vec<Edit>,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
     cap: usize,
     budget: usize,
+    /// The name for the next step pushed (see [`Self::name_next`]).
+    next_label: Option<String>,
 }
 
 impl Default for History {
@@ -141,7 +220,22 @@ impl History {
             redo: Vec::new(),
             cap,
             budget,
+            next_label: None,
         }
+    }
+
+    /// Call the next step pushed `label` (rather than describing it).
+    pub fn name_next(&mut self, label: impl Into<String>) {
+        self.next_label = Some(label.into());
+    }
+
+    /// The steps' names: those done (oldest first), then those undone
+    /// (the next to redo first).
+    pub fn labels(&self) -> (Vec<&str>, Vec<&str>) {
+        (
+            self.undo.iter().map(|s| s.label.as_str()).collect(),
+            self.redo.iter().rev().map(|s| s.label.as_str()).collect(),
+        )
     }
 
     /// Change how much memory the history may use (from the next step on).
@@ -153,20 +247,25 @@ impl History {
         self.undo
             .iter()
             .chain(&self.redo)
-            .map(Edit::byte_size)
+            .map(|s| s.edit.byte_size())
             .sum()
     }
 
     pub fn push(&mut self, edit: Edit) {
+        let label = self.next_label.take().unwrap_or_else(|| edit.describe());
         if let Edit::Slices {
             after,
             merge: Some(k),
             ..
         } = &edit
         {
-            if let Some(Edit::Slices {
-                after: top,
-                merge: Some(j),
+            if let Some(Step {
+                edit:
+                    Edit::Slices {
+                        after: top,
+                        merge: Some(j),
+                        ..
+                    },
                 ..
             }) = self.undo.last_mut()
             {
@@ -177,7 +276,7 @@ impl History {
             }
         }
         self.redo.clear();
-        self.undo.push(edit);
+        self.undo.push(Step { edit, label });
         if self.undo.len() > self.cap {
             self.undo.remove(0);
         }
@@ -199,7 +298,7 @@ impl History {
         let Some(e) = self.undo.pop() else {
             return false;
         };
-        e.undo(doc);
+        e.edit.undo(doc);
         self.redo.push(e);
         true
     }
@@ -208,7 +307,7 @@ impl History {
         let Some(e) = self.redo.pop() else {
             return false;
         };
-        e.redo(doc);
+        e.edit.redo(doc);
         self.undo.push(e);
         true
     }
@@ -216,6 +315,7 @@ impl History {
     pub fn clear(&mut self) {
         self.undo.clear();
         self.redo.clear();
+        self.next_label = None;
     }
 }
 
@@ -265,6 +365,49 @@ mod tests {
         assert!(h.bytes() <= 1200 || h.undo.len() == 1);
         assert!(h.undo.len() < 5);
         assert!(h.undo(&mut doc));
+    }
+
+    #[test]
+    fn steps_are_named() {
+        let mut doc = Document::new(2, 2);
+        let mut h = History::default();
+        let before = doc.clone();
+        doc.add_frame(1);
+        doc.add_frame(1);
+        h.push(Edit::Document {
+            before: Box::new(before),
+            after: Box::new(doc.clone()),
+        });
+        let before = doc.clone();
+        doc.add_layer(1, "Shading");
+        h.push(Edit::Document {
+            before: Box::new(before),
+            after: Box::new(doc.clone()),
+        });
+        let before = doc.clone();
+        doc.tags.push(crate::document::Tag {
+            name: "t".into(),
+            from: 0,
+            to: 0,
+            direction: Default::default(),
+            colour: [0; 4],
+            repeat: 0,
+        });
+        h.name_next("Tween");
+        h.push(Edit::Document {
+            before: Box::new(before),
+            after: Box::new(doc.clone()),
+        });
+        assert_eq!(
+            h.labels(),
+            (vec!["Add 2 frames", "Add layer “Shading”", "Tween"], vec![])
+        );
+        h.undo(&mut doc);
+        h.undo(&mut doc);
+        assert_eq!(
+            h.labels(),
+            (vec!["Add 2 frames"], vec!["Add layer “Shading”", "Tween"])
+        );
     }
 
     #[test]

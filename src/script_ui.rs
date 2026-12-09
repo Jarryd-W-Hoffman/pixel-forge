@@ -60,7 +60,7 @@ impl App {
                     for l in 0..doc.layers.len() {
                         doc.absorb_tiles(l);
                     }
-                    self.structural(|d| *d = doc);
+                    self.structural_named(Some(format!("Script: {}", info.name)), |d| *d = doc);
                 }
                 if out.log.is_empty() {
                     self.notify(if changed {

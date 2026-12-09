@@ -538,6 +538,7 @@ pub(crate) fn adjust_ui(
                 }
             });
             curve_editor(ui, points, *channel);
+            ui.add_space(8.0);
             if ui.small_button("Reset curve").clicked() {
                 *points = vec![(0, 0), (255, 255)];
             }

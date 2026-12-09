@@ -30,6 +30,7 @@ mod panels;
 mod paths;
 mod platform;
 mod prefs;
+mod ramp;
 mod raster;
 mod script;
 mod script_ui;

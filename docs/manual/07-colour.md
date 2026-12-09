@@ -107,6 +107,62 @@ shade_at(pixel, step):                    // step = +1 left button, −1 right
 
 Reading the colour from *before the stroke* is what keeps it to one step, and it also makes pixel-perfect corner removal and mirroring work as with the normal pencil.
 
+### Ramp generator
+
+**Image → Palette → New ramp…** builds a ramp from one colour (the primary, to start with) and adds it to the end of the palette. It also becomes the [shading](#shading) ramp, so you can paint with it straight away.
+
+![The New ramp dialog: six greens from dark to light, turning toward blue in the shadows and yellow in the highlights.](images/ramp-dialog.png)
+
+- **Colours:** 2 to 16, darkest first, with the base in the middle.
+- **Hue shift:** how far the hue turns across the ramp. Shadows turn toward blue and highlights toward yellow, the way light looks in real scenes, so the ramp reads richer than plain dark-to-light. 0° keeps one hue.
+- **Light spread:** how close the ends get to black and white.
+- **Saturation at ends:** usually a little less colour at the ends, so the darkest shade isn't muddy and the lightest isn't neon.
+
+```text
+ramp(base, n, shift, spread, sat):
+    h, s, l = hsl(base)
+    for i in 0 … n−1:
+        t  = i / (n − 1) × 2 − 1                       # −1 dark … +1 light
+        l′ = t ≥ 0 ? l + t·spread·(1 − l) : l + t·spread·l
+        h′ = h turned by |t| × shift/2 toward (t ≥ 0 ? 60° yellow : 240° blue)
+             (never past it)
+        s′ = s × (1 + |t| × sat)
+        colour i = rgb(h′, s′, l′)
+```
+
+Adding the ramp is one undo step.
+
+## Adjustments
+
+**Image → Adjustments** changes the colours of your art:
+
+| Adjustment | Does |
+| --- | --- |
+| **Hue / saturation…** | Turns the hue round the colour wheel, and moves saturation and lightness toward full or none |
+| **Brightness / contrast…** | Lighter or darker; more or less difference between light and dark |
+| **Curves…** | Remaps each value through a curve you shape: for all of RGB, or one channel (red, green, blue or alpha) |
+| **Invert colours** | Turns each colour into its opposite, at once (no dialog) |
+
+![The Curves dialog with an S-shaped curve: darks darker, lights lighter, applying to everything.](images/curves-dialog.png)
+
+The canvas previews the change as you drag. **Apply** makes it one undo step; **Cancel** puts everything back. Clear pixels are never changed, and the alpha of the rest is kept (except by an alpha curve).
+
+**Apply to** chooses what changes:
+
+- **This cel** (inside the selection, if there is one), **This layer, every frame**, or **Everything**.
+- **The palette:** the palette's colours change, and so does every pixel painted with one of them. In [indexed mode](#indexed-mode) this is the one to use: it changes the colours themselves, while adjusting pixels snaps each result back to the nearest palette colour.
+
+In **Curves**, drag a point to move it, click the line to add one, and right-click a point to remove it. The ends stay at the left and right edges. The line between the points is a smooth curve that never overshoots them (a monotone cubic), so a rising curve never dips:
+
+```text
+curve through points p0 … pn (sorted by input):
+    slope of each segment: d_i = (y_{i+1} − y_i) / (x_{i+1} − x_i)
+    tangent at each point: average of the segments beside it,
+        or 0 at a peak or valley
+    shrink tangents where they'd overshoot (Fritsch–Carlson)
+    between points: cubic Hermite with those tangents → 256-entry table
+```
+
 ## Replace colour
 
 **Edit → Replace colour…** changes one colour to another, everywhere at once.
@@ -162,6 +218,8 @@ Rest the pointer on any pixel: the status bar shows its visible colour as `#rrgg
 ## Tips
 
 - **Limit your palette.** A handful of colours per sprite reads better than dozens. Pick the ramp you need and stick to it.
+- **Let the ramp generator start a palette:** one ramp per material (skin, foliage, metal) with a little hue shift looks hand-picked.
+- **Recolour a finished sprite** with **Hue / saturation** applied to **The palette**: every pixel follows, and nothing is left between colours.
 - **Build ramps dark to light**, left to right. Then shading forward lightens and back darkens, and Shift+clicking a row picks a ramp.
 - **Palette-swap enemies and power-ups:** draw once in indexed mode, then load another palette with the same number of colours and **Save as** a new file.
 - **Try a Lospec palette** for a game jam: a fixed, tested palette keeps art consistent across a team.

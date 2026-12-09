@@ -784,6 +784,9 @@ impl App {
                     {
                         self.remove_palette_colour(at.unwrap_or(0));
                     }
+                    if ui.button("New ramp…").clicked() {
+                        self.dialog = Some(Dialog::Ramp(crate::ramp::RampOptions::new(primary)));
+                    }
                     ui.separator();
                     if ui.button("Load palette…").clicked() {
                         self.load_palette();

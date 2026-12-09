@@ -114,6 +114,8 @@
 
 ### 🌈 Colour and palettes
 
+- **Adjustments:** hue/saturation, brightness/contrast, curves (per channel) and invert, previewed live, on a cel, a layer, everything or just the palette.
+- **Ramp generator:** a dark-to-light ramp from any colour, with hue shifting (cool shadows, warm highlights), added to the palette as your shading ramp.
 - **Shading brush:** Shift+click a ramp of swatches, then paint to step pixels one colour lighter or darker along it, never leaving your palette.
 - **Indexed mode:** every pixel is a palette colour. Edit a swatch and the art follows; load another palette for an instant **palette swap**.
 - **Replace colour** across a cel, a layer's frames or the whole document, with tolerance.
@@ -311,7 +313,7 @@ flowchart TD
     main --> appicon["appicon.rs<br/>app icon, --write-icons"]
 ```
 
-The design keeps **pure logic apart from the UI**. `raster`, `document`, `groups`, `blend`, `slices`, `sheet`, `ase_write`, `brushes`, `strokes`, `paths`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli`, `colour`, `transform` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
+The design keeps **pure logic apart from the UI**. `raster`, `document`, `groups`, `blend`, `slices`, `sheet`, `ase_write`, `brushes`, `strokes`, `paths`, `adjust`, `ramp`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli`, `colour`, `transform` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
 
 Each frame works like this:
 
@@ -369,8 +371,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M13 | Layer groups and blend modes (kept when opening `.aseprite`), and slices: named regions with 9-slice centres and pivots, in the JSON export | ✅ Done |
 | M14 | Working alongside Aseprite: save `.aseprite` files, sprite sheet trim, padding and packing, APNG and WebP export | ✅ Done |
 | M15 | Brushes and tools: custom brushes from a selection, square and angled brush shapes, spray, contour, polygon, curve, blur and jumble; lock-alpha, behind and copy inks | ✅ Done |
-| M16 | Colour: hue/saturation, brightness/contrast and curves adjustments, and a palette ramp generator with hue shifting | 🔜 Next |
-| M17 | Drawing aids: reference layers, a custom grid with snapping, rulers and guides, non-square pixels | 📋 Planned |
+| M16 | Colour: hue/saturation, brightness/contrast and curves adjustments, and a palette ramp generator with hue shifting | ✅ Done |
+| M17 | Drawing aids: reference layers, a custom grid with snapping, rulers and guides, non-square pixels | 🔜 Next |
 | M18 | Tilemaps 2: flipped and rotated tiles, and auto-tiling with terrain rules | 📋 Planned |
 | M19 | Animation 2: moving several cels at once, tag repeat counts, and tweening cels with easing | 📋 Planned |
 | M20 | Scripting 2: dialogs for scripts, and plugins that react to events | 📋 Planned |

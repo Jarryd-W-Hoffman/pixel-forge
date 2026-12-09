@@ -43,6 +43,10 @@ pub struct Tab {
 pub fn fresh_id() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
+    // (the browser has no system clock through std)
+    #[cfg(target_arch = "wasm32")]
+    let now = (js_sys::Date::now() * 1000.0) as u64;
+    #[cfg(not(target_arch = "wasm32"))]
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_micros() as u64)

@@ -511,6 +511,7 @@ enum CelData {
     Link(usize, u8),
 }
 
+#[cfg(test)]
 pub fn load_ase(path: &std::path::Path) -> Result<AseFile, String> {
     from_ase(&std::fs::read(path).map_err(|e| e.to_string())?)
 }

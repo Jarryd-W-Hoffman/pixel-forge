@@ -348,6 +348,8 @@ pub enum ScriptSource {
     File(PathBuf),
     /// One of the examples built into Pixel Forge.
     Builtin(&'static str),
+    /// A script's text, as the browser hands it over.
+    Text(String),
 }
 
 impl ScriptInfo {
@@ -375,6 +377,7 @@ impl ScriptInfo {
     pub fn text(&self) -> Result<String, String> {
         match &self.source {
             ScriptSource::Builtin(s) => Ok((*s).to_string()),
+            ScriptSource::Text(s) => Ok(s.clone()),
             ScriptSource::File(p) => std::fs::read_to_string(p).map_err(|e| e.to_string()),
         }
     }

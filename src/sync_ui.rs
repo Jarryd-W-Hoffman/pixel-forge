@@ -67,7 +67,7 @@ impl App {
         let project = self.path.as_ref()?;
         let base = project.parent()?;
         let stem = project.file_stem()?.to_string_lossy().into_owned();
-        let mut dialog = rfd::FileDialog::new()
+        let mut dialog = crate::platform::FileDialog::new()
             .set_directory(base)
             .set_file_name(format!("{stem}.{}", kind.extension()))
             .add_filter(kind.label(), &[kind.extension()]);

@@ -155,7 +155,7 @@ impl App {
     /// Write the current frame's tilemaps as a Tiled map plus tileset PNGs.
     pub fn export_tilemap(&mut self) {
         self.commit_floating();
-        let Some(path) = rfd::FileDialog::new()
+        let Some(path) = crate::platform::FileDialog::new()
             .add_filter("Tiled map (JSON)", &["tmj", "json"])
             .set_file_name(format!("{}.tmj", self.name))
             .save_file()

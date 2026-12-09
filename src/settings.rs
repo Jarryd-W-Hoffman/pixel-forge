@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::document::Document;
 use crate::io;
+use crate::platform;
 
 pub const MAX_RECENT: usize = 10;
 
@@ -23,6 +24,16 @@ pub struct Storage {
 }
 
 impl Storage {
+    /// In the browser: the site's local storage (see [`crate::platform`]).
+    #[cfg(target_arch = "wasm32")]
+    pub fn platform() -> Option<Self> {
+        Some(Self {
+            config: "config".into(),
+            data: "data".into(),
+        })
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn platform() -> Option<Self> {
         let dirs = directories::ProjectDirs::from("", "", "pixel-forge")?;
         Some(Self {
@@ -141,16 +152,14 @@ pub struct Settings {
 
 impl Settings {
     pub fn load(storage: &Storage) -> Self {
-        std::fs::read(storage.settings_file())
-            .ok()
+        platform::read(&storage.settings_file())
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     }
 
     pub fn save(&self, storage: &Storage) -> Result<(), String> {
-        std::fs::create_dir_all(&storage.config).map_err(|e| e.to_string())?;
         let json = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        io::write_atomic(&storage.settings_file(), &json)
+        platform::write(&storage.settings_file(), &json)
     }
 
     /// Move `path` to the top of the recent list.
@@ -185,19 +194,18 @@ pub fn write_autosave(
     doc: &Document,
     path: Option<&Path>,
 ) -> Result<(), String> {
-    std::fs::create_dir_all(&storage.data).map_err(|e| e.to_string())?;
-    io::save_pxf(&storage.autosave_file(slot), doc)?;
+    let bytes = io::to_pxf_as(doc, io::PxfLayout::Packed)?;
+    platform::write(&storage.autosave_file(slot), &bytes)?;
     let meta = AutosaveMeta {
         path: path.map(Path::to_path_buf),
     };
     let json = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
-    io::write_atomic(&storage.autosave_meta(slot), &json)
+    platform::write(&storage.autosave_meta(slot), &json)
 }
 
 fn read_slot(storage: &Storage, slot: &str) -> Option<Recovery> {
-    let doc = io::load_pxf(&storage.autosave_file(slot)).ok()?;
-    let path = std::fs::read(storage.autosave_meta(slot))
-        .ok()
+    let doc = io::from_pxf(&platform::read(&storage.autosave_file(slot))?).ok()?;
+    let path = platform::read(&storage.autosave_meta(slot))
         .and_then(|b| serde_json::from_slice::<AutosaveMeta>(&b).ok())
         .and_then(|m| m.path);
     Some(Recovery {
@@ -209,25 +217,17 @@ fn read_slot(storage: &Storage, slot: &str) -> Option<Recovery> {
 
 /// The slots that have an autosave, oldest first.
 fn slots(storage: &Storage) -> Vec<String> {
-    let Ok(dir) = std::fs::read_dir(&storage.data) else {
-        return Vec::new();
-    };
-    let mut found: Vec<(std::time::SystemTime, String)> = dir
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
+    platform::list(&storage.data)
+        .into_iter()
+        .filter_map(|name| {
             let stem = name.strip_suffix(".pxf")?;
-            let slot = match stem.strip_prefix("autosave") {
-                Some("") => String::new(),
-                Some(rest) => rest.strip_prefix('-')?.to_string(),
-                None => return None,
-            };
-            let when = e.metadata().and_then(|m| m.modified()).ok()?;
-            Some((when, slot))
+            match stem.strip_prefix("autosave") {
+                Some("") => Some(String::new()),
+                Some(rest) => Some(rest.strip_prefix('-')?.to_string()),
+                None => None,
+            }
         })
-        .collect();
-    found.sort();
-    found.into_iter().map(|(_, s)| s).collect()
+        .collect()
 }
 
 /// Every autosave left behind (one per tab that had unsaved work).
@@ -239,8 +239,8 @@ pub fn read_autosaves(storage: &Storage) -> Vec<Recovery> {
 }
 
 pub fn clear_autosave(storage: &Storage, slot: &str) {
-    std::fs::remove_file(storage.autosave_file(slot)).ok();
-    std::fs::remove_file(storage.autosave_meta(slot)).ok();
+    platform::remove(&storage.autosave_file(slot));
+    platform::remove(&storage.autosave_meta(slot));
 }
 
 pub fn clear_all_autosaves(storage: &Storage) {

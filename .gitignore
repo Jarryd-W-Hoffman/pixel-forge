@@ -1,2 +1,3 @@
 /target
 *.pxf.autosave
+/dist

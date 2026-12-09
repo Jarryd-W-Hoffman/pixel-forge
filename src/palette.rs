@@ -204,17 +204,29 @@ pub fn from_pixels(pixels: &[Rgba]) -> Result<Vec<Rgba>, String> {
 /// Read a palette file by its extension: `.hex`, `.gpl`, `.pal`, or an
 /// image (`.png`, `.gif`).
 pub fn load(path: &std::path::Path) -> Result<Vec<Rgba>, String> {
-    let ext = path
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy())
+        .unwrap_or_default();
+    load_bytes(&name, &std::fs::read(path).map_err(|e| e.to_string())?)
+}
+
+/// [`load`] for a file's contents, by its name's extension.
+pub fn load_bytes(name: &str, bytes: &[u8]) -> Result<Vec<Rgba>, String> {
+    let ext = std::path::Path::new(name)
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
     let colours = match ext.as_str() {
         "png" | "gif" => {
-            let img = image::open(path).map_err(|e| e.to_string())?.to_rgba8();
+            let img = image::load_from_memory(bytes)
+                .map_err(|e| e.to_string())?
+                .to_rgba8();
             from_pixels(&img.pixels().map(|p| p.0).collect::<Vec<_>>())?
         }
         _ => {
-            let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+            let text =
+                String::from_utf8(bytes.to_vec()).map_err(|_| "not a text palette".to_string())?;
             match ext.as_str() {
                 "gpl" => parse_gpl(&text)?,
                 "pal" => parse_jasc(&text)?,

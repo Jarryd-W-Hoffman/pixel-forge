@@ -1,0 +1,9 @@
+# The browser build: `trunk serve` to try it, `trunk build --release` for dist/.
+[build]
+target = "index.html"
+dist = "dist"
+# relative URLs, so the build works from any folder (GitHub Pages' /pixel-forge/)
+public_url = "./"
+
+[serve]
+port = 8094

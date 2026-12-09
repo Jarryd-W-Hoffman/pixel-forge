@@ -130,6 +130,13 @@ pub enum PrefsPage {
 pub type LospecResult = Result<(String, String, Vec<crate::document::Rgba>), String>;
 
 /// Download a palette from lospec.com (blocking: run it on a thread).
+#[cfg(target_arch = "wasm32")]
+pub fn fetch_lospec(_slug: &str) -> LospecResult {
+    Err("Lospec downloads are in the desktop app".into())
+}
+
+/// Download a palette from lospec.com (blocking: run it on a thread).
+#[cfg(not(target_arch = "wasm32"))]
 pub fn fetch_lospec(slug: &str) -> LospecResult {
     // ring builds everywhere with just a C compiler (aws-lc-rs needs cmake).
     // Its deprecation is about post-quantum key exchange, which doesn't
@@ -175,7 +182,7 @@ impl App {
     }
 
     /// Mark the current state as matching what's on disk.
-    fn mark_saved(&mut self) {
+    pub fn mark_saved(&mut self) {
         self.modified = false;
         self.autosaved_revision = self.revision;
         self.dirty_since = None;
@@ -239,8 +246,9 @@ impl App {
             }
             Pending::CloseTab => self.close_tab_now(),
             Pending::Open(Some(path)) => self.open_path(&path),
+            Pending::Open(None) if crate::platform::WEB => self.web_open(),
             Pending::Open(None) => {
-                let picked = rfd::FileDialog::new()
+                let picked = crate::platform::FileDialog::new()
                     .add_filter(
                         "Everything Pixel Forge opens",
                         &["pxf", "aseprite", "ase", "png", "gif", "json"],
@@ -335,7 +343,10 @@ impl App {
     }
 
     pub fn save_as(&mut self) -> bool {
-        let Some(mut path) = rfd::FileDialog::new()
+        if crate::platform::WEB {
+            return self.web_save();
+        }
+        let Some(mut path) = crate::platform::FileDialog::new()
             .add_filter("Pixel Forge project", &["pxf"])
             .set_file_name(format!("{}.pxf", self.name))
             .save_file()
@@ -492,7 +503,10 @@ impl App {
     }
 
     pub fn load_palette(&mut self) {
-        let Some(path) = rfd::FileDialog::new()
+        if crate::platform::WEB {
+            return self.web_load_palette();
+        }
+        let Some(path) = crate::platform::FileDialog::new()
             .add_filter("Palette", &["hex", "gpl", "pal", "png", "gif"])
             .add_filter("Hex list", &["hex"])
             .add_filter("GIMP palette", &["gpl"])
@@ -531,7 +545,10 @@ impl App {
     }
 
     pub fn save_palette(&mut self) {
-        let Some(mut path) = rfd::FileDialog::new()
+        if crate::platform::WEB {
+            return self.web_save_palette();
+        }
+        let Some(mut path) = crate::platform::FileDialog::new()
             .add_filter("GIMP palette", &["gpl"])
             .add_filter("Hex list", &["hex"])
             .set_file_name("palette.gpl")

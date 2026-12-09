@@ -180,21 +180,21 @@ impl App {
         ui.horizontal(|ui| {
             ui.label("Place");
             if ui
-                .small_button("⇆")
+                .small_button("Flip H")
                 .on_hover_text("Flip left-right  (Shift+H)")
                 .clicked()
             {
                 self.turn_tile(tilemap::FLIP_H);
             }
             if ui
-                .small_button("⇅")
+                .small_button("Flip V")
                 .on_hover_text("Flip top-bottom  (Shift+V)")
                 .clicked()
             {
                 self.turn_tile(tilemap::FLIP_V);
             }
             if ui
-                .add_enabled(square, egui::Button::new("⟳").small())
+                .add_enabled(square, egui::Button::new("Turn").small())
                 .on_hover_text("Turn a quarter clockwise  (Shift+T)")
                 .clicked()
             {

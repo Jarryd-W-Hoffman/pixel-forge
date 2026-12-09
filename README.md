@@ -140,6 +140,8 @@
 
 - **Tilemap layers:** draw each tile once and place it anywhere. Edit one copy and every copy changes, in every frame, or make a variation as a new tile.
 - **Convert any layer** into tiles: identical cells are stored once, so an existing tileset or level becomes a tilemap in one step.
+- **Flipped and turned tiles:** place a tile mirrored or rotated; mirrored cells are the same tile, and editing it changes them all.
+- **Auto-tiling terrains:** paint a lake, path or wall and each cell picks the edge tile that joins its neighbours. One click makes a 16-tile starter set from any tile.
 - **Export to Tiled** (`.tmj` plus tileset PNGs), which loads in Tiled, Godot, Unity, Defold, GameMaker and Phaser.
 
 <p align="center">
@@ -290,7 +292,8 @@ flowchart TD
     io --> sheet["sheet.rs<br/>sheet layout: trim, pack,<br/>padding, Aseprite JSON"]
     main --> cli["cli.rs<br/>--export batch export,<br/>--script, --sync, --layout"]
     files --> sync["sync.rs + sync_ui.rs<br/>export on save,<br/>Godot SpriteFrames"]
-    app --> tilemap["tilemap.rs + tilemap_ui.rs<br/>tilesets, tile mode,<br/>Tiled export"]
+    app --> tilemap["tilemap.rs + tilemap_ui.rs<br/>tilesets, flips, tile mode,<br/>Tiled export"]
+    tilemap --> terrain["terrain.rs<br/>auto-tiling terrains"]
     app --> script["script.rs + script_ui.rs<br/>Rhai engine, sprite API,<br/>Scripts menu"]
     cli --> import
     files --> settings["settings.rs<br/>recent files, prefs,<br/>autosaves"]
@@ -375,8 +378,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M15 | Brushes and tools: custom brushes from a selection, square and angled brush shapes, spray, contour, polygon, curve, blur and jumble; lock-alpha, behind and copy inks | ✅ Done |
 | M16 | Colour: hue/saturation, brightness/contrast and curves adjustments, and a palette ramp generator with hue shifting | ✅ Done |
 | M17 | Drawing aids: reference layers, a custom grid with snapping, rulers and guides, non-square pixels | ✅ Done |
-| M18 | Tilemaps 2: flipped and rotated tiles, and auto-tiling with terrain rules | 🔜 Next |
-| M19 | Animation 2: moving several cels at once, tag repeat counts, and tweening cels with easing | 📋 Planned |
+| M18 | Tilemaps 2: flipped and rotated tiles, and auto-tiling with terrain rules | ✅ Done |
+| M19 | Animation 2: moving several cels at once, tag repeat counts, and tweening cels with easing | 🔜 Next |
 | M20 | Scripting 2: dialogs for scripts, and plugins that react to events | 📋 Planned |
 | M21 | Game engines 2: a Unity importer, and normal maps with a lighting preview | 📋 Planned |
 | M22 | Comfort 2: an undo history panel, light and custom themes, rearrangeable panels, translations | 📋 Planned |

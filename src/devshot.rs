@@ -19,8 +19,9 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 48] = [
+pub const SCENES: [&str; 49] = [
     "workspace",
+    "terrain",
     "drawing-aids",
     "pixel-shape",
     "curves-dialog",
@@ -394,6 +395,7 @@ pub fn scene(name: &str) -> App {
         "tiled" => App::with_document(Document::new(16, 16)),
         "slices" | "brush-shapes" | "more-tools" => App::with_document(Document::new(48, 32)),
         "drawing-aids" => App::with_document(Document::new(48, 48)),
+        "terrain" => App::with_document(Document::new(80, 56)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
         | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "gradient"
@@ -799,6 +801,47 @@ pub fn scene(name: &str) -> App {
             app.snap = true;
             app.set_tool(Tool::Select);
             app.hover_px = Some((12, 20));
+        }
+        "terrain" => {
+            // grass underneath, a tilemap of water on top
+            let (w, h) = (80u32, 56u32);
+            for y in 0..h {
+                for x in 0..w {
+                    let speck = (x * 7 + y * 13) % 11 == 0;
+                    app.doc.buffer_mut(0, 0)[(y * w + x) as usize] =
+                        rgb(if speck { 0x2f8a3a } else { 0x5ac54f });
+                }
+            }
+            app.doc.layers[0].name = "Grass".into();
+            app.doc.add_layer(1, "Water");
+            app.layer = 1;
+            for y in 0..8u32 {
+                for x in 0..8u32 {
+                    let shine = (y == 2 && (1..4).contains(&x)) || (y == 5 && (4..7).contains(&x));
+                    app.doc.buffer_mut(0, 1)[(y * w + x) as usize] =
+                        rgb(if shine { 0x9cd0f8 } else { 0x3a78d0 });
+                }
+            }
+            app.doc.make_tilemap(1, 8, 8);
+            app.tile = 1;
+            app.secondary = rgb(0x1c3c78);
+            app.generate_terrain();
+            app.doc.layers[1].tileset.as_mut().unwrap().terrains[0].name = "Water".into();
+            app.set_tool(Tool::Pencil);
+            app.opts.tile_mode = true;
+            // clear the base tile, then paint a lake and a river
+            app.set_tool(Tool::Eraser);
+            gesture(&mut app, &[(0, 0)]);
+            app.set_tool(Tool::Pencil);
+            gesture(
+                &mut app,
+                &[(12, 12), (36, 12), (36, 28), (12, 28), (12, 12)],
+            );
+            gesture(&mut app, &[(20, 20), (28, 20)]);
+            gesture(&mut app, &[(36, 20), (60, 20), (60, 44)]);
+            gesture(&mut app, &[(4, 44), (60, 44)]);
+            app.name = "lake".into();
+            app.hover_px = Some((68, 36));
         }
         "pixel-shape" => {
             app.doc.aids.pixel_ratio = (2, 1);

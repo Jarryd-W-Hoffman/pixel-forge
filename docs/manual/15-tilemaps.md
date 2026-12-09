@@ -65,6 +65,54 @@ Choose **Draw: Tiles** in the panel (or click a tile, which switches to it). Now
 
 A yellow box shows the cell under the pointer. The other drawing tools are for pixel mode. Tile mode places tiles on the whole grid and ignores the selection.
 
+## Flipped and turned tiles
+
+A wall's left end is often its right end mirrored, and a corner is another corner turned. One tile can do for all of them.
+
+- Under the tiles, **Place: Flip H**, **Flip V** and **Turn** (or <kbd>Shift</kbd>+<kbd>H</kbd>, <kbd>Shift</kbd>+<kbd>V</kbd>, <kbd>Shift</kbd>+<kbd>T</kbd>) set how tile mode places the chosen tile. **reset** puts it back as drawn. Only square tiles can turn a quarter.
+- The eyedropper picks a cell's tile *and* how it's turned, so you can carry on with it.
+- With **Match flipped tiles** on (the default for new tilemap layers), a cell that shows a tile flipped or turned *is* that tile: it isn't stored again, and drawing on the tile in pixel mode changes those cells too, flipped to match.
+
+There are 8 ways to show a square tile. They're stored as Tiled's three flags, applied in this order:
+
+```text
+orient(tile, flags):
+    if D: swap x and y           # a diagonal flip
+    if H: mirror left-right
+    if V: mirror top-bottom
+turn a quarter clockwise = D then H
+which tile a cell shows:   for each tile, for each orientation o:
+                               if orient(tile, o) == cell: that tile, shown as o
+                           (the lowest tile, then the plainest orientation, wins)
+```
+
+## Terrains: auto-tiling
+
+Drawing a lake, a path or a wall tile by tile means picking the right edge or corner tile for every cell. A **terrain** picks them for you.
+
+![A grass layer with a water tilemap over it. A lake and a river are painted with the Water terrain, and each cell has its border only on the sides that meet grass. The Tiles panel shows the 16 terrain tiles.](images/terrain.png)
+
+A terrain is 16 tiles, one for each way a cell can join its four neighbours. The side panel shows them as a 4×4 grid of slots, each with little arms toward the sides it joins.
+
+1. Under **Terrain**, press **+** for a new one, or pick a tile and press **Make terrain from tile**. That makes 16 copies of the tile, with a border in the secondary colour on the sides that don't join, and fills the slots: a starting point to draw over in pixel mode.
+2. To use your own tiles, pick a tile, then click a slot to give it that tile. Right-click a slot to clear it.
+3. Choose the terrain in the **Terrain** list and switch to tile mode. Now the **pencil paints the terrain**: each cell you paint, and its neighbours, take the tile that fits. The **eraser** clears cells and fixes up the edges around them.
+
+Choose **None** to place single tiles again.
+
+```text
+paint terrain at cell c:
+    mark c as the terrain (or clear it, with the eraser)
+    for c and its 4 neighbours, if they're the terrain:
+        mask = above·1 + right·2 + below·4 + left·8     # neighbours that are the terrain
+        tile = terrain.tiles[mask], or if that slot is empty,
+               the filled slot agreeing with mask on the most sides
+```
+
+A cell is "the terrain" when it shows one of the terrain's tiles, so terrain cells can be painted, erased and repainted in any order. Each stroke is one undo step.
+
+Terrain tiles are kept by **Remove unused tiles**, even before any cell uses them.
+
 ## Tidy up
 
 **Image → Tilemap → Remove unused tiles** drops tiles that no cell (in any frame) shows. Unused tiles can pile up when you edit tiles in "make a new tile" mode, recolour a palette, or erase every copy of a tile.
@@ -76,7 +124,7 @@ A yellow box shows the cell under the pointer. The other drawing tools are for p
 - `level.tmj`: a [Tiled](https://www.mapeditor.org) JSON map, with one tile layer for each tilemap layer, and
 - `level-<layer>.png`: each layer's tileset as an image, 16 tiles across.
 
-Tiled maps load in Tiled itself, and in Godot, Unity, Defold, GameMaker, Phaser and most other engines, directly or through a well-known importer. Tiled numbers tiles from 1, with 0 for "no tile" (like Pixel Forge's empty tile). Each tileset's numbers start after the previous one's:
+Tiled maps load in Tiled itself, and in Godot, Unity, Defold, GameMaker, Phaser and most other engines, directly or through a well-known importer. Tiled numbers tiles from 1, with 0 for "no tile" (like Pixel Forge's empty tile). Each tileset's numbers start after the previous one's. A flipped or turned cell has Tiled's flip bits set in its number (`0x80000000` H, `0x40000000` V, `0x20000000` D), and each terrain becomes an edge **Wang set** on its tileset, so Tiled's terrain brush works with it too:
 
 ```json
 {
@@ -102,8 +150,12 @@ A tilemap layer stores its tileset with the layer, and tile 0 isn't stored:
 
 ```json
 { "name": "Ground", "visible": true, "opacity": 255, "locked": false,
-  "tileset": { "tile_w": 8, "tile_h": 8, "tiles": ["<base64 RGBA>", "…"] } }
+  "tileset": { "tile_w": 8, "tile_h": 8, "tiles": ["<base64 RGBA>", "…"],
+               "flips": true,
+               "terrains": [{ "name": "Water", "tiles": [3, 4, 5, …] }] } }
 ```
+
+A terrain's `tiles` are 16 tile numbers, by neighbour mask (0 for an empty slot).
 
 Older versions of Pixel Forge open these files as ordinary layers, with the pixels unchanged.
 

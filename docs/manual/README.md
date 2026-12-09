@@ -22,7 +22,7 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | ⌨️ | [Keyboard shortcuts](12-shortcuts.md) | Every key, on one page |
 | 🔁 | [Importing from other tools](13-importing.md) | Aseprite files, animated GIFs, sprite sheets by grid or JSON |
 | ⚙️ | [Preferences, shortcuts and pen pressure](14-preferences.md) | Autosave, undo memory, grid, checkerboard, mouse wheel, rebinding any shortcut, pen pressure |
-| 🧱 | [Tilemaps](15-tilemaps.md) | Tilemap layers, editing every copy of a tile, tile mode, Tiled export |
+| 🧱 | [Tilemaps](15-tilemaps.md) | Tilemap layers, editing every copy of a tile, tile mode, flipped and turned tiles, auto-tiling terrains, Tiled export |
 | 🧩 | [Scripting](16-scripting.md) | Rhai scripts, the `sprite` API, the examples, running scripts from the command line |
 | 🔀 | [Git and game engines](17-git-and-game-engines.md) | Text projects with readable diffs, syncing art into Godot and other engines on save |
 | 🌐 | [In the browser](18-in-the-browser.md) | The WebAssembly build: opening, saving and autosave in a browser, what's desktop only, building it |

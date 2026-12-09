@@ -65,7 +65,10 @@ Big canvases (say, a 2048×2048 tileset or a background) work like small ones. Z
 ## Save
 
 - **File → Save** (<kbd>Ctrl</kbd>+<kbd>S</kbd>) saves to the project's file. The first time, it asks where.
-- **File → Save as…** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) saves a copy under a new name, and carries on with that one.
+- **File → Save as…** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) saves a copy under a new name, and carries on with that one. Choose **Aseprite file** (or type a name ending in `.aseprite`) to save in Aseprite's format; in the browser, **File → Download as .aseprite** does the same.
+- An `.aseprite` file you open saves straight back to itself with <kbd>Ctrl</kbd>+<kbd>S</kbd>, so you and someone using Aseprite can pass the same file back and forth. (If something in it couldn't come across, such as a tilemap layer, Save asks for a new name instead, so the original isn't changed.)
+
+Everything Pixel Forge has goes into an Aseprite file: layers and groups with their blend modes, frames and durations, linked cels (still linked), cel opacity, tags, slices and the palette. Each cel is cropped to the pixels it uses and compressed, as Aseprite does. The tests save files and check them with a separate Aseprite reader, [asefile](https://crates.io/crates/asefile), as well as Pixel Forge's own.
 
 Saving is **atomic**: the new file is written alongside the old one and only swapped in once it's complete, so a crash or full disk mid-save never leaves you with a broken file.
 

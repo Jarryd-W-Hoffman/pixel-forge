@@ -48,6 +48,9 @@ Options:
   --write-icons DIR    write the app icon as PNGs (16 to 512 px) into DIR
   --export ...         export files without a window (see below)
   --script ...         run a script on a file without a window (see below)
+  --layout text|packed FILE.pxf ...
+                       rewrite projects as text (readable git diffs) or
+                       packed (small)
 
 ";
 
@@ -60,6 +63,7 @@ enum Command {
     WriteIcons(std::path::PathBuf),
     Export(cli::Export),
     Script(cli::ScriptJob),
+    Layout(io::PxfLayout, Vec<std::path::PathBuf>),
     Error(String),
 }
 
@@ -79,6 +83,17 @@ fn parse_args(args: &[std::ffi::OsString]) -> Command {
             Ok(j) => Command::Script(j),
             Err(e) => Command::Error(e),
         },
+        Some("--layout") => {
+            let layout = match args.get(1).and_then(|a| a.to_str()) {
+                Some("text") => io::PxfLayout::Text,
+                Some("packed") => io::PxfLayout::Packed,
+                _ => return Command::Error("--layout needs text or packed".into()),
+            };
+            if args.len() < 3 {
+                return Command::Error("--layout needs one or more .pxf files".into());
+            }
+            Command::Layout(layout, args[2..].iter().map(Into::into).collect())
+        }
         Some(a) if a.starts_with('-') && a.len() > 1 => {
             Command::Error(format!("unknown option {a} (try --help)"))
         }
@@ -115,6 +130,18 @@ fn main() -> eframe::Result {
                 std::process::exit(1);
             }
             return Ok(());
+        }
+        Command::Layout(layout, files) => {
+            let mut failed = false;
+            for f in files {
+                if let Err(e) = io::load_pxf(&f).and_then(|d| io::save_pxf_as(&f, &d, layout)) {
+                    eprintln!("pixel-forge: {}: {e}", f.display());
+                    failed = true;
+                } else {
+                    println!("{}", f.display());
+                }
+            }
+            std::process::exit(i32::from(failed));
         }
         Command::Error(e) => {
             eprintln!("pixel-forge: {e}");
@@ -161,5 +188,14 @@ mod tests {
         assert!(matches!(parse(&["--frobnicate"]), Command::Error(_)));
         assert!(matches!(parse(&["--export", "a.pxf"]), Command::Export(_)));
         assert!(matches!(parse(&["--export"]), Command::Error(_)));
+        assert_eq!(
+            parse(&["--layout", "text", "a.pxf", "b.pxf"]),
+            Command::Layout(io::PxfLayout::Text, vec!["a.pxf".into(), "b.pxf".into()])
+        );
+        assert!(matches!(
+            parse(&["--layout", "zip", "a.pxf"]),
+            Command::Error(_)
+        ));
+        assert!(matches!(parse(&["--layout", "packed"]), Command::Error(_)));
     }
 }

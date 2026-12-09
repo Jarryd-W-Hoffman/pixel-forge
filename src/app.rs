@@ -464,13 +464,27 @@ impl App {
                 if ui.add(self.item("Save as…", Action::SaveAs)).clicked() {
                     self.save_as();
                 }
-                let has_tiles = self.doc.layers.iter().any(|l| l.tileset.is_some());
+                let layout = self.layout();
+                let mut text = layout == Some(crate::io::PxfLayout::Text);
                 if ui
-                    .add_enabled(has_tiles, egui::Button::new("Export tilemap (Tiled)…"))
-                    .on_disabled_hover_text("Needs a tilemap layer (Image → Tilemap)")
-                    .clicked()
+                    .add_enabled(
+                        layout.is_some(),
+                        egui::Checkbox::new(&mut text, "Save as text"),
+                    )
+                    .on_hover_text(
+                        "Plain text with pixels as rows, so git shows which rows changed. \
+                         Off: smaller, packed files.",
+                    )
+                    .on_disabled_hover_text(
+                        "Save the file first (Preferences sets new files' layout)",
+                    )
+                    .changed()
                 {
-                    self.export_tilemap();
+                    self.set_layout(if text {
+                        crate::io::PxfLayout::Text
+                    } else {
+                        crate::io::PxfLayout::Packed
+                    });
                 }
                 if ui.add(self.item("Close tab", Action::CloseTab)).clicked() {
                     self.request(Pending::CloseTab);
@@ -488,6 +502,14 @@ impl App {
                     .clicked()
                 {
                     self.dialog = Some(self.export_dialog());
+                }
+                let has_tiles = self.doc.layers.iter().any(|l| l.tileset.is_some());
+                if ui
+                    .add_enabled(has_tiles, egui::Button::new("Export tilemap (Tiled)…"))
+                    .on_disabled_hover_text("Needs a tilemap layer (Image → Tilemap)")
+                    .clicked()
+                {
+                    self.export_tilemap();
                 }
                 ui.separator();
                 if ui

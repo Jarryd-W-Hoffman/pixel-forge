@@ -35,6 +35,12 @@ impl App {
                 ui.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
             match &mut dialog {
                 Dialog::Unsaved(action) => unsaved_ui(self, ui, action.clone(), enter, esc),
+                Dialog::Adjust {
+                    adj,
+                    target,
+                    original,
+                    shown,
+                } => crate::adjust::adjust_ui(self, ui, (adj, target, original, shown), enter, esc),
                 Dialog::NewDocument { width, height } => {
                     new_ui(self, ui, width, height, enter, esc)
                 }

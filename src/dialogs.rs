@@ -13,7 +13,7 @@ use crate::transform::{OutlinePlace, OutlineShape, Resample};
 const PRESETS: [u32; 6] = [16, 32, 48, 64, 128, 256];
 
 /// What a dialog decided this frame.
-enum Choice {
+pub(crate) enum Choice {
     /// Still open.
     Keep,
     /// Done (any action has already run).
@@ -43,7 +43,12 @@ impl App {
                     height,
                     anchor,
                 } => resize_ui(self, ui, width, height, anchor, enter, esc),
-                Dialog::Recover(_) => recover_ui(ui, enter, esc),
+                Dialog::Recover(found) => recover_ui(ui, found.len(), enter, esc),
+                Dialog::Preferences {
+                    page,
+                    recording,
+                    filter,
+                } => crate::prefs::prefs_ui(self, ui, page, recording, filter, esc),
                 Dialog::About => about_ui(ui, enter, esc),
                 Dialog::ImportSheet {
                     path,
@@ -86,10 +91,10 @@ impl App {
             }
         });
         match (modal.inner, dialog) {
-            (Choice::Recover, Dialog::Recover(r)) => self.recover(*r),
+            (Choice::Recover, Dialog::Recover(found)) => self.recover(found),
             (Choice::Discard, _) => {
                 if let Some(st) = &self.storage {
-                    settings::clear_autosave(st);
+                    settings::clear_all_autosaves(st);
                 }
             }
             // an action may have opened a different dialog: don't clobber it
@@ -101,10 +106,10 @@ impl App {
 
 fn unsaved_ui(app: &mut App, ui: &mut egui::Ui, action: Pending, enter: bool, esc: bool) -> Choice {
     let before = match action {
-        Pending::New => "starting a new canvas",
-        Pending::Open(_) => "opening another file",
-        Pending::ImportSheet { .. } => "importing a sprite sheet",
+        Pending::CloseTab => "closing it",
         Pending::Quit => "quitting",
+        // these open new tabs and never ask
+        Pending::New | Pending::Open(_) | Pending::ImportSheet { .. } => "going on",
     };
     ui.heading(format!("Save changes to “{}”?", app.name));
     ui.add_space(4.0);
@@ -122,7 +127,7 @@ fn unsaved_ui(app: &mut App, ui: &mut egui::Ui, action: Pending, enter: bool, es
             choice = Choice::Close;
         }
         if ui.button("Don't save").clicked() {
-            app.run(action.clone());
+            app.discard_and_run(action.clone());
             choice = Choice::Close;
         }
         if ui.button("Cancel").clicked() || esc {
@@ -960,13 +965,20 @@ fn about_ui(ui: &mut egui::Ui, enter: bool, esc: bool) -> Choice {
     }
 }
 
-fn recover_ui(ui: &mut egui::Ui, enter: bool, esc: bool) -> Choice {
+fn recover_ui(ui: &mut egui::Ui, files: usize, enter: bool, esc: bool) -> Choice {
     ui.heading("Recover unsaved work?");
     ui.add_space(4.0);
-    ui.label(
+    ui.label(if files == 1 {
         "Pixel Forge didn't close cleanly last time. \
-         An autosave of your unsaved work is available.",
-    );
+         An autosave of your unsaved work is available."
+            .to_string()
+    } else {
+        format!(
+            "Pixel Forge didn't close cleanly last time. \
+             Autosaves of {files} files with unsaved work are available; \
+             each opens in its own tab."
+        )
+    });
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {

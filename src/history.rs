@@ -134,6 +134,11 @@ impl History {
         }
     }
 
+    /// Change how much memory the history may use (from the next step on).
+    pub fn set_budget(&mut self, budget: usize) {
+        self.budget = budget;
+    }
+
     fn bytes(&self) -> usize {
         self.undo
             .iter()

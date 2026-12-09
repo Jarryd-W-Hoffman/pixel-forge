@@ -10,8 +10,9 @@ use crate::raster::Point;
 use crate::selection::Sel;
 use crate::tools::{Mirror, Tool};
 
-pub const ZOOM_LEVELS: [f32; 14] = [
-    1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0, 64.0, 96.0, 128.0,
+pub const ZOOM_LEVELS: [f32; 18] = [
+    0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0, 64.0,
+    96.0, 128.0,
 ];
 
 /// Pan/zoom state. `pan` is the offset of the canvas centre from the
@@ -72,6 +73,24 @@ impl Tiled {
     }
 }
 
+/// "1600%", or "12.5%" when zoomed out.
+pub fn zoom_label(zoom: f32) -> String {
+    let pc = zoom * 100.0;
+    if pc.fract() == 0.0 {
+        format!("{pc:.0}%")
+    } else {
+        format!("{pc:.2}%").trim_end_matches('0').to_string()
+    }
+}
+
+/// Nearest-neighbour when zoomed in (crisp pixels), smoothed when zoomed
+/// out past 100% so big canvases don't shimmer.
+const CANVAS_TEXTURE: TextureOptions = TextureOptions {
+    magnification: egui::TextureFilter::Nearest,
+    minification: egui::TextureFilter::Linear,
+    ..TextureOptions::NEAREST
+};
+
 pub struct View {
     pub zoom: f32,
     pub pan: Vec2,
@@ -105,7 +124,7 @@ impl View {
             .iter()
             .copied()
             .rfind(|l| *l <= z)
-            .unwrap_or(1.0);
+            .unwrap_or(ZOOM_LEVELS[0]);
         self.pan = Vec2::ZERO;
     }
 
@@ -141,27 +160,43 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 .iter()
                 .map(|e| match e {
                     egui::Event::MouseWheel { unit, delta, .. } => match unit {
-                        egui::MouseWheelUnit::Point => delta.y,
-                        egui::MouseWheelUnit::Line => delta.y * WHEEL_NOTCH,
-                        egui::MouseWheelUnit::Page => delta.y * WHEEL_NOTCH * 4.0,
+                        egui::MouseWheelUnit::Point => *delta,
+                        egui::MouseWheelUnit::Line => *delta * WHEEL_NOTCH,
+                        egui::MouseWheelUnit::Page => *delta * WHEEL_NOTCH * 4.0,
                     },
-                    _ => 0.0,
+                    _ => Vec2::ZERO,
                 })
-                .sum::<f32>(),
+                .fold(Vec2::ZERO, |a, b| a + b),
             i.key_down(egui::Key::Space),
             i.pointer.secondary_down(),
             i.modifiers,
         )
     });
+    // pen pressure arrives with touch events, from pens and screens that
+    // report it
+    ui.input(|i| {
+        for e in &i.events {
+            if let egui::Event::Touch { phase, force, .. } = e {
+                app.pressure = match phase {
+                    egui::TouchPhase::End | egui::TouchPhase::Cancel => None,
+                    _ => *force,
+                };
+            }
+        }
+    });
     let hover = response.hover_pos();
-    if let Some(pos) = hover {
+    let zooms = app.settings.prefs.wheel_zooms || mods.command;
+    if let (Some(pos), true) = (hover, zooms) {
         // accumulate so touchpads (many tiny deltas) don't zoom too fast
-        app.view.wheel += scroll;
+        app.view.wheel += scroll.y;
         while app.view.wheel.abs() >= WHEEL_NOTCH {
             let dir = app.view.wheel.signum();
             app.view.step(viewport, pos, dir as i32);
             app.view.wheel -= dir * WHEEL_NOTCH;
         }
+    }
+    if hover.is_some() && !zooms {
+        app.view.pan += scroll;
     }
     let panning = response.dragged_by(PointerButton::Middle)
         || (response.dragged_by(PointerButton::Primary) && (space || app.tool == Tool::Pan));
@@ -208,30 +243,42 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
     // --- rendering ------------------------------------------------------
     let ctx = ui.ctx().clone();
+    let onion = app.onion && !app.playback.playing;
     if app.dirty || app.texture.is_none() {
-        let onion = app.onion && !app.playback.playing;
         let px = crate::anim::onion_composite(&app.doc, app.frame, onion, true);
         app.image_filled.clear();
         let bytes: Vec<u8> = px.iter().flatten().copied().collect();
         let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &bytes);
         match &mut app.texture {
-            Some(t) => t.set(img, TextureOptions::NEAREST),
-            None => app.texture = Some(ctx.load_texture("canvas", img, TextureOptions::NEAREST)),
+            Some(t) => t.set(img, CANVAS_TEXTURE),
+            None => app.texture = Some(ctx.load_texture("canvas", img, CANVAS_TEXTURE)),
         }
         app.dirty = false;
+        app.damage = None;
+    } else if let (Some([x0, y0, x1, y1]), Some(t)) = (app.damage.take(), &mut app.texture) {
+        // only what the brush touched since the last frame
+        let (rw, rh) = (x1 - x0 + 1, y1 - y0 + 1);
+        let px = crate::anim::onion_region(&app.doc, app.frame, onion, true, [x0, y0, rw, rh]);
+        let bytes: Vec<u8> = px.iter().flatten().copied().collect();
+        let img = egui::ColorImage::from_rgba_unmultiplied([rw as usize, rh as usize], &bytes);
+        t.set_partial([x0 as usize, y0 as usize], img, CANVAS_TEXTURE);
     }
-    let checker = app.checker.get_or_insert_with(|| {
-        let a = [58, 58, 66, 255];
-        let b = [74, 74, 84, 255];
+    let style = app.settings.prefs.checker;
+    if app.checker.as_ref().is_some_and(|(c, _)| *c != style) {
+        app.checker = None;
+    }
+    let (_, checker) = app.checker.get_or_insert_with(|| {
+        let [a, b] = style.colours();
         let bytes: Vec<u8> = [a, b, b, a].concat();
-        ctx.load_texture(
+        let tex = ctx.load_texture(
             "checker",
             egui::ColorImage::from_rgba_unmultiplied([2, 2], &bytes),
             TextureOptions {
                 wrap_mode: TextureWrapMode::Repeat,
                 ..TextureOptions::NEAREST
             },
-        )
+        );
+        (style, tex)
     });
 
     painter.rect_filled(viewport, 0.0, Color32::from_gray(28));
@@ -261,7 +308,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         }
         painter.image(t.id(), canvas, uv, Color32::WHITE);
     }
-    if app.show_grid && app.view.zoom >= 6.0 {
+    if app.show_grid && app.view.zoom >= app.settings.prefs.grid_from {
         draw_grid(&painter, viewport, canvas, app.view.zoom, w, h);
     }
     painter.rect_stroke(
@@ -301,7 +348,23 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
     // selection marquee
     if let Some(sel) = &app.selection {
-        draw_marquee(&painter, canvas, app.view.zoom, sel, ui.input(|i| i.time));
+        let outline = sel.mask.is_some().then(|| {
+            let key = sel.key();
+            if app.outline_cache.as_ref().is_none_or(|(k, _)| *k != key) {
+                app.outline_cache = Some((key, sel.outline()));
+            }
+            &app.outline_cache.as_ref().expect("just filled").1
+        });
+        let time = ui.input(|i| i.time);
+        draw_marquee(
+            &painter,
+            viewport,
+            canvas,
+            app.view.zoom,
+            sel,
+            outline,
+            time,
+        );
         ctx.request_repaint_after(std::time::Duration::from_millis(80));
     }
     // the lasso being drawn
@@ -321,7 +384,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     // brush outline preview
     let brush_at = raw_hover.filter(|_| app.hover_px.is_some());
     if let (Some(p), true) = (brush_at, app.tool.uses_brush() && !space) {
-        let s = app.opts.brush.max(1) as i32;
+        let s = app.brush_size().max(1) as i32;
         let off = (s - 1) / 2;
         let min = canvas.min + Vec2::new((p.0 - off) as f32, (p.1 - off) as f32) * app.view.zoom;
         let r = Rect::from_min_size(min, Vec2::splat(s as f32 * app.view.zoom));
@@ -353,13 +416,25 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 }
 
 /// Marching-ants outline around a selection.
-fn draw_marquee(painter: &Painter, canvas: Rect, zoom: f32, sel: &Sel, time: f64) {
-    if sel.mask.is_some() {
+fn draw_marquee(
+    painter: &Painter,
+    viewport: Rect,
+    canvas: Rect,
+    zoom: f32,
+    sel: &Sel,
+    outline: Option<&Vec<(Point, Point)>>,
+    time: f64,
+) {
+    if let Some(edges) = outline {
         // any shape: each pixel edge, alternating black and white in
         // steps that march along with time
         let phase = (time * 6.0) as i32;
         let at = |p: Point| canvas.min + Vec2::new(p.0 as f32, p.1 as f32) * zoom;
-        for (a, b) in sel.outline() {
+        let view = viewport.expand(2.0);
+        for &(a, b) in edges {
+            if !view.intersects(Rect::from_two_pos(at(a), at(b))) {
+                continue;
+            }
             let white = (a.0 + a.1 + phase).rem_euclid(2) == 0;
             let colour = if white {
                 Color32::WHITE

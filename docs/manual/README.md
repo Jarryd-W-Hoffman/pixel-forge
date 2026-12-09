@@ -9,7 +9,7 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | | Page | What's in it |
 | --- | --- | --- |
 | 🎨 | [Getting started](01-getting-started.md) | Installing, a tour of the window, your first sprite |
-| 💾 | [Projects and files](02-projects-and-files.md) | New canvases, saving and opening, importing PNGs, resizing, autosave and recovery, the `.pxf` format |
+| 💾 | [Projects and files](02-projects-and-files.md) | Tabs, new canvases, saving and opening, importing PNGs, resizing, autosave and recovery, the `.pxf` format |
 | 🔍 | [The canvas](03-canvas.md) | Zooming, panning, fitting, the pixel grid, tiled preview, transparency, the status bar |
 | ✏️ | [Drawing](04-drawing.md) | Pencil and eraser, brush sizes, pixel-perfect strokes, the eyedropper |
 | 🔷 | [Fills and shapes](05-fills-and-shapes.md) | Fill with tolerance, dithered gradients, lines, rectangles and ellipses, Shift to constrain |
@@ -21,6 +21,7 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | 📤 | [Exporting](11-exporting.md) | PNGs at 1× to 16×, animated GIFs, sprite sheets, batch export from the command line |
 | ⌨️ | [Keyboard shortcuts](12-shortcuts.md) | Every key, on one page |
 | 🔁 | [Importing from other tools](13-importing.md) | Aseprite files, animated GIFs, sprite sheets by grid or JSON |
+| ⚙️ | [Preferences, shortcuts and pen pressure](14-preferences.md) | Autosave, undo memory, grid, checkerboard, mouse wheel, rebinding any shortcut, pen pressure |
 
 ## Conventions
 

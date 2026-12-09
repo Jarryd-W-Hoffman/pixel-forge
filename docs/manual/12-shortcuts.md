@@ -2,6 +2,8 @@
 
 `Ctrl` means <kbd>⌘</kbd> on macOS. Tool keys work whenever you aren't typing in a text field.
 
+These are the defaults. Almost every one can be changed in **File → Preferences… → Shortcuts** (<kbd>Ctrl</kbd>+<kbd>,</kbd>); see [Preferences](14-preferences.md#shortcuts). Menus and tooltips always show the keys in use.
+
 ## Tools
 
 | Key | Tool | Key | Tool |
@@ -49,6 +51,9 @@
 | <kbd>Ctrl</kbd>+<kbd>O</kbd> | Open a project or PNG |
 | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Save as |
+| <kbd>Ctrl</kbd>+<kbd>W</kbd> | Close the tab |
+| <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> | Next / previous tab |
+| <kbd>Ctrl</kbd>+<kbd>,</kbd> | Preferences |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Redo |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Export PNG at the last scale |
@@ -69,3 +74,7 @@
 | Middle-drag, or <kbd>Space</kbd>+drag | Pan |
 | <kbd>0</kbd> | Fit the canvas to the window |
 | <kbd>#</kbd> | Show / hide the pixel grid |
+
+## Fixed
+
+A few keys can't be changed: the arrow keys (nudging a selection), <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd> (they come from the system clipboard), <kbd>Space</kbd>+drag, <kbd>Alt</kbd>+click to pick a colour, and <kbd>Shift</kbd> / <kbd>Alt</kbd> while drawing or selecting.

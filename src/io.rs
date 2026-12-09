@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use crate::document::{Cel, Direction, Document, Frame, LayerInfo, Rgba, Tag};
 
 /// Largest canvas side Pixel Forge creates, opens or imports.
-pub const MAX_SIZE: u32 = 1024;
+pub const MAX_SIZE: u32 = 4096;
 const FORMAT: &str = "pixel-forge";
 const VERSION: u32 = 2;
 

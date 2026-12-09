@@ -40,7 +40,16 @@ impl Op {
     }
 }
 
+/// Identifies a selection cheaply (its box and which mask it shares), to
+/// tell when a cached outline is stale.
+pub type SelKey = (i32, i32, i32, i32, usize);
+
 impl Sel {
+    pub fn key(&self) -> SelKey {
+        let mask = self.mask.as_ref().map_or(0, |m| m.as_ptr() as usize);
+        (self.x, self.y, self.w, self.h, mask)
+    }
+
     pub fn rect(x: i32, y: i32, w: i32, h: i32) -> Self {
         Self {
             x,

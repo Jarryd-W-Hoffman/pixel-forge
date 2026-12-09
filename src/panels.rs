@@ -60,7 +60,9 @@ impl App {
         ui.add_space(2.0);
         self.timeline_actions(ui);
         ui.add_space(4.0);
-        self.refresh_filled();
+        if self.dirty || self.damage.is_some() || self.image_filled.is_empty() {
+            self.refresh_filled();
+        }
         egui::ScrollArea::vertical()
             .id_salt("timeline-v")
             .auto_shrink([false, false])
@@ -669,10 +671,14 @@ impl App {
 
     /// Show the preview window, if open.
     pub fn preview_window(&mut self, ctx: &egui::Context) {
+        let now = ctx.input(|i| i.time);
+        if std::mem::take(&mut self.preview_stale) && self.preview.is_some() {
+            // another tab: preview its document instead
+            self.preview = Some(Preview::new(self, now));
+        }
         let Some(mut p) = self.preview.take() else {
             return;
         };
-        let now = ctx.input(|i| i.time);
         // follow the loop chosen in the timeline
         let seq = anim::sequence(&self.doc, self.loop_tag());
         if seq != p.playback.sequence {
@@ -730,7 +736,7 @@ impl App {
                 if let Some(checker) = &self.checker {
                     let uv =
                         Rect::from_min_max(Pos2::ZERO, Pos2::new(size.x / 16.0, size.y / 16.0));
-                    ui.painter().image(checker.id(), rect, uv, Color32::WHITE);
+                    ui.painter().image(checker.1.id(), rect, uv, Color32::WHITE);
                 }
                 if let Some(t) = &p.texture {
                     let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));

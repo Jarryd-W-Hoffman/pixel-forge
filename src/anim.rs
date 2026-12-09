@@ -23,6 +23,52 @@ fn tinted(p: Rgba, tint: Rgba) -> Rgba {
 /// The canvas image with onion skinning: faint, tinted ghosts of the
 /// previous and next frames under the current one. With one frame (or
 /// onion skin off) this is just `doc.composite(frame)`.
+/// [`onion_composite`] for just the pixels in `rect` (x, y, w, h), row by
+/// row: what the canvas re-uploads while you paint.
+pub fn onion_region(
+    doc: &Document,
+    frame: usize,
+    onion: bool,
+    wrap: bool,
+    rect: [u32; 4],
+) -> Vec<Rgba> {
+    let [x0, y0, rw, rh] = rect;
+    let n = doc.frames.len();
+    let neighbours: Vec<(usize, Rgba)> = if onion && n > 1 {
+        [(-1isize, ONION_PREV), (1, ONION_NEXT)]
+            .into_iter()
+            .filter_map(|(offset, tint)| {
+                let i = frame as isize + offset;
+                let i = if (0..n as isize).contains(&i) {
+                    i as usize
+                } else if wrap {
+                    i.rem_euclid(n as isize) as usize
+                } else {
+                    return None;
+                };
+                (i != frame).then_some((i, tint))
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut out = Vec::with_capacity((rw * rh) as usize);
+    for y in y0..y0 + rh {
+        for x in x0..x0 + rw {
+            let i = (y * doc.width + x) as usize;
+            let mut px = TRANSPARENT;
+            for (f, tint) in &neighbours {
+                let src = doc.composite_at(*f, i);
+                if src[3] > 0 {
+                    px = blend(px, tinted(src, *tint), ONION_ALPHA);
+                }
+            }
+            out.push(blend(px, doc.composite_at(frame, i), 255));
+        }
+    }
+    out
+}
+
 pub fn onion_composite(doc: &Document, frame: usize, onion: bool, wrap: bool) -> Vec<Rgba> {
     let current = doc.composite(frame);
     let n = doc.frames.len();
@@ -213,5 +259,33 @@ mod tests {
         d.remove_frame(2);
         p.advance(&d, 0.0);
         assert!(!p.playing);
+    }
+
+    #[test]
+    fn regions_match_the_whole_composite() {
+        let mut d = Document::new(5, 4);
+        d.add_frame(1);
+        d.add_frame(2);
+        for (f, i) in [(0, 3), (1, 7), (2, 7), (2, 18)] {
+            let img = d.cel(f, 0).image;
+            d.images[img][i] = [200, 40, 90, 255];
+        }
+        for onion in [false, true] {
+            let whole = onion_composite(&d, 1, onion, true);
+            let part = onion_region(&d, 1, onion, true, [1, 1, 3, 3]);
+            for y in 0..3 {
+                for x in 0..3 {
+                    let i = ((y + 1) * 5 + x + 1) as usize;
+                    assert_eq!(
+                        part[(y * 3 + x) as usize],
+                        whole[i],
+                        "onion {onion} at {x},{y}"
+                    );
+                }
+            }
+            for i in 0..20 {
+                assert_eq!(d.composite_at(1, i), d.composite(1)[i]);
+            }
+        }
     }
 }

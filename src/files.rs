@@ -11,11 +11,12 @@ use crate::history::Edit;
 use crate::settings::{self, Recovery};
 use crate::{io, palette};
 
-/// Something that replaces or closes the document, and so may need the
-/// unsaved-changes prompt first.
+/// Something done to the documents. Closing a tab or quitting may need
+/// the unsaved-changes prompt first; the rest open new tabs.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pending {
     New,
+    CloseTab,
     Open(Option<PathBuf>),
     /// Import a sprite sheet, cut by a grid (or by its JSON when `None`).
     ImportSheet {
@@ -36,7 +37,15 @@ pub enum Dialog {
         height: u32,
         anchor: (u8, u8),
     },
-    Recover(Box<Recovery>),
+    /// Autosaves found at startup, one per tab that had unsaved work.
+    Recover(Vec<Recovery>),
+    Preferences {
+        page: PrefsPage,
+        /// The shortcut waiting for a key press.
+        recording: Option<crate::keymap::Action>,
+        /// Only list shortcuts whose name contains this.
+        filter: String,
+    },
     ExportAnimation {
         gif: bool,
         scale: u32,
@@ -95,6 +104,12 @@ pub enum Dialog {
     About,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrefsPage {
+    General,
+    Shortcuts,
+}
+
 /// A downloaded Lospec palette (name, author, colours), or why not.
 pub type LospecResult = Result<(String, String, Vec<crate::document::Rgba>), String>;
 
@@ -149,7 +164,7 @@ impl App {
         self.autosaved_revision = self.revision;
         self.dirty_since = None;
         if let Some(st) = &self.storage {
-            settings::clear_autosave(st);
+            settings::clear_autosave(st, &crate::tabs::slot(self.tab_id));
         }
     }
 
@@ -175,15 +190,26 @@ impl App {
         self.mark_saved();
     }
 
-    /// Run `action`, asking to save first if there are unsaved changes.
+    /// Run `action`, asking to save first if it would close a tab with
+    /// unsaved changes.
     pub fn request(&mut self, action: Pending) {
         self.cancel_gesture();
         self.commit_floating();
-        if self.modified {
+        let closes = matches!(action, Pending::CloseTab | Pending::Quit);
+        if closes && self.modified {
             self.dialog = Some(Dialog::Unsaved(action));
         } else {
             self.run(action);
         }
+    }
+
+    /// "Don't save": drop this tab's changes, then carry on.
+    pub fn discard_and_run(&mut self, action: Pending) {
+        self.modified = false;
+        if let Some(st) = &self.storage {
+            settings::clear_autosave(st, &crate::tabs::slot(self.tab_id));
+        }
+        self.run(action);
     }
 
     /// Carry out an action once any unsaved changes are dealt with.
@@ -195,6 +221,7 @@ impl App {
                     height: self.doc.height,
                 });
             }
+            Pending::CloseTab => self.close_tab_now(),
             Pending::Open(Some(path)) => self.open_path(&path),
             Pending::Open(None) => {
                 let picked = rfd::FileDialog::new()
@@ -219,15 +246,21 @@ impl App {
                 match result {
                     Ok(doc) => {
                         let n = doc.frames.len();
-                        self.set_document(doc, None, display_name(&path));
+                        self.open_tab(doc, None, display_name(&path));
                         self.notify(format!("Imported {n} frames from {}", path.display()));
                     }
                     Err(e) => self.notify(format!("Couldn't import {}: {e}", path.display())),
                 }
             }
             Pending::Quit => {
+                // ask about each tab with unsaved work in turn
+                if let Some(i) = self.first_modified_tab() {
+                    self.switch_tab(i);
+                    self.dialog = Some(Dialog::Unsaved(Pending::Quit));
+                    return;
+                }
                 if let Some(st) = &self.storage {
-                    settings::clear_autosave(st);
+                    settings::clear_all_autosaves(st);
                 }
                 self.close_now = true;
             }
@@ -238,11 +271,16 @@ impl App {
         let (w, h) = (width.clamp(1, io::MAX_SIZE), height.clamp(1, io::MAX_SIZE));
         let mut doc = Document::new(w, h);
         doc.palette = self.doc.palette.clone(); // your palette carries over
-        self.set_document(doc, None, "Untitled".into());
+        self.open_tab(doc, None, "Untitled".into());
     }
 
     /// Open a `.pxf` project, or import any other image as a new document.
     pub fn open_path(&mut self, path: &Path) {
+        if let Some(i) = self.tab_with(path) {
+            self.switch_tab(i);
+            self.notify(format!("{} is already open", path.display()));
+            return;
+        }
         match crate::import::open_any(path) {
             Ok(mut loaded) => {
                 if !loaded.own_palette {
@@ -250,7 +288,7 @@ impl App {
                 }
                 // anything but a project has no file of ours yet: Save asks where
                 let file = loaded.project.then(|| path.to_path_buf());
-                self.set_document(loaded.doc, file, display_name(path));
+                self.open_tab(loaded.doc, file, display_name(path));
                 self.remember(path);
                 if loaded.warnings.is_empty() {
                     self.notify(format!("Opened {}", path.display()));
@@ -362,26 +400,42 @@ impl App {
         self.dirty = true;
     }
 
-    pub fn recover(&mut self, r: Recovery) {
-        let name = r
-            .path
-            .as_deref()
-            .map(display_name)
-            .unwrap_or_else(|| "Untitled".into());
-        self.set_document(r.doc, r.path, name);
-        // still unsaved: the autosave isn't the user's file
-        self.mark_modified();
-        self.notify("Recovered unsaved work");
+    /// Reopen autosaved work, each file in its own tab.
+    pub fn recover(&mut self, found: Vec<Recovery>) {
+        let n = found.len();
+        for r in found {
+            let name = r
+                .path
+                .as_deref()
+                .map(display_name)
+                .unwrap_or_else(|| "Untitled".into());
+            self.open_tab(r.doc, r.path, name);
+            // carry on in the same autosave slot: it's this tab's now
+            if let Some(st) = &self.storage {
+                settings::clear_autosave(st, &crate::tabs::slot(self.tab_id));
+            }
+            self.tab_id =
+                u64::from_str_radix(&r.slot, 16).unwrap_or_else(|_| crate::tabs::fresh_id());
+            // still unsaved: the autosave isn't the user's file
+            self.mark_modified();
+        }
+        self.notify(if n == 1 {
+            "Recovered unsaved work".to_string()
+        } else {
+            format!("Recovered unsaved work in {n} tabs")
+        });
     }
 
-    /// Write an autosave a minute after the first unsaved change.
+    /// Write an autosave a while (a minute, unless changed in Preferences)
+    /// after the first unsaved change.
     pub fn tick_autosave(&mut self, ctx: &egui::Context) {
-        if self.revision == self.autosaved_revision || self.storage.is_none() {
+        let every = self.settings.prefs.autosave_secs;
+        if self.revision == self.autosaved_revision || self.storage.is_none() || every == 0 {
             return;
         }
         let now = ctx.input(|i| i.time);
         let since = *self.dirty_since.get_or_insert(now);
-        let wait = settings::AUTOSAVE_SECS - (now - since);
+        let wait = every as f64 - (now - since);
         if wait > 0.0 {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
             return;
@@ -389,13 +443,7 @@ impl App {
         if self.gesture.is_some() {
             return; // wait for the stroke to finish
         }
-        if let Some(st) = &self.storage {
-            if let Err(e) = settings::write_autosave(st, &self.doc, self.path.as_deref()) {
-                self.notify(format!("Autosave failed: {e}"));
-            }
-        }
-        self.autosaved_revision = self.revision;
-        self.dirty_since = None;
+        self.autosave_now();
     }
 
     pub fn load_palette(&mut self) {
@@ -513,14 +561,15 @@ mod tests {
     }
 
     #[test]
-    fn unsaved_changes_prompt_before_new() {
+    fn new_never_asks_it_opens_a_tab() {
         let mut a = app_with_storage("prompt");
+        scribble(&mut a);
         a.request(Pending::New);
         assert!(matches!(a.dialog, Some(Dialog::NewDocument { .. })));
         a.dialog = None;
-        scribble(&mut a);
-        a.request(Pending::New);
-        assert!(matches!(a.dialog, Some(Dialog::Unsaved(Pending::New))));
+        a.new_document(8, 8);
+        assert_eq!(a.tabs.len(), 2, "the scribble keeps its own tab");
+        assert!(a.first_modified_tab().is_some());
     }
 
     #[test]
@@ -534,8 +583,8 @@ mod tests {
     fn new_document_resets_state() {
         let mut a = app_with_storage("new");
         scribble(&mut a);
-        a.new_document(64, 2000);
-        assert_eq!((a.doc.width, a.doc.height), (64, io::MAX_SIZE));
+        a.new_document(64, 9000);
+        assert_eq!((a.doc.width, a.doc.height), (64, io::MAX_SIZE), "capped");
         assert!(!a.history.can_undo());
         assert!(!a.modified);
         assert_eq!(a.name, "Untitled");
@@ -558,10 +607,11 @@ mod tests {
         let mut a = app_with_storage("recover");
         scribble(&mut a);
         let st = a.storage.clone().unwrap();
-        settings::write_autosave(&st, &a.doc, None).unwrap();
-        let r = settings::read_autosave(&st).unwrap();
+        settings::write_autosave(&st, "1f", &a.doc, None).unwrap();
+        let r = settings::read_autosaves(&st);
         let mut b = app_with_storage("recover-2");
         b.recover(r);
+        assert_eq!(b.tab_id, 0x1f, "keeps autosaving in the same slot");
         assert_eq!(b.doc, a.doc);
         assert!(b.modified, "recovered work still needs saving");
     }

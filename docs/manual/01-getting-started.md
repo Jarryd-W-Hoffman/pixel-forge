@@ -59,19 +59,21 @@ On Linux, if the build complains about Wayland or xkbcommon, install the develop
 flowchart LR
     subgraph Window
         direction LR
-        T["Tool strip<br/>9 tools, one key each"]
+        T["Tool strip<br/>12 tools, one key each"]
         C["Canvas<br/>zoom, pan, grid"]
         S["Side panel<br/>colours, palette,<br/>tool options"]
     end
-    M["Menu bar: File · Edit · Image · View"] --- Window
+    M["Menu bar: File · Edit · Image · View"] --- Tabs["Tabs: one per open file"]
+    Tabs --- Window
     Window --- F["Timeline: layers × frames, tags, playback, onion skin"]
     F --- B["Status bar: pixel · colour · size · zoom · tool · layer · frame · messages"]
 ```
 
 | Area | What it's for |
 | --- | --- |
-| **Menu bar** | **File** (new, open, save, export PNG or animation, quit), **Edit** (undo, clipboard, selection), **Image** (flip, canvas size, palette), **View** (grid, fit, preview window), **Help** (about, the main shortcuts). |
-| **Tool strip** | The nine tools, top to bottom: pencil, eraser, fill, line, rectangle, ellipse, eyedropper, select, pan. Rest the pointer on one to see its name and key. |
+| **Menu bar** | **File** (new, open, save, close tab, export PNG or animation, preferences, quit), **Edit** (undo, clipboard, selection, replace colour), **Image** (flip, rotate, outline, canvas size, colour mode, palette), **View** (grid, fit, tiled preview, preview window), **Help** (about, the main shortcuts). |
+| **Tabs** | One for each open file, with a dot (`slime •`) on any that has unsaved changes. See [Tabs](02-projects-and-files.md#tabs). |
+| **Tool strip** | The twelve tools, top to bottom: pencil, eraser, fill, gradient, line, rectangle, ellipse, eyedropper, select, lasso, magic wand, pan. Rest the pointer on one to see its name and key. |
 | **Canvas** | Your image, with a checkerboard showing transparent pixels and a grid when you're zoomed in. |
 | **Side panel** | Your two colours, the palette, and options for the current tool (brush size, fill tolerance, mirroring…). |
 | **Timeline** | Your [layers and frames](09-layers-and-animation.md#the-timeline) as a grid, with tags above, and playback, durations, onion skin and the preview window on top. |
@@ -93,7 +95,7 @@ Pixel Forge opens with a blank, transparent 32×32 canvas. (If it closed unexpec
 6. **Save it.** Press <kbd>Ctrl</kbd>+<kbd>S</kbd> and choose a name. Pixel Forge saves a `.pxf` project that keeps everything editable.
 7. **Export it.** Choose **File → Export PNG → 8×**, pick a file name, and save. You get a 256×256 PNG with sharp pixel edges and the transparency kept.
 
-Want a different size? **File → New…** (<kbd>Ctrl</kbd>+<kbd>N</kbd>) offers presets from 16×16 to 256×256, or any size up to 1024×1024. More in [Projects and files](02-projects-and-files.md).
+Want a different size? **File → New…** (<kbd>Ctrl</kbd>+<kbd>N</kbd>) offers presets from 16×16 to 256×256, or any size up to 4096×4096. More in [Projects and files](02-projects-and-files.md).
 
 ## Getting around
 

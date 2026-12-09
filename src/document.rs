@@ -404,6 +404,19 @@ impl Document {
         self.height = height;
     }
 
+    /// The composite colour of one pixel (index `i`) of `frame`: the same
+    /// as `composite(frame)[i]`, without building the whole image.
+    pub fn composite_at(&self, frame: usize, i: usize) -> Rgba {
+        let mut out = TRANSPARENT;
+        for (info, cel) in self.layers.iter().zip(&self.frames[frame].cels) {
+            let a = mul(info.opacity, cel.opacity);
+            if info.visible && a > 0 {
+                out = blend(out, self.images[cel.image][i], a);
+            }
+        }
+        out
+    }
+
     /// Composite visible layers of `frame` bottom-to-top (layer 0 is bottom),
     /// each at its layer opacity times its cel opacity.
     pub fn composite(&self, frame: usize) -> Vec<Rgba> {

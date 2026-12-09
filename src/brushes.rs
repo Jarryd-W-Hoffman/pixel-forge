@@ -92,7 +92,8 @@ impl App {
             return;
         }
         ui.add(
-            egui::Slider::new(&mut self.opts.brush, 1..=crate::tools::MAX_BRUSH).text("size  [ ]"),
+            egui::Slider::new(&mut self.opts.brush, 1..=crate::tools::MAX_BRUSH)
+                .text(tr("size  [ ]")),
         );
         ui.horizontal(|ui| {
             ui.label(tr("Shape"));

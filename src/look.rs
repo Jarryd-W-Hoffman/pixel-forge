@@ -68,6 +68,17 @@ fn mix(a: Rgba, b: Rgba, t: f32) -> Rgba {
 }
 
 /// The egui look for a theme.
+/// The interface sizes Preferences allows.
+pub const SCALES: std::ops::RangeInclusive<f32> = 0.5..=3.0;
+
+pub fn clamp_scale(s: f32) -> f32 {
+    if s.is_finite() {
+        s.clamp(*SCALES.start(), *SCALES.end())
+    } else {
+        1.0
+    }
+}
+
 pub fn visuals(theme: Theme, custom: &CustomTheme) -> egui::Visuals {
     match theme {
         Theme::Dark => egui::Visuals::dark(),
@@ -186,6 +197,7 @@ impl Layout {
 impl App {
     /// Put the theme into effect if it changed.
     pub fn apply_look(&mut self, ctx: &egui::Context) {
+        self.apply_scale(ctx);
         let p = &self.settings.prefs;
         let want = (p.theme, p.custom_theme);
         if self.applied_look == Some(want) {
@@ -207,6 +219,23 @@ impl App {
         self.applied_look = Some(want);
     }
 
+    /// Keep the interface size and the preference in step, both ways:
+    /// Preferences sets it, and Ctrl+Plus/Minus/0 change it.
+    fn apply_scale(&mut self, ctx: &egui::Context) {
+        let now = ctx.zoom_factor();
+        let want = clamp_scale(self.settings.prefs.ui_scale);
+        if (now - self.applied_scale).abs() > 1e-3 {
+            // the keyboard zoomed the interface: remember it
+            self.applied_scale = now;
+            self.settings.prefs.ui_scale = now;
+            self.save_settings();
+        } else if (want - now).abs() > 1e-3 {
+            ctx.set_zoom_factor(want);
+            self.applied_scale = want;
+            self.settings.prefs.ui_scale = want;
+        }
+    }
+
     /// The side panel, in the layout's order.
     pub fn side_sections(&mut self, ui: &mut egui::Ui) {
         for (i, s) in self.settings.prefs.layout.order().into_iter().enumerate() {
@@ -218,7 +247,7 @@ impl App {
                 Section::Tiles => self.tileset_panel(ui),
                 Section::Lighting => self.normals_panel(ui),
                 Section::Tool => {
-                    ui.heading(crate::i18n::tr(self.tool.label()));
+                    ui.heading(self.tool.label());
                     self.tool_options(ui);
                 }
             }
@@ -229,6 +258,46 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interface_size_follows_preferences_and_the_keyboard() {
+        let ctx = egui::Context::default();
+        let mut a = App::with_document(crate::document::Document::new(4, 4));
+        let pass = |a: &mut App, events: Vec<egui::Event>| {
+            ctx.begin_pass(egui::RawInput {
+                events,
+                ..Default::default()
+            });
+            a.apply_look(&ctx);
+            ctx.end_pass().textures_delta.clear();
+        };
+        a.settings.prefs.ui_scale = 1.5;
+        pass(&mut a, vec![]);
+        pass(&mut a, vec![]);
+        assert_eq!(ctx.zoom_factor(), 1.5, "Preferences set it");
+
+        // Ctrl+Minus zooms the interface out: the preference follows
+        pass(
+            &mut a,
+            vec![egui::Event::Key {
+                key: egui::Key::Minus,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            }],
+        );
+        pass(&mut a, vec![]);
+        pass(&mut a, vec![]);
+        let z = ctx.zoom_factor();
+        assert!(z < 1.5, "the keyboard zoomed out");
+        assert_eq!(a.settings.prefs.ui_scale, z, "and Preferences shows it");
+
+        a.settings.prefs.ui_scale = 99.0;
+        pass(&mut a, vec![]);
+        pass(&mut a, vec![]);
+        assert_eq!(ctx.zoom_factor(), *SCALES.end(), "kept in range");
+    }
 
     #[test]
     fn section_order_keeps_every_section_once() {

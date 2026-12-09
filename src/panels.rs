@@ -88,11 +88,11 @@ impl App {
             {
                 self.step_frame(-1);
             }
-            let label = if self.playback.playing {
+            let label = tr(if self.playback.playing {
                 "Pause"
             } else {
                 "Play"
-            };
+            });
             if ui
                 .add_enabled(n > 1, egui::Button::new(label))
                 .on_hover_text(tr("Play or pause the loop  (P)"))
@@ -107,12 +107,15 @@ impl App {
             {
                 self.step_frame(1);
             }
-            ui.monospace(format!("frame {}/{}", self.frame + 1, n));
+            ui.monospace(crate::i18n::trf(
+                "frame {frame}/{frames}",
+                &[("frame", &(self.frame + 1)), ("frames", &n)],
+            ));
             ui.separator();
             ui.label(tr("Loop"));
-            let current = self
-                .loop_tag()
-                .map_or("All frames".to_string(), |t| self.doc.tags[t].name.clone());
+            let current = self.loop_tag().map_or(tr("All frames").to_string(), |t| {
+                self.doc.tags[t].name.clone()
+            });
             let mut choice = self.loop_tag();
             egui::ComboBox::from_id_salt("loop")
                 .selected_text(current)
@@ -312,7 +315,7 @@ impl App {
         painter.text(
             Pos2::new(rect.left() + 6.0, rect.top() + TAG_ROW + HEADER / 2.0),
             Align2::LEFT_CENTER,
-            "Layers",
+            tr("Layers"),
             FontId::proportional(12.0),
             ui.visuals().weak_text_color(),
         );
@@ -1009,7 +1012,7 @@ impl App {
             .default_pos(ctx.content_rect().right_top() + Vec2::new(-380.0, 60.0))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    let label = if p.playback.playing { "Pause" } else { "Play" };
+                    let label = tr(if p.playback.playing { "Pause" } else { "Play" });
                     if ui.small_button(label).clicked() {
                         if p.playback.playing {
                             p.playback.playing = false;

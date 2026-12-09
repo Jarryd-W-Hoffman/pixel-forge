@@ -35,6 +35,9 @@ pub struct App {
     pub script_editor: crate::script_editor::ScriptEditor,
     /// The theme last put into effect (to notice changes).
     pub applied_look: Option<(crate::look::Theme, crate::look::CustomTheme)>,
+    /// The interface size last asked of egui, to tell a change made by
+    /// Ctrl+Plus/Minus from one made in Preferences.
+    pub applied_scale: f32,
     /// The undo history window is open.
     pub show_history: bool,
     /// Only the canvas, menus and status bar show (Tab).
@@ -221,6 +224,7 @@ impl App {
             script_editor: Default::default(),
             light: Default::default(),
             applied_look: None,
+            applied_scale: 1.0,
             show_history: false,
             hide_panels: false,
             script_params: Default::default(),

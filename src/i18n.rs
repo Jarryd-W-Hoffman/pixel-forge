@@ -196,7 +196,7 @@ mod tests {
                 .flat_map(|l| [l, "\n"])
                 .collect();
             // tr("…") and trf("…": the first text; plural(n, "…", "…" and
-            // tr(match …) labels: every text inside
+            // tr(match …) and tr(if …): every text inside
             for call in ["tr(", "trf(", "plural("] {
                 for (at, _) in code.match_indices(call) {
                     let before = code[..at].chars().next_back();
@@ -205,14 +205,22 @@ mod tests {
                     }
                     let open = at + call.len() - 1;
                     let args = &code[open..open + closing(&code[open..])];
-                    let first_only = call != "plural(" && !args[1..].starts_with("match");
-                    if call != "plural(" && first_only && !args[1..].starts_with('"') {
+                    let inner = args[1..].trim_start();
+                    let branches = inner.starts_with("match") || inner.starts_with("if ");
+                    let first_only = call != "plural(" && !branches;
+                    if call != "plural(" && first_only && !inner.starts_with('"') {
                         continue; // tr(some_variable)
                     }
                     for (k, lit) in literals(args).into_iter().enumerate() {
                         if (first_only && k > 0) || (call == "plural(" && k > 1) {
                             break;
                         }
+                        // a string continued over lines with a trailing backslash
+                        let lit = lit
+                            .split("\\\n")
+                            .enumerate()
+                            .map(|(i, part)| if i == 0 { part } else { part.trim_start() })
+                            .collect::<String>();
                         if !known.contains(&lit) {
                             missing.push(lit);
                         }

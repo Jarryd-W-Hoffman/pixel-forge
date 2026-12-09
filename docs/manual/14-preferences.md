@@ -4,6 +4,24 @@ Make Pixel Forge work your way: how often it autosaves, how much undo it keeps, 
 
 Open it with **File → Preferences…** or <kbd>Ctrl</kbd>+<kbd>,</kbd>. Changes take effect at once and are remembered: there's no Apply button. **Done** (or <kbd>Esc</kbd>) closes it.
 
+### Using dialogs from the keyboard
+
+Every dialog works without the mouse:
+
+| Key | Does |
+| --- | --- |
+| <kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> | Move to the next or previous field, button or checkbox (it wraps round) |
+| <kbd>Space</kbd> | Press the focused button, or tick the focused checkbox |
+| <kbd>Enter</kbd> | The dialog's main action (**Create**, **OK**, **Export…**) when nothing, or a text field, has the focus. When a button or checkbox has it, Enter presses *that one*: Tab to **Cancel** and Enter cancels |
+| <kbd>Esc</kbd> | Cancel and close |
+
+```text
+enter pressed in a dialog:
+    focused = the widget Tab last moved to (or none)
+    if focused is none or a text field:  do the main action
+    else:                                 press the focused widget only
+```
+
 ## General
 
 ![The General page of Preferences: autosave, undo memory, pixel grid, transparency, mouse wheel and pen pressure.](images/preferences.png)
@@ -24,6 +42,12 @@ Open it with **File → Preferences…** or <kbd>Ctrl</kbd>+<kbd>,</kbd>. Change
 
 ![The Look and layout page: the Dark, Light and Custom themes, the language list, checkboxes for tools on the right, the side panel on the left and the timeline at the top, and the side panel's four sections with Up and Down buttons.](images/prefs-look.png)
 
+### Interface size
+
+Draws the whole interface (menus, panels, dialogs and text) bigger or smaller, from 50% to 300%, for high-resolution screens or across-the-room demos. **Smaller** and **Bigger** step by 10%, **Reset** goes back to 100%. <kbd>Ctrl</kbd>+<kbd>Plus</kbd>, <kbd>Ctrl</kbd>+<kbd>Minus</kbd> and <kbd>Ctrl</kbd>+<kbd>0</kbd> do the same from anywhere, and Preferences follows. The canvas zoom is separate: <kbd>0</kbd> and <kbd>1</kbd>, and the wheel, still zoom the art.
+
+![Preferences at 125%: the same Look and layout page, everything drawn a quarter bigger, with Interface size showing Smaller, 125%, Bigger and Reset.](images/interface-size.png)
+
 ### Theme
 
 **Dark** (the default), **Light**, or **Custom**: start from a dark or light base and pick four colours: **Panels** (panels, menus and windows), **Background** (behind the canvas, and inside text boxes and sliders), **Text** and **Accent** (selections, the current tool and frame, pressed buttons). Hover and pressed colours are mixed from those. **Reset colours** goes back to the custom theme's own blue-grey and orange.
@@ -32,13 +56,22 @@ Open it with **File → Preferences…** or <kbd>Ctrl</kbd>+<kbd>,</kbd>. Change
 
 ### Language
 
-The menus, the panels' buttons and headings, and Preferences can show in **Deutsch**, **Español** or **Français**. Anything not translated yet stays in English: hover a language in the list to see how much is covered. Translations are JSON files in [`assets/lang`](../../assets/lang), mapping the English text to the translation:
+The whole interface can show in **Deutsch**, **Español** or **Français**: menus, panels, tooltips, every dialog, the status bar's messages, shortcut names and the steps in the [History window](10-undo.md). Your own names (files, layers, tags, slices) and script output stay as you wrote them.
+
+![The Export animation dialog in German: Animation exportieren, with Sprite-Sheet chosen, Dicht packen and Zuschneiden ticked, and the timeline's buttons in German behind it.](images/german-dialog.png)
+
+Translations are JSON files in [`assets/lang`](../../assets/lang), mapping the English text to the translation. Messages with values in them name each value in braces, and a translation can put them in any order; counts have a form for one and a form for many:
 
 ```json
-{ "File": "Datei", "Save as…": "Speichern unter…" }
+{
+  "File": "Datei",
+  "Couldn't open {file}: {error}": "{file} konnte nicht geöffnet werden: {error}",
+  "{n} layer": "{n} Ebene",
+  "{n} layers": "{n} Ebenen"
+}
 ```
 
-To add a language, copy one, translate the values, and add it to `LANGUAGES` in [`src/i18n.rs`](../../src/i18n.rs). Tests check that every language has every phrase, and that every phrase is still in the interface.
+To add a language, copy one, translate the values, and add it to `LANGUAGES` in [`src/i18n.rs`](../../src/i18n.rs). Tests check that every text the interface asks to translate has a translation with the same `{values}`, and that every translated phrase is still in the interface. Hover a language in the list to see how much of it is covered.
 
 ### Layout
 

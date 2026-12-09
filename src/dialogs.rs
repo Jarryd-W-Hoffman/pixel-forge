@@ -13,6 +13,15 @@ use crate::transform::{OutlinePlace, OutlineShape, Resample};
 
 const PRESETS: [u32; 6] = [16, 32, 48, 64, 128, 256];
 
+/// Whether Enter does a dialog's main action. Not while a button or
+/// checkbox has the keyboard focus (from Tab): Enter presses that one.
+pub(crate) fn enter_submits(ui: &egui::Ui) -> bool {
+    match ui.memory(|m| m.focused()) {
+        None => true,
+        Some(id) => egui::TextEdit::load_state(ui.ctx(), id).is_some(),
+    }
+}
+
 /// What a dialog decided this frame.
 pub(crate) enum Choice {
     /// Still open.
@@ -34,6 +43,7 @@ impl App {
             ui.set_width(360.0);
             let (enter, esc) =
                 ui.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
+            let enter = enter && enter_submits(ui);
             match &mut dialog {
                 Dialog::Unsaved(action) => unsaved_ui(self, ui, action.clone(), enter, esc),
                 Dialog::GridSettings(g) => crate::guides::grid_ui(self, ui, g, enter, esc),
@@ -313,7 +323,7 @@ fn export_ui(
     }
     ui.horizontal(|ui| {
         ui.label(tr("Frames"));
-        let text = tag.map_or("All frames".to_string(), |t| {
+        let text = tag.map_or(tr("All frames").to_string(), |t| {
             let t = &app.doc.tags[t];
             format!("{} ({}–{})", t.name, t.from + 1, t.to + 1)
         });
@@ -1113,4 +1123,74 @@ fn recover_ui(ui: &mut egui::Ui, files: usize, enter: bool, esc: bool) -> Choice
         }
     });
     choice
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Tab to the Cancel button and press Enter: only Cancel happens.
+    /// Enter with nothing focused still creates the canvas.
+    #[test]
+    fn enter_presses_the_focused_button() {
+        let ctx = egui::Context::default();
+        let key = |key, shift| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers {
+                shift,
+                ..Default::default()
+            },
+        };
+        let mut frame = 0.0;
+        let mut pass = |a: &mut App, events: Vec<egui::Event>| {
+            frame += 0.1;
+            ctx.begin_pass(egui::RawInput {
+                time: Some(frame),
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1200.0, 900.0),
+                )),
+                events,
+                ..Default::default()
+            });
+            a.show_dialogs(&ctx);
+            ctx.end_pass().textures_delta.clear();
+        };
+        let new = || Dialog::NewDocument {
+            width: 16,
+            height: 16,
+        };
+
+        let mut a = App::with_document(crate::document::Document::new(4, 4));
+        a.dialog = Some(new());
+        for _ in 0..3 {
+            pass(&mut a, vec![]);
+        }
+        // Tab to the first widget, Shift+Tab wraps round to the last
+        for shift in [false, true] {
+            pass(&mut a, vec![key(Key::Tab, shift)]);
+            pass(&mut a, vec![]);
+        }
+        assert!(
+            ctx.memory(|m| m.focused()).is_some(),
+            "Tab focuses a widget"
+        );
+        pass(&mut a, vec![key(Key::Enter, false)]);
+        pass(&mut a, vec![]);
+        assert!(a.dialog.is_none(), "Cancel closed it");
+        assert_eq!(a.doc.width, 4, "and nothing was created");
+
+        let mut a = App::with_document(crate::document::Document::new(4, 4));
+        ctx.memory_mut(|m| m.stop_text_input());
+        a.dialog = Some(new());
+        for _ in 0..3 {
+            pass(&mut a, vec![]);
+        }
+        pass(&mut a, vec![key(Key::Enter, false)]);
+        assert!(a.dialog.is_none());
+        assert_eq!(a.doc.width, 16, "Enter is Create");
+    }
 }

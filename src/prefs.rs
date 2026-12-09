@@ -143,7 +143,7 @@ fn look(app: &mut App, ui: &mut egui::Ui) {
             ui.label(tr("Theme"));
             ui.horizontal(|ui| {
                 for th in Theme::ALL {
-                    ui.selectable_value(&mut p.theme, th, tr(th.label()));
+                    ui.selectable_value(&mut p.theme, th, th.label());
                 }
             });
             ui.end_row();
@@ -175,6 +175,34 @@ fn look(app: &mut App, ui: &mut egui::Ui) {
                 });
                 ui.end_row();
             }
+
+            ui.label(tr("Interface size"));
+            ui.horizontal(|ui| {
+                let percent = (p.ui_scale * 100.0).round() as i32;
+                let (lo, hi) = (
+                    (crate::look::SCALES.start() * 100.0) as i32,
+                    (crate::look::SCALES.end() * 100.0) as i32,
+                );
+                if ui
+                    .add_enabled(percent > lo, egui::Button::new(tr("Smaller")))
+                    .clicked()
+                {
+                    p.ui_scale = ((percent - 10).max(lo)) as f32 / 100.0;
+                }
+                ui.label(format!("{percent}%")).on_hover_text(tr(
+                    "Ctrl+Plus and Ctrl+Minus change it too; Ctrl+0 resets it",
+                ));
+                if ui
+                    .add_enabled(percent < hi, egui::Button::new(tr("Bigger")))
+                    .clicked()
+                {
+                    p.ui_scale = ((percent + 10).min(hi)) as f32 / 100.0;
+                }
+                if percent != 100 && ui.small_button(tr("Reset")).clicked() {
+                    p.ui_scale = 1.0;
+                }
+            });
+            ui.end_row();
 
             ui.label(tr("Language"));
             egui::ComboBox::from_id_salt("language")
@@ -226,7 +254,7 @@ fn look(app: &mut App, ui: &mut egui::Ui) {
                         {
                             p.layout.shift(i, 1);
                         }
-                        ui.label(tr(s.label()));
+                        ui.label(s.label());
                     });
                 }
                 if p.layout.order() != Section::ALL.to_vec()

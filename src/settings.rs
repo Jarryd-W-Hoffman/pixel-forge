@@ -120,6 +120,8 @@ pub struct Prefs {
     pub layout: crate::look::Layout,
     /// The interface language's code (`en`, `de` …).
     pub language: String,
+    /// How big the whole interface is drawn: 1 is normal.
+    pub ui_scale: f32,
 }
 
 impl Default for Prefs {
@@ -137,6 +139,7 @@ impl Default for Prefs {
             custom_theme: Default::default(),
             layout: Default::default(),
             language: "en".into(),
+            ui_scale: 1.0,
         }
     }
 }

@@ -458,7 +458,9 @@ mod tests {
         };
         let files = sheet_files(&d, &[0], &o, false, "s", "s.png").unwrap();
         let art = image::load_from_memory(&files.png).unwrap().to_rgba8();
-        let n = image::load_from_memory(&files.normals.unwrap()).unwrap().to_rgba8();
+        let n = image::load_from_memory(&files.normals.unwrap())
+            .unwrap()
+            .to_rgba8();
         assert_eq!(art.dimensions(), (1, 1), "trimmed to the art");
         assert_eq!(n.dimensions(), (1, 1));
         assert_eq!(n.get_pixel(0, 0).0, crate::normals::FLAT);

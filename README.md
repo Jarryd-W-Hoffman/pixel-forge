@@ -160,7 +160,13 @@
 ### 🔀 Git and game engines
 
 - **Text projects** keep each image as rows of characters with a colour key, so `git diff` and pull requests show the pixels that changed, and git can merge edits to different frames.
-- **Sync to game:** saving also exports into your game's folders. **Godot** gets a sheet plus a `SpriteFrames` resource with an animation per tag, ready for an `AnimatedSprite2D`. Other engines get a sheet with Aseprite-format JSON.
+- **Sync to game:** saving also exports into your game's folders. **Godot** gets a sheet plus a `SpriteFrames` resource with an animation per tag, ready for an `AnimatedSprite2D`. **Unity** gets a sheet plus an importer that slices it into sprites and makes an animation clip per tag and an animator controller. Other engines get a sheet with Aseprite-format JSON.
+- **Normal maps:** generate one from the art or paint it with a normal picker, preview 2D lighting on the canvas with a light that follows the pointer, and export `_n.png` beside every sheet.
+
+<p align="center">
+    <img src="docs/manual/images/lighting.png" alt="The potion lit from its upper left by the lighting preview, shaded round by its generated normal map." width="700">
+</p>
+
 - **Live mode** exports a moment after each change, and `pixel-forge --sync art/*.pxf` runs every project's sync in CI.
 
 ```diff
@@ -227,7 +233,7 @@ The features above are the short version. The **[user manual](docs/manual/README
 | [Undo and redo](docs/manual/10-undo.md) | [Exporting](docs/manual/11-exporting.md) | [Keyboard shortcuts](docs/manual/12-shortcuts.md) |
 | [Importing](docs/manual/13-importing.md) | [Preferences and shortcuts](docs/manual/14-preferences.md) | [Tilemaps](docs/manual/15-tilemaps.md) |
 | [Scripting](docs/manual/16-scripting.md) | [Git and game engines](docs/manual/17-git-and-game-engines.md) | [In the browser](docs/manual/18-in-the-browser.md) |
-| [Slices](docs/manual/19-slices.md) | [Drawing aids](docs/manual/20-drawing-aids.md) | |
+| [Slices](docs/manual/19-slices.md) | [Drawing aids](docs/manual/20-drawing-aids.md) | [Normal maps and lighting](docs/manual/21-normal-maps-and-lighting.md) |
 
 ## Keyboard shortcuts
 
@@ -301,7 +307,8 @@ flowchart TD
     files --> asewrite["ase_write.rs<br/>Aseprite writer"]
     io --> sheet["sheet.rs<br/>sheet layout: trim, pack,<br/>padding, Aseprite JSON"]
     main --> cli["cli.rs<br/>--export batch export,<br/>--script, --sync, --layout"]
-    files --> sync["sync.rs + sync_ui.rs<br/>export on save,<br/>Godot SpriteFrames"]
+    files --> sync["sync.rs + sync_ui.rs<br/>export on save, Godot SpriteFrames,<br/>Unity importer"]
+    canvas --> normals["normals.rs<br/>normal maps, lighting preview"]
     app --> tilemap["tilemap.rs + tilemap_ui.rs<br/>tilesets, flips, tile mode,<br/>Tiled export"]
     tilemap --> terrain["terrain.rs<br/>auto-tiling terrains"]
     app --> script["script.rs + script_ui.rs<br/>Rhai engine, sprite API,<br/>Scripts menu"]
@@ -393,8 +400,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M18 | Tilemaps 2: flipped and rotated tiles, and auto-tiling with terrain rules | ✅ Done |
 | M19 | Animation 2: moving several cels at once, tag repeat counts, and tweening cels with easing | ✅ Done |
 | M20 | Scripting 2: dialogs for scripts, and plugins that react to events | ✅ Done |
-| M21 | Game engines 2: a Unity importer, and normal maps with a lighting preview | 🔜 Next |
-| M22 | Comfort 2: an undo history panel, light and custom themes, rearrangeable panels, translations | 📋 Planned |
+| M21 | Game engines 2: a Unity importer, and normal maps with a lighting preview | ✅ Done |
+| M22 | Comfort 2: an undo history panel, light and custom themes, rearrangeable panels, translations | 🔜 Next |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

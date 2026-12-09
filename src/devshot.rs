@@ -19,8 +19,11 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 52] = [
+pub const SCENES: [&str; 55] = [
     "workspace",
+    "lighting",
+    "normal-map",
+    "normal-dialog",
     "script-params",
     "tween",
     "tween-dialog",
@@ -461,9 +464,8 @@ pub fn scene(name: &str) -> App {
         | "pixel-shape" => App::with_document(demo_document()),
         "big-canvas" => App::with_document(big_document()),
         "tilemap" => App::with_document(tile_world()),
-        "tilemap-dialog" | "script-output" | "script-params" | "sync" => {
-            App::with_document(demo_document())
-        }
+        "tilemap-dialog" | "script-output" | "script-params" | "sync" | "lighting"
+        | "normal-map" | "normal-dialog" => App::with_document(demo_document()),
         _ => App::with_document(Document::new(32, 32)),
     };
     match name {
@@ -758,6 +760,23 @@ pub fn scene(name: &str) -> App {
                 tile_w: 16,
                 tile_h: 16,
             });
+        }
+        "lighting" | "normal-map" => {
+            app.generate_normals(&crate::normals::NormalOptions::default());
+            app.light.height = 10.0;
+            app.light.reach = 90.0;
+            app.light.ambient = 20;
+            if name == "lighting" {
+                app.layer = 0;
+                app.hover_px = Some((7, 9));
+            } else {
+                app.light.on = false;
+                app.primary = crate::normals::encode([-0.5, 0.5, 0.707]);
+            }
+            app.toast = None;
+        }
+        "normal-dialog" => {
+            app.dialog = Some(Dialog::Normals(Default::default()));
         }
         "script-params" => {
             let shadow = crate::script::examples()

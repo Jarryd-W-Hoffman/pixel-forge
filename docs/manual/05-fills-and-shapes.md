@@ -93,6 +93,34 @@ constrain_line(a, b):
     otherwise:        45°         → square up the larger of |dx|, |dy|
 ```
 
+## Curve
+
+Press <kbd>Shift</kbd>+<kbd>L</kbd>. A curve takes three goes:
+
+1. **Drag** from the start to the end: a straight line.
+2. **Click or drag** where the curve should bend toward. Both control points go there.
+3. **Click or drag** again to set the second control point on its own, which finishes it.
+
+Press <kbd>Enter</kbd> to keep the curve as it is at any step, or <kbd>Esc</kbd> to abandon it. It's a cubic Bézier, drawn with the brush:
+
+```text
+bezier(a, c1, c2, b):
+    steps = 2 × (length of a→c1→c2→b)
+    for t in 0, 1/steps, …, 1:
+        p = (1−t)³a + 3(1−t)²t·c1 + 3(1−t)t²·c2 + t³b, rounded
+        join p to the previous point with a line
+```
+
+## Polygon
+
+Press <kbd>Shift</kbd>+<kbd>U</kbd>, then **click each corner** (drag to place a corner exactly). Click the first corner again, or press <kbd>Enter</kbd>, to close it; <kbd>Esc</kbd> abandons it. Hold <kbd>Shift</kbd> to snap the edge you're placing to 45°. **Filled** makes it solid, filling the pixels whose centres are inside, as the [lasso](08-selections.md) does.
+
+The polygon and curve wait between clicks. Switching tool, layer or frame keeps what you've drawn so far.
+
+## Contour
+
+Press <kbd>Shift</kbd>+<kbd>Q</kbd> and draw round a shape. When you let go, the loop closes and fills, outline included: the quickest way to block in a silhouette.
+
 ## Rectangle and ellipse
 
 ![A house scene built from filled rectangles, an ellipse sun and two thick lines for the roof.](images/shapes.png)
@@ -128,7 +156,7 @@ ellipse(box, filled):
 
 ## Tips
 
-- **Press Esc mid-drag** to cancel a shape.
+- **Press Esc mid-drag** to cancel a shape, or a waiting polygon or curve.
 - **Fill recolours a whole sprite** in one click: turn **Contiguous** off and click a colour. To change a colour across every frame, use [Replace colour](07-colour.md#replace-colour).
 - **Gradients for skies and lighting:** select a region first to keep the gradient inside it, and use a ramp with 8×8 dither for the smoothest look.
 - A little **tolerance** helps when filling over an imported image with slight colour noise.

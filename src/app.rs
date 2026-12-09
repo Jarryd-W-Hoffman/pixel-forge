@@ -1090,15 +1090,14 @@ impl App {
         }
         if t == Tool::Polygon {
             ui.weak(
-                "Click each corner. Click the first corner again,\n\
-                 or press Enter, to finish; Escape abandons it.\n\
-                 Shift: snap the edge to 45°",
+                "Click each corner. Click the first corner again, or press Enter, \
+                 to finish; Escape abandons it. Shift: snap the edge to 45°.",
             );
         }
         if t == Tool::Curve {
             ui.weak(
-                "Drag from start to end, then click or drag twice\n\
-                 to bend it. Enter keeps it as it is; Escape abandons it.",
+                "Drag from start to end, then click or drag twice to bend it. \
+                 Enter keeps it as it is; Escape abandons it.",
             );
         }
         if t == Tool::Spray {

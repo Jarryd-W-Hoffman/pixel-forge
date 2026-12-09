@@ -14,7 +14,12 @@ These are the defaults. Almost every one can be changed in **File → Preference
 | <kbd>L</kbd> | Line | <kbd>H</kbd> | Pan |
 | <kbd>U</kbd> | Rectangle | <kbd>D</kbd> | Gradient |
 | <kbd>Q</kbd> | Lasso | <kbd>W</kbd> | Magic wand |
-| <kbd>C</kbd> | Slice | | |
+| <kbd>C</kbd> | Slice | <kbd>R</kbd> | Blur |
+| <kbd>Shift</kbd>+<kbd>B</kbd> | Spray | <kbd>Shift</kbd>+<kbd>R</kbd> | Jumble |
+| <kbd>Shift</kbd>+<kbd>L</kbd> | Curve | <kbd>Shift</kbd>+<kbd>U</kbd> | Polygon |
+| <kbd>Shift</kbd>+<kbd>Q</kbd> | Contour | | |
+
+Tools that share a button in the tool strip: right-click the button for the others.
 
 ## Drawing
 
@@ -25,10 +30,12 @@ These are the defaults. Almost every one can be changed in **File → Preference
 | <kbd>Alt</kbd>+click | Pick a colour (with any drawing tool) |
 | <kbd>Shift</kbd> while dragging | Snap lines to 45°, square up rectangles and circles |
 | <kbd>[</kbd> / <kbd>]</kbd> | Smaller / bigger brush |
+| <kbd>Ctrl</kbd>+<kbd>B</kbd> | New brush from the selection |
+| <kbd>Enter</kbd> | Finish a polygon or curve |
 | <kbd>X</kbd> | Swap primary and secondary colours |
 | <kbd>Shift</kbd>+click a swatch | Pick a shading ramp |
 | Double-click a swatch | Edit the palette colour |
-| <kbd>Esc</kbd> while dragging | Cancel the stroke or shape |
+| <kbd>Esc</kbd> while dragging | Cancel the stroke or shape (or a waiting polygon or curve) |
 
 ## Selection and clipboard
 

@@ -176,6 +176,28 @@ mod tests {
     }
 
     #[test]
+    fn a_nib_leaves_no_gaps() {
+        let mut a = App::with_document(Document::new(20, 20));
+        a.opts.brush = 5;
+        a.opts.brush_shape = BrushShape::Line;
+        a.opts.brush_angle = 45;
+        a.press((5, 5), false, Modifiers::NONE);
+        a.drag((14, 14), Modifiers::NONE);
+        a.release();
+        // across the band, every pixel between its edges is painted
+        let buf = a.doc.buffer(0, 0);
+        for y in 7..13 {
+            let row: Vec<bool> = (0..20).map(|x| buf[y * 20 + x][3] != 0).collect();
+            let first = row.iter().position(|&b| b).unwrap();
+            let last = row.iter().rposition(|&b| b).unwrap();
+            assert!(
+                row[first..=last].iter().all(|&b| b),
+                "gap in row {y}: {row:?}"
+            );
+        }
+    }
+
+    #[test]
     fn lock_alpha_pencil_stays_inside_the_art() {
         let mut a = App::with_document(Document::new(4, 1));
         a.doc.buffer_mut(0, 0)[1] = [9, 9, 9, 255];

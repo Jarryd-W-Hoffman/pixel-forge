@@ -472,7 +472,17 @@ impl App {
                 let perfect = self.opts.pixel_perfect
                     && self.opts.brush == 1
                     && self.opts.custom_brush.is_none();
+                // a thin nib stepping diagonally would skip a diagonal of
+                // pixels: stamp the corner between too
+                let nib = self.opts.brush_shape == crate::tools::BrushShape::Line
+                    && self.opts.custom_brush.is_none()
+                    && self.brush_size() > 1;
+                let mut prev = last;
                 for q in raster::line(last, p).into_iter().skip(1) {
+                    if nib && q.0 != prev.0 && q.1 != prev.1 {
+                        self.brush_at((q.0, prev.1), colour, &shade, &before);
+                    }
+                    prev = q;
                     self.brush_at(q, colour, &shade, &before);
                     path.push(q);
                     let n = path.len();

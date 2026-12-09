@@ -136,27 +136,11 @@ pub fn replace_in(
 /// Convert every pixel to a palette colour (indexed mode). With dithering,
 /// colours between palette entries become a pattern of the nearest ones
 /// instead of a hard edge.
+/// Only the art changes: normal-map and reference layers keep their
+/// colours, and tilemap tiles change with their cells.
 pub fn quantise(doc: &mut Document, dither: Dither) {
-    let w = doc.width as usize;
     let pal = doc.palette.clone();
-    for img in &mut doc.images {
-        for (i, p) in img.iter_mut().enumerate() {
-            if p[3] < 128 {
-                *p = TRANSPARENT;
-                continue;
-            }
-            let c = match dither.threshold((i % w) as i32, (i / w) as i32) {
-                // nudge by up to ±24 per channel before picking the nearest
-                Some(th) => {
-                    let d = (th - 0.5) * 48.0;
-                    let nudge = |v: u8| (v as f32 + d).clamp(0.0, 255.0) as u8;
-                    [nudge(p[0]), nudge(p[1]), nudge(p[2]), 255]
-                }
-                None => *p,
-            };
-            *p = palette::snap(&pal, c);
-        }
-    }
+    crate::variants::map_to_palette(doc, &pal, dither, true);
 }
 
 /// How many pixels aren't palette colours yet (what converting changes).

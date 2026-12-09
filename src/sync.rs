@@ -120,8 +120,17 @@ pub fn resolve(project: &Path, target: &Target) -> PathBuf {
     out
 }
 
-/// Write every target. Returns the files written, or the first error.
+/// Write every target, and each colour variant beside it
+/// (`hero_blue.png`). Returns the files written, or the first error.
 pub fn run(doc: &Document, project: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut written = run_targets(doc, project)?;
+    for i in 0..doc.variants.len() {
+        written.extend(run_targets(&crate::variants::variant_doc(doc, i), project)?);
+    }
+    Ok(written)
+}
+
+fn run_targets(doc: &Document, project: &Path) -> Result<Vec<PathBuf>, String> {
     let mut written = Vec::new();
     for t in &doc.exports.targets {
         let path = resolve(project, t);
@@ -399,6 +408,34 @@ mod tests {
         }
         let sheet = image::open(dir.join("out/b.png")).unwrap();
         assert_eq!((sheet.width(), sheet.height()), (16, 8));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn variants_sync_beside_the_art() {
+        let dir = temp("variants");
+        let mut doc = Document::new(2, 1);
+        doc.buffer_mut(0, 0)[0] = [255, 0, 0, 255];
+        doc.exports.targets.push(Target {
+            kind: Kind::Png,
+            path: "out/hero.png".into(),
+            scale: 1,
+        });
+        doc.variants.push(crate::variants::Variant {
+            name: "Blue".into(),
+            swaps: vec![([255, 0, 0, 255], [0, 0, 255, 255])],
+        });
+        let written = run(&doc, &dir.join("hero.pxf")).unwrap();
+        assert_eq!(
+            written,
+            vec![dir.join("out/hero.png"), dir.join("out/hero_blue.png")]
+        );
+        let blue = image::open(dir.join("out/hero_blue.png"))
+            .unwrap()
+            .to_rgba8();
+        assert_eq!(blue.get_pixel(0, 0).0, [0, 0, 255, 255]);
+        let red = image::open(dir.join("out/hero.png")).unwrap().to_rgba8();
+        assert_eq!(red.get_pixel(0, 0).0, [255, 0, 0, 255]);
         std::fs::remove_dir_all(&dir).ok();
     }
 

@@ -126,6 +126,12 @@
 - **Shading brush:** Shift+click a ramp of swatches, then paint to step pixels one colour lighter or darker along it, never leaving your palette.
 - **Indexed mode:** every pixel is a palette colour. Edit a swatch and the art follows; load another palette for an instant **palette swap**.
 - **Replace colour** across a cel, a layer's frames or the whole document, with tolerance.
+- **Reduce colours:** bring a painting, photo or messy sprite down to the best N colours (median cut refined by k-means), optionally dithered; they become the palette.
+- **Colour variants:** the same sprite in other colours (red team and blue team, health and poison potions) as named swaps saved with it. Redraw the sprite and every variant follows; sync, live preview, Export animation and `--export --variant` all write them beside the original.
+
+<p align="center">
+    <img src="docs/manual/images/variants-dialog.png" alt="The Colour variants dialog: the poison variant of the potion, each colour and what it becomes." width="700">
+</p>
 - **Palettes from anywhere:** download any of [Lospec](https://lospec.com/palette-list)'s thousands of palettes by name, or load `.gpl`, `.pal`, `.hex` and palette images. The palette is saved with the document, and palette changes undo.
 
 <p align="center">
@@ -329,6 +335,8 @@ flowchart TD
     main --> cli["cli.rs<br/>--export batch export,<br/>--script, --sync, --layout"]
     files --> sync["sync.rs + sync_ui.rs<br/>export on save, Godot SpriteFrames,<br/>Unity importer"]
     sync --> live["live.rs + live_ui.rs<br/>live link to running games<br/>(Godot add-on)"]
+    app --> variants["variants.rs + variants_ui.rs<br/>reduce colours, colour variants"]
+    sync --> variants
     canvas --> normals["normals.rs<br/>normal maps, lighting preview"]
     app --> tilemap["tilemap.rs + tilemap_ui.rs<br/>tilesets, flips, tile mode,<br/>Tiled export"]
     tilemap --> terrain["terrain.rs<br/>auto-tiling terrains"]
@@ -432,6 +440,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M24 | Scripting 3: live preview, more API (drawing, selections, tags, slices, tilemaps, cels), suggestions as you type, sharing and installing scripts | ✅ Done |
 | M25 | Finishing touches: every tooltip, dialog and message translated (German, Spanish, French), interface size, Enter and Tab in dialogs | ✅ Done |
 | M26 | Live preview in a running game: a live link and a Godot add-on that swaps in the art as you draw | ✅ Done |
+| M27 | Reduce colours (median cut + k-means) and colour variants: named swaps saved with the sprite and exported beside it | ✅ Done |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

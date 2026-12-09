@@ -65,6 +65,8 @@ pub enum Dialog {
         tag: Option<usize>,
         /// Write Aseprite-format JSON beside a sprite sheet.
         json: bool,
+        /// A colour variant to export instead of the original.
+        variant: Option<usize>,
     },
     EditTag {
         index: usize,
@@ -86,6 +88,19 @@ pub enum Dialog {
         scope: crate::colour::Scope,
     },
     /// Convert to indexed mode.
+    Reduce {
+        colours: usize,
+        dither: crate::colour::Dither,
+        original: Box<crate::document::Document>,
+        shown: Option<(usize, crate::colour::Dither)>,
+    },
+    Variants {
+        variants: Vec<crate::variants::Variant>,
+        selected: Option<usize>,
+        original: Box<crate::document::Document>,
+        shown: Option<(Vec<crate::variants::Variant>, Option<usize>)>,
+        hue: i32,
+    },
     Indexed {
         dither: crate::colour::Dither,
         /// Pixels that aren't palette colours yet.

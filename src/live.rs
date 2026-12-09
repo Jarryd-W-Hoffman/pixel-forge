@@ -534,8 +534,14 @@ mod tests {
                 scale: 1,
             },
         ];
+        // a blue variant, synced beside it as hero_blue.tres
+        doc.variants.push(crate::variants::Variant {
+            name: "Blue".into(),
+            swaps: vec![([0, 255, 0, 255], [0, 0, 255, 255])],
+        });
         let project = dir.join("hero.pxf");
         sync::run(&doc, &project).unwrap();
+        assert!(game.join("sprites/hero_blue.tres").is_file());
         install_godot(&game).unwrap();
         let import = std::process::Command::new(&godot)
             .args(["--headless", "--path"])
@@ -554,6 +560,12 @@ mod tests {
         }
         doc.tags[0].name = "walk".into();
         let link = Link::start(0).unwrap();
+        link.send(
+            "hero#blue".into(),
+            "hero_blue".into(),
+            Some(project.clone()),
+            crate::variants::variant_doc(&doc, 0),
+        );
         link.send("hero".into(), "hero".into(), Some(project), doc);
 
         let run = std::process::Command::new(&godot)
@@ -564,6 +576,7 @@ mod tests {
             .unwrap();
         let out = String::from_utf8_lossy(&run.stdout);
         eprintln!("{out}");
+        assert!(out.contains("PF-LIVE blue ok"), "{out}");
         assert!(
             out.contains("PF-LIVE ok"),
             "{out}\n{}",
@@ -694,11 +707,12 @@ func _on_updated(_name: String, _frames: SpriteFrames, _sheet: Texture2D) -> voi
 	get_tree().quit()
 "#;
 
-    const GODOT_SCENE: &str = r#"[gd_scene load_steps=4 format=3]
+    const GODOT_SCENE: &str = r#"[gd_scene load_steps=5 format=3]
 
 [ext_resource type="SpriteFrames" path="res://sprites/hero.tres" id="1"]
 [ext_resource type="Texture2D" path="res://icon.png" id="2"]
 [ext_resource type="Script" path="res://check.gd" id="3"]
+[ext_resource type="SpriteFrames" path="res://sprites/hero_blue.tres" id="4"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("3")
@@ -710,6 +724,10 @@ autoplay = "walk"
 
 [node name="Icon" type="Sprite2D" parent="."]
 texture = ExtResource("2")
+
+[node name="Blue" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("4")
+animation = &"walk"
 "#;
 
     const GODOT_CHECK: &str = r#"extends Node2D
@@ -722,6 +740,13 @@ func _ready() -> void:
 	print("PF-LIVE before: ", $Hero.sprite_frames.resource_path, " ", $Icon.texture.resource_path)
 
 func _on_updated(sprite_name: String, _frames: SpriteFrames, _sheet: Texture2D) -> void:
+	if sprite_name == "hero_blue":
+		var blue: Image = PixelForgeLive._latest[sprite_name].image
+		var ok: bool = $Blue.sprite_frames.get_meta("pixel_forge", "") == "hero_blue" \
+			and blue.get_pixel(0, 0) == Color(0, 0, 1, 1)
+		print("PF-LIVE blue ", "ok" if ok else "failed")
+		_done(ok)
+		return
 	var hero: AnimatedSprite2D = $Hero
 	var frames := hero.sprite_frames
 	var first: AtlasTexture = frames.get_frame_texture(&"walk", 0)
@@ -739,10 +764,18 @@ func _on_updated(sprite_name: String, _frames: SpriteFrames, _sheet: Texture2D) 
 	var failed := checks.keys().filter(func(k): return not checks[k])
 	if failed.is_empty():
 		print("PF-LIVE ok")
-		get_tree().quit(0)
 	else:
 		print("PF-LIVE failed: ", failed)
+	_done(failed.is_empty())
+
+## Quit once both sprites have arrived (or at the first failure).
+var _arrived := 0
+func _done(ok: bool) -> void:
+	_arrived += 1
+	if not ok:
 		get_tree().quit(1)
+	elif _arrived == 2:
+		get_tree().quit(0)
 "#;
 
     /// Read one whole message from a game's end.

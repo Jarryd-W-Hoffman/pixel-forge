@@ -53,6 +53,9 @@ pub struct Export {
     pub border: u32,
     pub spacing: u32,
     pub extrude: bool,
+    /// A colour variant instead of the original; outputs are named
+    /// FILE_VARIANT.
+    pub variant: Option<String>,
 }
 
 pub const HELP: &str = "\
@@ -67,6 +70,8 @@ Export without opening a window:
                        each input)
   --scale N            scale each pixel up 1 to 16 times (default 1)
   --tag NAME           only the frames of this tag
+  --variant NAME       a colour variant instead of the original, named
+                       FILE_VARIANT
   --split-tags         write one file per tag, named FILE-TAG
   --split-slices       png: write each slice on its own, named FILE-SLICE
   --frame N            png: which frame to write, from 1 (default 1)
@@ -132,6 +137,7 @@ pub fn parse(args: &[std::ffi::OsString]) -> Result<Export, String> {
             "-o" | "--out" => e.out = Some(value(s)?.into()),
             "--scale" => e.scale = number(Some(&value(s)?), s, 1..=16)? as u32,
             "--tag" => e.tag = Some(value(s)?),
+            "--variant" => e.variant = Some(value(s)?),
             "--split-tags" => e.split_tags = true,
             "--split-slices" => e.split_slices = true,
             "--frame" => e.frame = number(Some(&value(s)?), s, 1..=usize::MAX)?,
@@ -343,7 +349,37 @@ fn export_one(e: &Export, input: &Path) -> Result<Vec<PathBuf>, String> {
     for w in &loaded.warnings {
         eprintln!("pixel-forge: {}: note: {w}", input.display());
     }
-    let doc = loaded.doc;
+    let mut doc = loaded.doc;
+    // a variant: its colours, and outputs named as if the file were FILE_VARIANT
+    let renamed;
+    let input = match &e.variant {
+        Some(name) => {
+            let v = doc
+                .variants
+                .iter()
+                .position(|v| v.name.eq_ignore_ascii_case(name) || v.slug() == *name)
+                .ok_or_else(|| {
+                    let names: Vec<_> = doc.variants.iter().map(|v| v.name.as_str()).collect();
+                    format!(
+                        "no colour variant called \"{name}\" (it has: {})",
+                        if names.is_empty() {
+                            "none".into()
+                        } else {
+                            names.join(", ")
+                        }
+                    )
+                })?;
+            let slug = doc.variants[v].slug();
+            doc = crate::variants::variant_doc(&doc, v);
+            let stem = input.file_stem().unwrap_or_default().to_string_lossy();
+            let ext = input
+                .extension()
+                .map_or(String::new(), |x| format!(".{}", x.to_string_lossy()));
+            renamed = input.with_file_name(format!("{stem}_{slug}{ext}"));
+            renamed.as_path()
+        }
+        None => input,
+    };
     let mut jobs: Vec<(Option<usize>, PathBuf)> = Vec::new();
     if e.split_slices {
         return export_slices(e, &doc, input);
@@ -695,6 +731,29 @@ mod tests {
         let edge = image::open(d.join("ui-edge.png")).unwrap().to_rgba8();
         assert_eq!(edge.get_pixel(0, 0).0[3], 0, "off the canvas: clear");
         assert!(parse_str(&["--split-slices", "--as", "gif", "a.pxf"]).is_err());
+    }
+
+    #[test]
+    fn exports_a_colour_variant() {
+        let d = dir("variant");
+        let input = d.join("hero.pxf");
+        let mut doc = walker();
+        doc.buffer_mut(0, 0)[0] = [255, 0, 0, 255];
+        doc.variants.push(crate::variants::Variant {
+            name: "Blue Team".into(),
+            swaps: vec![([255, 0, 0, 255], [0, 0, 255, 255])],
+        });
+        io::save_pxf(&input, &doc).unwrap();
+        for name in ["blue team", "blue-team"] {
+            let e = parse_str(&["--variant", name, input.to_str().unwrap()]).unwrap();
+            assert_eq!(run(&e), 0);
+            let img = image::open(d.join("hero_blue-team.png"))
+                .unwrap()
+                .to_rgba8();
+            assert_eq!(img.get_pixel(0, 0).0, [0, 0, 255, 255]);
+        }
+        let e = parse_str(&["--variant", "nope", input.to_str().unwrap()]).unwrap();
+        assert_eq!(run(&e), 1, "an unknown variant is an error");
     }
 
     #[test]

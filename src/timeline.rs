@@ -444,6 +444,7 @@ impl App {
         sheet: crate::sheet::SheetOptions,
         tag: Option<usize>,
         json: bool,
+        variant: Option<usize>,
     ) {
         self.stop_playback();
         self.commit_floating();
@@ -451,6 +452,13 @@ impl App {
             .and_then(|t| self.doc.tags.get(t))
             .map(|t| format!("-{}", crate::cli::slug(&t.name)))
             .unwrap_or_default();
+        let (doc, tag_name) = match variant.filter(|&v| v < self.doc.variants.len()) {
+            Some(v) => (
+                crate::variants::variant_doc(&self.doc, v),
+                format!("_{}{tag_name}", self.doc.variants[v].slug()),
+            ),
+            None => (self.doc.clone(), tag_name),
+        };
         let suffix = match kind {
             io::ExportKind::Sheet => format!("{tag_name}-sheet"),
             io::ExportKind::Apng => format!("{tag_name}-anim"),
@@ -482,11 +490,11 @@ impl App {
             .map_or(name.as_str(), |(s, _)| s)
             .to_string();
         let files = if kind.plays() {
-            kind.encode(&self.doc, &anim::sequence(&self.doc, tag), sheet.scale)
+            kind.encode(&doc, &anim::sequence(&doc, tag), sheet.scale)
                 .map(|b| (b, None, None))
         } else {
-            let frames = anim::frames_of(&self.doc, tag);
-            crate::sheet::sheet_files(&self.doc, &frames, &sheet, json, &stem, &name)
+            let frames = anim::frames_of(&doc, tag);
+            crate::sheet::sheet_files(&doc, &frames, &sheet, json, &stem, &name)
                 .map(|f| (f.png, f.json, f.normals))
         };
         let result = files.and_then(|(bytes, data, normals)| match &path {

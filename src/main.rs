@@ -24,6 +24,7 @@ mod selection;
 mod settings;
 mod timeline;
 mod tools;
+mod transform;
 
 const HELP: &str = "\
 Pixel Forge: a desktop pixel art editor

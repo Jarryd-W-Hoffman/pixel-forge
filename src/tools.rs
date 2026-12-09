@@ -13,11 +13,13 @@ pub enum Tool {
     Ellipse,
     Eyedropper,
     Select,
+    Lasso,
+    Wand,
     Pan,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 10] = [
+    pub const ALL: [Tool; 12] = [
         Tool::Pencil,
         Tool::Eraser,
         Tool::Fill,
@@ -27,6 +29,8 @@ impl Tool {
         Tool::Ellipse,
         Tool::Eyedropper,
         Tool::Select,
+        Tool::Lasso,
+        Tool::Wand,
         Tool::Pan,
     ];
 
@@ -41,6 +45,8 @@ impl Tool {
             Tool::Ellipse => "Ellipse",
             Tool::Eyedropper => "Eyedropper",
             Tool::Select => "Select",
+            Tool::Lasso => "Lasso",
+            Tool::Wand => "Magic wand",
             Tool::Pan => "Pan",
         }
     }
@@ -56,8 +62,15 @@ impl Tool {
             Tool::Ellipse => Key::O,
             Tool::Eyedropper => Key::I,
             Tool::Select => Key::M,
+            Tool::Lasso => Key::Q,
+            Tool::Wand => Key::W,
             Tool::Pan => Key::H,
         }
+    }
+
+    /// Tools that make selections (and move them).
+    pub fn selects(self) -> bool {
+        matches!(self, Tool::Select | Tool::Lasso | Tool::Wand)
     }
 
     /// Tools that show the square brush outline under the cursor.

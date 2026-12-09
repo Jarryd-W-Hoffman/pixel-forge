@@ -10,12 +10,12 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | --- | --- | --- |
 | 🎨 | [Getting started](01-getting-started.md) | Installing, a tour of the window, your first sprite |
 | 💾 | [Projects and files](02-projects-and-files.md) | New canvases, saving and opening, importing PNGs, resizing, autosave and recovery, the `.pxf` format |
-| 🔍 | [The canvas](03-canvas.md) | Zooming, panning, fitting, the pixel grid, transparency, the status bar |
+| 🔍 | [The canvas](03-canvas.md) | Zooming, panning, fitting, the pixel grid, tiled preview, transparency, the status bar |
 | ✏️ | [Drawing](04-drawing.md) | Pencil and eraser, brush sizes, pixel-perfect strokes, the eyedropper |
 | 🔷 | [Fills and shapes](05-fills-and-shapes.md) | Fill with tolerance, dithered gradients, lines, rectangles and ellipses, Shift to constrain |
 | 🦋 | [Mirror drawing](06-mirror.md) | Drawing symmetrically on the X axis, the Y axis or both |
 | 🌈 | [Colour](07-colour.md) | Primary and secondary colours, the palette, palette files and Lospec, shading ramps, replace colour, indexed mode |
-| ⬚ | [Selections and the clipboard](08-selections.md) | Selecting, moving, nudging, flipping, cut/copy/paste, painting inside a selection |
+| ⬚ | [Selections, transforms and the clipboard](08-selections.md) | Rectangle, lasso and magic wand, add and subtract, moving, RotSprite rotate and scale, outline, cut/copy/paste |
 | 🎞️ | [Layers and animation](09-layers-and-animation.md) | The timeline, layers, frames, cels and links, tags, playback, the preview window, onion skin |
 | ↩️ | [Undo and redo](10-undo.md) | What counts as a step, and how history stores changes |
 | 📤 | [Exporting](11-exporting.md) | PNGs at 1× to 16×, animated GIFs, sprite sheets, batch export from the command line |

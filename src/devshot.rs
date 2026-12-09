@@ -19,7 +19,7 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 26] = [
+pub const SCENES: [&str; 32] = [
     "workspace",
     "zoomed-out",
     "brushes",
@@ -46,6 +46,12 @@ pub const SCENES: [&str; 26] = [
     "replace-dialog",
     "edit-colour",
     "lospec-dialog",
+    "lasso",
+    "magic-wand",
+    "rotsprite",
+    "transform-dialog",
+    "outline",
+    "tiled",
 ];
 
 pub fn demo_requested() -> bool {
@@ -101,6 +107,29 @@ fn gesture_secondary(app: &mut App, pts: &[raster::Point]) {
         app.drag(*p, m);
     }
     app.release();
+}
+
+fn gesture_with(app: &mut App, pts: &[raster::Point], m: egui::Modifiers) {
+    app.press(pts[0], false, m);
+    for p in &pts[1..] {
+        app.drag(*p, m);
+    }
+    app.release();
+}
+
+/// Put a block of pixels on the current cel, centred on (cx, cy).
+fn blit_centred(app: &mut App, (px, w, h): crate::transform::Block, cx: i32, cy: i32) {
+    let (dw, dh) = (app.doc.width as i32, app.doc.height as i32);
+    let (x0, y0) = (cx - w / 2, cy - h / 2);
+    for y in 0..h {
+        for x in 0..w {
+            let (tx, ty) = (x0 + x, y0 + y);
+            let p = px[(y * w + x) as usize];
+            if p[3] > 0 && tx >= 0 && ty >= 0 && tx < dw && ty < dh {
+                app.doc.buffer_mut(0, 0)[(ty * dw + tx) as usize] = p;
+            }
+        }
+    }
 }
 
 fn use_tool(app: &mut App, tool: Tool, colour: Rgba) {
@@ -219,10 +248,13 @@ fn bouncing(app: &mut App) {
 pub fn scene(name: &str) -> App {
     let mut app = match name {
         "shapes" => App::with_document(Document::new(48, 32)),
+        "rotsprite" => App::with_document(Document::new(64, 32)),
+        "tiled" => App::with_document(Document::new(16, 16)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
         | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "gradient"
-        | "replace-dialog" | "edit-colour" | "lospec-dialog" => App::with_document(demo_document()),
+        | "replace-dialog" | "edit-colour" | "lospec-dialog" | "lasso" | "magic-wand"
+        | "transform-dialog" | "outline" => App::with_document(demo_document()),
         _ => App::with_document(Document::new(32, 32)),
     };
     match name {
@@ -344,6 +376,61 @@ pub fn scene(name: &str) -> App {
             })));
         }
         "about" => app.dialog = Some(Dialog::About),
+        "lasso" => {
+            // loop around the bottle's body, then Alt-loop the highlight out
+            app.tool = Tool::Lasso;
+            gesture(&mut app, &arc(15.5, 19.5, 10.0, 0.0, std::f32::consts::TAU));
+            let m = egui::Modifiers::ALT;
+            gesture_with(&mut app, &[(9, 12), (13, 12), (11, 22), (8, 22)], m);
+        }
+        "magic-wand" => {
+            // the glow and, with Shift, the cork
+            app.tool = Tool::Wand;
+            gesture(&mut app, &[(15, 22)]);
+            gesture_with(&mut app, &[(15, 2)], egui::Modifiers::SHIFT);
+        }
+        "rotsprite" => {
+            // the potion turned 30°: nearest neighbour left, RotSprite right
+            use crate::transform::{rotate_scale, Resample};
+            let potion = demo_document();
+            let px = potion.buffer(0, 0).to_vec();
+            for (cx, how) in [(16, Resample::Nearest), (48, Resample::RotSprite)] {
+                let b = rotate_scale(&px, 32, 32, 30.0, 1.0, how);
+                blit_centred(&mut app, b, cx, 16);
+            }
+            app.show_grid = true;
+        }
+        "transform-dialog" => {
+            app.dialog = Some(Dialog::Transform {
+                degrees: 30.0,
+                percent: 100.0,
+                how: crate::transform::Resample::RotSprite,
+            });
+        }
+        "outline" => {
+            use crate::transform::{OutlinePlace, OutlineShape};
+            app.outline(rgb(0xf6c060), OutlinePlace::Outside, OutlineShape::Round);
+        }
+        "tiled" => {
+            // a brick tile drawn across its own edges, repeated around itself
+            use_tool(&mut app, Tool::Fill, rgb(0xa83a2c));
+            gesture(&mut app, &[(0, 0)]);
+            app.tiled = crate::canvas::Tiled::Both;
+            use_tool(&mut app, Tool::Line, rgb(0x6e2c22));
+            for y in [3, 11] {
+                gesture(&mut app, &[(0, y), (15, y)]);
+            }
+            for (x, y0) in [(2, 4), (10, 12), (6, 0), (14, 8)] {
+                gesture(&mut app, &[(x, y0), (x, y0 + 2)]);
+            }
+            app.primary = rgb(0xe0543a);
+            for (x, y) in [(4, 1), (12, 5), (8, 9), (0, 13)] {
+                gesture(&mut app, &[(x, y), (x + 2, y)]);
+            }
+            app.view.zoom = 12.0;
+            app.view.fit_pending = false;
+            app.tool = Tool::Pencil;
+        }
         "shading" => {
             // the purple ramp of the default palette: dark to light
             app.palette_range = Some((26, 29));

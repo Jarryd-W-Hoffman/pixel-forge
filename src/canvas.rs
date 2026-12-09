@@ -16,6 +16,62 @@ pub const ZOOM_LEVELS: [f32; 14] = [
 
 /// Pan/zoom state. `pan` is the offset of the canvas centre from the
 /// viewport centre, in screen points.
+/// Tiled preview: the canvas repeated around itself, with painting
+/// wrapping across the edges (for seamless textures and tiles).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Tiled {
+    #[default]
+    Off,
+    /// Repeat left and right.
+    X,
+    /// Repeat up and down.
+    Y,
+    Both,
+}
+
+impl Tiled {
+    pub const ALL: [Tiled; 4] = [Tiled::Off, Tiled::X, Tiled::Y, Tiled::Both];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Tiled::Off => "Off",
+            Tiled::X => "Horizontal",
+            Tiled::Y => "Vertical",
+            Tiled::Both => "Both",
+        }
+    }
+
+    /// Bring `p` back onto a `w`×`h` canvas along the tiled axes.
+    pub fn wrap(self, p: Point, w: u32, h: u32) -> Point {
+        let (w, h) = (w as i32, h as i32);
+        match self {
+            Tiled::Off => p,
+            Tiled::X => (p.0.rem_euclid(w), p.1),
+            Tiled::Y => (p.0, p.1.rem_euclid(h)),
+            Tiled::Both => (p.0.rem_euclid(w), p.1.rem_euclid(h)),
+        }
+    }
+
+    /// Offsets (in canvas widths and heights) of the copies drawn around
+    /// the canvas.
+    fn copies(self) -> Vec<(i32, i32)> {
+        let xs: &[i32] = if matches!(self, Tiled::X | Tiled::Both) {
+            &[-1, 0, 1]
+        } else {
+            &[0]
+        };
+        let ys: &[i32] = if matches!(self, Tiled::Y | Tiled::Both) {
+            &[-1, 0, 1]
+        } else {
+            &[0]
+        };
+        ys.iter()
+            .flat_map(|y| xs.iter().map(move |x| (*x, *y)))
+            .filter(|c| *c != (0, 0))
+            .collect()
+    }
+}
+
 pub struct View {
     pub zoom: f32,
     pub pan: Vec2,
@@ -118,7 +174,12 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         let v = (p - canvas.min) / app.view.zoom;
         (v.x.floor() as i32, v.y.floor() as i32)
     };
-    app.hover_px = hover.map(to_px).filter(|p| app.doc.in_bounds(p.0, p.1));
+    // where the pointer really is (tiled copies included), and the canvas
+    // pixel that means
+    let raw_hover = hover.map(to_px);
+    app.hover_px = raw_hover
+        .map(|p| app.tiled.wrap(p, w, h))
+        .filter(|p| app.doc.in_bounds(p.0, p.1));
 
     // --- tool gestures ---------------------------------------------------
     let pressing = response.is_pointer_button_down_on()
@@ -183,12 +244,22 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         Color32::WHITE,
     );
     if let Some(t) = &app.texture {
-        painter.image(
-            t.id(),
-            canvas,
-            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-            Color32::WHITE,
-        );
+        let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+        // tiled copies, a little dimmer than the canvas itself
+        for (dx, dy) in app.tiled.copies() {
+            let r = canvas.translate(Vec2::new(
+                dx as f32 * canvas.width(),
+                dy as f32 * canvas.height(),
+            ));
+            painter.image(
+                checker.id(),
+                r,
+                Rect::from_min_size(Pos2::ZERO, cells),
+                Color32::from_gray(170),
+            );
+            painter.image(t.id(), r, uv, Color32::from_gray(170));
+        }
+        painter.image(t.id(), canvas, uv, Color32::WHITE);
     }
     if app.show_grid && app.view.zoom >= 6.0 {
         draw_grid(&painter, viewport, canvas, app.view.zoom, w, h);
@@ -229,13 +300,27 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     }
 
     // selection marquee
-    if let Some(sel) = app.selection {
+    if let Some(sel) = &app.selection {
         draw_marquee(&painter, canvas, app.view.zoom, sel, ui.input(|i| i.time));
         ctx.request_repaint_after(std::time::Duration::from_millis(80));
     }
+    // the lasso being drawn
+    if let Some(crate::edit::Gesture::Lasso { points, .. }) = &app.gesture {
+        let at = |p: &Point| {
+            canvas.min + (Vec2::new(p.0 as f32, p.1 as f32) + Vec2::splat(0.5)) * app.view.zoom
+        };
+        let mut line: Vec<Pos2> = points.iter().map(at).collect();
+        line.extend(points.first().map(at)); // closes back to the start
+        painter.add(egui::Shape::line(
+            line.clone(),
+            Stroke::new(2.0, Color32::BLACK),
+        ));
+        painter.add(egui::Shape::line(line, Stroke::new(1.0, Color32::WHITE)));
+    }
 
     // brush outline preview
-    if let (Some(p), true) = (app.hover_px, app.tool.uses_brush() && !space) {
+    let brush_at = raw_hover.filter(|_| app.hover_px.is_some());
+    if let (Some(p), true) = (brush_at, app.tool.uses_brush() && !space) {
         let s = app.opts.brush.max(1) as i32;
         let off = (s - 1) / 2;
         let min = canvas.min + Vec2::new((p.0 - off) as f32, (p.1 - off) as f32) * app.view.zoom;
@@ -251,11 +336,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
     let over_selection = app
         .hover_px
-        .zip(app.selection)
+        .zip(app.selection.as_ref())
         .is_some_and(|(p, s)| s.contains(p));
     let cursor = if panning || space || app.tool == Tool::Pan {
         egui::CursorIcon::Grab
-    } else if app.tool == Tool::Select && over_selection {
+    } else if matches!(app.tool, Tool::Select | Tool::Lasso) && over_selection {
         egui::CursorIcon::Move
     } else if app.hover_px.is_some() {
         egui::CursorIcon::Crosshair
@@ -268,7 +353,23 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 }
 
 /// Marching-ants outline around a selection.
-fn draw_marquee(painter: &Painter, canvas: Rect, zoom: f32, sel: Sel, time: f64) {
+fn draw_marquee(painter: &Painter, canvas: Rect, zoom: f32, sel: &Sel, time: f64) {
+    if sel.mask.is_some() {
+        // any shape: each pixel edge, alternating black and white in
+        // steps that march along with time
+        let phase = (time * 6.0) as i32;
+        let at = |p: Point| canvas.min + Vec2::new(p.0 as f32, p.1 as f32) * zoom;
+        for (a, b) in sel.outline() {
+            let white = (a.0 + a.1 + phase).rem_euclid(2) == 0;
+            let colour = if white {
+                Color32::WHITE
+            } else {
+                Color32::BLACK
+            };
+            painter.line_segment([at(a), at(b)], Stroke::new(1.0, colour));
+        }
+        return;
+    }
     let min = canvas.min + Vec2::new(sel.x as f32, sel.y as f32) * zoom;
     let r = Rect::from_min_size(min, Vec2::new(sel.w as f32, sel.h as f32) * zoom);
     let pts = [

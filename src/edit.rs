@@ -9,7 +9,7 @@ use crate::document::{Rgba, TRANSPARENT};
 use crate::history::{Edit, Patch};
 use crate::palette;
 use crate::raster::{self, Point};
-use crate::selection::{self, Clip, Floating, Sel};
+use crate::selection::{self, Clip, Floating, Op, Sel};
 use crate::tools::{Ink, Tool};
 
 /// An in-progress pointer interaction.
@@ -39,6 +39,14 @@ pub enum Gesture {
     Marquee {
         start: Point,
         end: Point,
+        /// The selection before this gesture, and how the new one joins it.
+        base: Option<Sel>,
+        op: Op,
+    },
+    Lasso {
+        points: Vec<Point>,
+        base: Option<Sel>,
+        op: Op,
     },
     Move {
         last: Point,
@@ -71,7 +79,7 @@ impl App {
         if self.floating.is_some() {
             None
         } else {
-            self.selection
+            self.selection.clone()
         }
     }
 
@@ -82,9 +90,11 @@ impl App {
         let mask = self.mask();
         let (w, h) = (self.doc.width, self.doc.height);
         let (frame, layer) = (self.frame, self.layer);
+        let p = self.tiled.wrap(p, w, h);
         for m in self.opts.mirror.points(p, w, h) {
             for q in raster::stamp(m, size) {
-                if mask.is_some_and(|s| !s.contains(q)) {
+                let q = self.tiled.wrap(q, w, h);
+                if mask.as_ref().is_some_and(|s| !s.contains(q)) {
                     continue;
                 }
                 if let Some(i) = self.doc.index(q.0, q.1) {
@@ -105,9 +115,11 @@ impl App {
         let mask = self.mask();
         let (w, h) = (self.doc.width, self.doc.height);
         let (frame, layer, size) = (self.frame, self.layer, self.opts.brush);
+        let p = self.tiled.wrap(p, w, h);
         for m in self.opts.mirror.points(p, w, h) {
             for q in raster::stamp(m, size) {
-                if mask.is_some_and(|s| !s.contains(q)) {
+                let q = self.tiled.wrap(q, w, h);
+                if mask.as_ref().is_some_and(|s| !s.contains(q)) {
                     continue;
                 }
                 let Some(i) = self.doc.index(q.0, q.1) else {
@@ -169,6 +181,7 @@ impl App {
     fn unplot(&mut self, p: Point, before: &[Rgba]) {
         let (w, h) = (self.doc.width, self.doc.height);
         let (frame, layer) = (self.frame, self.layer);
+        let p = self.tiled.wrap(p, w, h);
         for m in self.opts.mirror.points(p, w, h) {
             if let Some(i) = self.doc.index(m.0, m.1) {
                 self.doc.buffer_mut(frame, layer)[i] = before[i];
@@ -187,6 +200,7 @@ impl App {
     }
 
     fn sample(&self, p: Point) -> Option<Rgba> {
+        let p = self.tiled.wrap(p, self.doc.width, self.doc.height);
         let i = self.doc.index(p.0, p.1)?;
         Some(self.doc.composite(self.frame)[i])
     }
@@ -225,14 +239,14 @@ impl App {
         let tool = self.tool;
 
         // Alt turns any drawing tool into a temporary eyedropper.
-        if tool == Tool::Eyedropper || (mods.alt && !matches!(tool, Tool::Select | Tool::Pan)) {
+        if tool == Tool::Eyedropper || (mods.alt && !(tool.selects() || tool == Tool::Pan)) {
             self.picking_secondary = secondary;
             self.pick(p, secondary);
             self.gesture = Some(Gesture::Idle);
             return;
         }
-        if tool == Tool::Select {
-            self.press_select(p);
+        if tool.selects() {
+            self.press_select(p, mods);
             return;
         }
         self.commit_floating();
@@ -261,6 +275,7 @@ impl App {
                 });
             }
             Tool::Fill => {
+                let p = self.tiled.wrap(p, self.doc.width, self.doc.height);
                 self.fill(p, colour);
                 self.push_patch(&before);
                 self.gesture = Some(Gesture::Idle);
@@ -271,7 +286,10 @@ impl App {
                     Some(s) => (0..self.doc.len())
                         .filter(|&i| s.contains(((i as u32 % w) as i32, (i as u32 / w) as i32)))
                         .collect(),
-                    None => raster::flood_fill(&before, w, h, p, self.opts.fill_tolerance, true),
+                    None => {
+                        let q = self.tiled.wrap(p, w, h);
+                        raster::flood_fill(&before, w, h, q, self.opts.fill_tolerance, true)
+                    }
                 };
                 let stops = if self.opts.gradient_ramp {
                     let mut r = self.ramp();
@@ -298,7 +316,9 @@ impl App {
                 });
                 self.drag(p, mods);
             }
-            Tool::Eyedropper | Tool::Select | Tool::Pan => unreachable!(),
+            Tool::Eyedropper | Tool::Select | Tool::Lasso | Tool::Wand | Tool::Pan => {
+                unreachable!()
+            }
         }
     }
 
@@ -396,9 +416,28 @@ impl App {
                     colour,
                 }
             }
-            Gesture::Marquee { start, .. } => {
-                self.selection = Sel::from_corners(start, p, self.doc.width, self.doc.height);
-                Gesture::Marquee { start, end: p }
+            Gesture::Marquee {
+                start, base, op, ..
+            } => {
+                let (w, h) = (self.doc.width, self.doc.height);
+                let new = Sel::from_corners(start, p, w, h);
+                self.selection = Sel::combine(base.as_ref(), new, op, w, h);
+                Gesture::Marquee {
+                    start,
+                    end: p,
+                    base,
+                    op,
+                }
+            }
+            Gesture::Lasso {
+                mut points,
+                base,
+                op,
+            } => {
+                if points.last() != Some(&p) {
+                    points.push(p);
+                }
+                Gesture::Lasso { points, base, op }
             }
             Gesture::Move { last } => {
                 self.move_floating(p.0 - last.0, p.1 - last.1);
@@ -422,8 +461,21 @@ impl App {
             | Some(Gesture::Gradient { before, .. }) => {
                 self.push_patch(&before);
             }
-            Some(Gesture::Marquee { start, end }) if start == end => {
+            Some(Gesture::Marquee {
+                start,
+                end,
+                op: Op::Replace,
+                ..
+            }) if start == end => {
                 self.selection = None;
+            }
+            Some(Gesture::Lasso { points, base, op }) => {
+                let (w, h) = (self.doc.width, self.doc.height);
+                self.selection = if points.len() == 1 && op == Op::Replace {
+                    None // a click deselects
+                } else {
+                    Sel::combine(base.as_ref(), selection::lasso(&points, w, h), op, w, h)
+                };
             }
             _ => {}
         }
@@ -439,6 +491,9 @@ impl App {
                 let (frame, layer) = (self.frame, self.layer);
                 self.doc.buffer_mut(frame, layer).copy_from_slice(&before);
                 self.dirty = true;
+            }
+            Some(Gesture::Marquee { base, .. }) | Some(Gesture::Lasso { base, .. }) => {
+                self.selection = base;
             }
             _ => {}
         }
@@ -459,7 +514,7 @@ impl App {
         let buf = self.doc.buffer_mut(frame, layer);
         for i in idx {
             let q = ((i as u32 % w) as i32, (i as u32 / w) as i32);
-            if mask.is_none_or(|s| s.contains(q)) {
+            if mask.as_ref().is_none_or(|s| s.contains(q)) {
                 buf[i] = colour;
             }
         }
@@ -468,19 +523,50 @@ impl App {
 
     // --- selection -------------------------------------------------------
 
-    fn press_select(&mut self, p: Point) {
-        if let Some(f) = &self.floating {
-            if f.sel().contains(p) {
+    /// Press with a selection tool: drag inside the selection to move it,
+    /// otherwise start a new selection (Shift adds, Alt subtracts).
+    fn press_select(&mut self, p: Point, mods: Modifiers) {
+        let op = Op::from_modifiers(mods.shift, mods.alt);
+        let tool = self.tool;
+        if op == Op::Replace && tool != Tool::Wand {
+            if let Some(f) = &self.floating {
+                if f.sel().contains(p) {
+                    self.gesture = Some(Gesture::Move { last: p });
+                    return;
+                }
+            } else if self.selection.as_ref().is_some_and(|s| s.contains(p)) && self.lift() {
                 self.gesture = Some(Gesture::Move { last: p });
                 return;
             }
-            self.commit_floating();
-        } else if self.selection.is_some_and(|s| s.contains(p)) && self.lift() {
-            self.gesture = Some(Gesture::Move { last: p });
-            return;
         }
-        self.selection = None;
-        self.gesture = Some(Gesture::Marquee { start: p, end: p });
+        self.commit_floating();
+        let base = self.selection.clone();
+        if op == Op::Replace {
+            self.selection = None;
+        }
+        let (w, h) = (self.doc.width, self.doc.height);
+        self.gesture = Some(match tool {
+            Tool::Wand => {
+                let (tol, contiguous) = (self.opts.fill_tolerance, self.opts.fill_contiguous);
+                let new = selection::wand(self.layer_buf(), w, h, p, tol, contiguous);
+                self.selection = Sel::combine(base.as_ref(), new, op, w, h);
+                Gesture::Idle
+            }
+            Tool::Lasso => Gesture::Lasso {
+                points: vec![p],
+                base,
+                op,
+            },
+            _ => Gesture::Marquee {
+                start: p,
+                end: p,
+                base,
+                op,
+            },
+        });
+        if tool == Tool::Select {
+            self.drag(p, mods);
+        }
     }
 
     /// Lift the current selection into a floating block. Returns false if
@@ -489,14 +575,14 @@ impl App {
         if self.floating.is_some() {
             return true;
         }
-        let Some(sel) = self.selection else {
+        let Some(sel) = self.selection.clone() else {
             return false;
         };
         if let Some(why) = self.layer_blocked() {
             self.notify(why);
             return false;
         }
-        self.floating = Some(Floating::lift(&mut self.doc, self.frame, self.layer, sel));
+        self.floating = Some(Floating::lift(&mut self.doc, self.frame, self.layer, &sel));
         true
     }
 
@@ -522,7 +608,7 @@ impl App {
             return;
         };
         let (w, h) = (self.doc.width, self.doc.height);
-        self.selection = Sel::from_corners((f.x, f.y), (f.x + f.w - 1, f.y + f.h - 1), w, h);
+        self.selection = f.sel().clipped(w, h);
         let (frame, layer) = (self.frame, self.layer);
         (self.frame, self.layer) = (f.frame, f.layer);
         self.push_patch(&f.before);
@@ -549,7 +635,7 @@ impl App {
             self.dirty = true;
             return;
         }
-        let Some(sel) = self.selection else {
+        let Some(sel) = self.selection.clone() else {
             return;
         };
         if let Some(why) = self.layer_blocked() {
@@ -560,7 +646,7 @@ impl App {
         let (frame, layer) = (self.frame, self.layer);
         for y in sel.y..sel.y + sel.h {
             for x in sel.x..sel.x + sel.w {
-                if let Some(i) = self.doc.index(x, y) {
+                if let Some(i) = self.doc.index(x, y).filter(|_| sel.contains((x, y))) {
                     self.doc.buffer_mut(frame, layer)[i] = TRANSPARENT;
                 }
             }
@@ -570,12 +656,17 @@ impl App {
     }
 
     pub fn copy(&mut self) -> bool {
-        let Some(sel) = self.floating.as_ref().map(|f| f.sel()).or(self.selection) else {
+        let Some(sel) = self
+            .floating
+            .as_ref()
+            .map(|f| f.sel())
+            .or(self.selection.clone())
+        else {
             return false;
         };
         let pixels = match &self.floating {
             Some(f) => f.pixels.clone(),
-            None => selection::copy(&self.doc, self.frame, self.layer, sel),
+            None => selection::copy(&self.doc, self.frame, self.layer, &sel),
         };
         self.clipboard = Some((
             Clip {
@@ -613,12 +704,66 @@ impl App {
         self.dirty = true;
     }
 
+    /// Transform the selection (lifting it), or the whole layer when
+    /// nothing is selected. The result floats, centred where it was, ready
+    /// to move; Enter (or any other tool) puts it down.
+    pub fn transform(&mut self, f: impl FnOnce(&[Rgba], i32, i32) -> crate::transform::Block) {
+        let selected_all = self.selection.is_none() && self.floating.is_none();
+        if selected_all {
+            self.select_all();
+        }
+        if !self.lift() {
+            if selected_all {
+                self.selection = None;
+            }
+            return;
+        }
+        if let Some(fl) = &mut self.floating {
+            let (px, w, h) = f(&fl.pixels, fl.w, fl.h);
+            fl.replace(px, w, h);
+            fl.apply(&mut self.doc);
+            self.selection = Some(fl.sel());
+            self.tool = Tool::Select;
+            self.dirty = true;
+        }
+    }
+
+    /// Outline the art on the current cel (inside the selection, if any).
+    pub fn outline(
+        &mut self,
+        colour: Rgba,
+        place: crate::transform::OutlinePlace,
+        shape: crate::transform::OutlineShape,
+    ) {
+        self.commit_floating();
+        if let Some(why) = self.layer_blocked() {
+            self.notify(why);
+            return;
+        }
+        let colour = self.paint_colour(colour);
+        let (w, h) = (self.doc.width, self.doc.height);
+        let before = self.layer_buf().to_vec();
+        let out = crate::transform::outline(&before, w as i32, h as i32, colour, place, shape);
+        let mask = self.selection.clone();
+        let (frame, layer) = (self.frame, self.layer);
+        let buf = self.doc.buffer_mut(frame, layer);
+        for (i, p) in out.into_iter().enumerate() {
+            let q = ((i as u32 % w) as i32, (i as u32 / w) as i32);
+            if mask.as_ref().is_none_or(|s| s.contains(q)) {
+                buf[i] = p;
+            }
+        }
+        self.dirty = true;
+        self.push_patch(&before);
+    }
+
     /// Flip the floating block, the selection, or the whole layer.
     pub fn flip(&mut self, horizontal: bool) {
         if self.selection.is_some() && self.lift() {
             if let Some(f) = &mut self.floating {
                 f.flip(horizontal);
                 f.apply(&mut self.doc);
+                self.selection = Some(f.sel());
                 self.dirty = true;
             }
             return;
@@ -876,12 +1021,7 @@ mod tests {
 
         // smooth, through a selection
         a.opts.dither = crate::colour::Dither::None;
-        a.selection = Some(Sel {
-            x: 0,
-            y: 0,
-            w: 3,
-            h: 1,
-        });
+        a.selection = Some(Sel::rect(0, 0, 3, 1));
         stroke(&mut a, &[(0, 0), (2, 0)]);
         assert_eq!(a.doc.buffer(0, 0)[1], [128, 0, 128, 255]);
         assert_eq!(a.doc.buffer(0, 0)[8][3], 0, "outside the selection");
@@ -895,5 +1035,122 @@ mod tests {
         a.primary = RED;
         stroke(&mut a, &[(0, 0), (0, 0)]);
         assert_eq!(a.doc.buffer(0, 0)[0], [200, 0, 0, 255]);
+    }
+
+    fn with(mods: Modifiers) -> impl Fn(&mut App, &[Point]) {
+        move |a: &mut App, pts: &[Point]| {
+            a.press(pts[0], false, mods);
+            for p in &pts[1..] {
+                a.drag(*p, mods);
+            }
+            a.release();
+        }
+    }
+
+    #[test]
+    fn lasso_wand_add_and_subtract() {
+        let mut a = app(6, 6);
+        a.tool = Tool::Lasso;
+        stroke(&mut a, &[(0, 0), (3, 0), (3, 3), (0, 3)]);
+        let sel = a.selection.clone().unwrap();
+        assert_eq!((sel.x, sel.y, sel.w, sel.h), (0, 0, 4, 4));
+        // Alt+lasso takes a corner away
+        with(Modifiers::ALT)(&mut a, &[(2, 2), (5, 2), (5, 5), (2, 5)]);
+        let sel = a.selection.clone().unwrap();
+        assert!(sel.contains((0, 0)) && !sel.contains((3, 3)));
+        // the wand picks a colour region; Shift adds it
+        a.doc.buffer_mut(0, 0)[5 * 6 + 5] = RED;
+        a.tool = Tool::Wand;
+        with(Modifiers::SHIFT)(&mut a, &[(5, 5)]);
+        let sel = a.selection.clone().unwrap();
+        assert!(sel.contains((5, 5)) && sel.contains((0, 0)));
+        // a plain lasso click deselects
+        a.tool = Tool::Lasso;
+        stroke(&mut a, &[(5, 0)]);
+        assert!(a.selection.is_none());
+    }
+
+    #[test]
+    fn moving_a_lasso_selection_moves_only_its_pixels() {
+        let mut a = app(4, 1);
+        a.doc
+            .buffer_mut(0, 0)
+            .copy_from_slice(&[RED, RED, RED, TRANSPARENT]);
+        a.tool = Tool::Wand;
+        stroke(&mut a, &[(0, 0)]);
+        // keep only the middle pixel: subtract the ends with the lasso
+        a.tool = Tool::Lasso;
+        with(Modifiers::ALT)(&mut a, &[(0, 0)]);
+        with(Modifiers::ALT)(&mut a, &[(2, 0)]);
+        assert!(a.selection.as_ref().unwrap().contains((1, 0)));
+        assert!(!a.selection.as_ref().unwrap().contains((0, 0)));
+        stroke(&mut a, &[(1, 0), (3, 0)]); // drag inside: move it 2 right
+        a.commit_floating();
+        assert_eq!(a.doc.buffer(0, 0), &[RED, TRANSPARENT, RED, RED]);
+        a.history.undo(&mut a.doc);
+        assert_eq!(a.doc.buffer(0, 0), &[RED, RED, RED, TRANSPARENT]);
+    }
+
+    #[test]
+    fn transforms_float_and_undo() {
+        let mut a = app(3, 3);
+        a.doc.buffer_mut(0, 0)[1] = RED; // top middle
+        a.transform(|px, w, h| crate::transform::rotate90(px, w, h, true));
+        assert!(a.floating.is_some(), "the result floats");
+        assert_eq!(a.doc.buffer(0, 0)[5], RED, "now right middle");
+        a.commit_floating();
+        assert_eq!(a.doc.buffer(0, 0).iter().filter(|p| p[3] > 0).count(), 1);
+        a.history.undo(&mut a.doc);
+        assert_eq!(a.doc.buffer(0, 0)[1], RED);
+        // with a selection, only it turns
+        a.doc.buffer_mut(0, 0)[8] = RED;
+        a.doc.buffer_mut(0, 0)[1] = TRANSPARENT;
+        a.doc.buffer_mut(0, 0)[2] = RED; // the right end of the top row
+        a.selection = Some(Sel::rect(0, 0, 3, 1));
+        a.transform(|px, w, h| crate::transform::rotate90(px, w, h, true));
+        a.commit_floating();
+        assert_eq!(
+            a.doc.buffer(0, 0)[8],
+            RED,
+            "outside the selection: untouched"
+        );
+        // the row stood up about its centre (1, 0): its right end is now
+        // the bottom, (1, 1); its top end fell off the canvas
+        assert_eq!(a.doc.buffer(0, 0)[4], RED);
+        assert_eq!(a.doc.buffer(0, 0)[2][3], 0);
+    }
+
+    #[test]
+    fn outline_respects_the_selection() {
+        use crate::transform::{OutlinePlace, OutlineShape};
+        let mut a = app(3, 3);
+        a.doc.buffer_mut(0, 0)[4] = RED;
+        let blue = [0, 0, 255, 255];
+        a.selection = Some(Sel::rect(0, 0, 3, 1));
+        a.outline(blue, OutlinePlace::Outside, OutlineShape::Round);
+        assert_eq!(a.doc.buffer(0, 0)[1], blue);
+        assert_eq!(a.doc.buffer(0, 0)[7][3], 0, "below: outside the selection");
+        a.selection = None;
+        a.history.undo(&mut a.doc);
+        a.outline(blue, OutlinePlace::Outside, OutlineShape::Square);
+        assert_eq!(a.doc.buffer(0, 0).iter().filter(|p| **p == blue).count(), 8);
+    }
+
+    #[test]
+    fn tiled_painting_wraps() {
+        let mut a = app(4, 4);
+        a.tiled = crate::canvas::Tiled::Both;
+        // a line from inside to past the right edge continues on the left
+        stroke(&mut a, &[(2, 1), (5, 1)]);
+        let row: Vec<bool> = a.doc.buffer(0, 0)[4..8].iter().map(|p| p[3] > 0).collect();
+        assert_eq!(row, [true, true, true, true]);
+        // a brush on the corner wraps to all four corners
+        a.history.undo(&mut a.doc);
+        a.opts.brush = 3; // reaches one pixel up and left, off the canvas
+        stroke(&mut a, &[(0, 0), (0, 0)]);
+        for i in [0, 3, 12, 15] {
+            assert_eq!(a.doc.buffer(0, 0)[i], RED, "pixel {i}");
+        }
+        assert_eq!(crate::canvas::Tiled::X.wrap((-1, -1), 4, 4), (3, -1));
     }
 }

@@ -308,10 +308,11 @@ impl App {
                 .collect(),
             Scope::All => (0..self.doc.images.len()).collect(),
         };
-        let sel = self.selection.filter(|_| scope == Scope::Cel);
+        let sel = self.selection.clone().filter(|_| scope == Scope::Cel);
         let w = self.doc.width;
         let inside = move |i: usize| {
-            sel.is_none_or(|s| s.contains(((i as u32 % w) as i32, (i as u32 / w) as i32)))
+            sel.as_ref()
+                .is_none_or(|s| s.contains(((i as u32 % w) as i32, (i as u32 / w) as i32)))
         };
         let mut doc = self.doc.clone();
         let n = replace_in(&mut doc, &images, from, to, tolerance, Some(&inside));
@@ -430,12 +431,7 @@ mod tests {
         a.doc.buffer_mut(0, 0).copy_from_slice(&[RED, RED]);
         a.doc.add_frame(1);
         a.doc.buffer_mut(1, 0)[0] = [250, 5, 0, 255];
-        a.selection = Some(crate::selection::Sel {
-            x: 1,
-            y: 0,
-            w: 1,
-            h: 1,
-        });
+        a.selection = Some(crate::selection::Sel::rect(1, 0, 1, 1));
         assert_eq!(
             a.replace_colour(RED, BLUE, 0, Scope::Cel),
             1,

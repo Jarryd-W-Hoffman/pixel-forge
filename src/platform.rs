@@ -52,6 +52,7 @@ pub enum Purpose {
     Open,
     Palette,
     Script,
+    Reference,
 }
 
 /// A file the person picked in the browser.

@@ -4,6 +4,7 @@
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
 mod adjust;
+mod aids;
 mod anim;
 mod app;
 mod appicon;
@@ -32,6 +33,7 @@ mod platform;
 mod prefs;
 mod ramp;
 mod raster;
+mod references;
 mod script;
 mod script_ui;
 mod selection;

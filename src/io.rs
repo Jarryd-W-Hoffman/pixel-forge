@@ -86,6 +86,9 @@ struct PxfFile {
     exports: crate::sync::Exports,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     slices: Vec<crate::slices::Slice>,
+    /// Custom grid, guides, pixel ratio.
+    #[serde(default, skip_serializing_if = "crate::aids::Aids::is_default")]
+    aids: crate::aids::Aids,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -122,6 +125,8 @@ struct PxfLayer {
     depth: u8,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     collapsed: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    reference: bool,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -379,6 +384,7 @@ pub fn to_pxf_as(doc: &Document, layout: PxfLayout) -> Result<Vec<u8>, String> {
                 group: l.group,
                 depth: l.depth,
                 collapsed: l.collapsed,
+                reference: l.reference,
             })
             .collect(),
         frames: doc
@@ -413,6 +419,7 @@ pub fn to_pxf_as(doc: &Document, layout: PxfLayout) -> Result<Vec<u8>, String> {
         indexed: doc.indexed,
         exports: doc.exports.clone(),
         slices: doc.slices.clone(),
+        aids: doc.aids.clone(),
     };
     if layout == PxfLayout::Text {
         let mut json = serde_json::to_vec_pretty(&file).map_err(|e| e.to_string())?;
@@ -558,6 +565,7 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
             group: l.group,
             depth: l.depth,
             collapsed: l.collapsed,
+            reference: l.reference,
             ..LayerInfo::new(l.name)
         });
     }
@@ -576,6 +584,7 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
         indexed: file.indexed,
         exports: file.exports,
         slices: file.slices,
+        aids: file.aids,
     };
     for s in &mut doc.slices {
         s.clamp();

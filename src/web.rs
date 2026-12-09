@@ -45,6 +45,7 @@ impl App {
                     Ok(c) => self.use_palette(c, &stem(&p.name)),
                     Err(e) => self.notify(format!("Couldn't load palette: {e}")),
                 },
+                Purpose::Reference => self.import_reference_bytes(&stem(&p.name), &p.bytes),
                 Purpose::Script => match String::from_utf8(p.bytes) {
                     Ok(text) => {
                         let info = ScriptInfo::parse(

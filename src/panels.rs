@@ -408,6 +408,9 @@ impl App {
             if info.opacity < 255 {
                 label += &format!("  {:.0}%", info.opacity as f32 / 2.55);
             }
+            if info.reference && !info.name.starts_with("Reference") {
+                label += "  (reference)";
+            }
             let colour = if shown {
                 ui.visuals().text_color()
             } else {
@@ -734,6 +737,22 @@ impl App {
                 if ui.button("Duplicate").clicked() {
                     self.duplicate_layer();
                     ui.close();
+                }
+                if !self.doc.layers[l].group {
+                    let label = if self.doc.layers[l].reference {
+                        "Make an ordinary layer"
+                    } else {
+                        "Make a reference layer"
+                    };
+                    if ui
+                        .button(label)
+                        .on_hover_text("Reference layers show under the art, and aren't exported or drawn on")
+                        .clicked()
+                    {
+                        self.layer = l;
+                        self.toggle_reference();
+                        ui.close();
+                    }
                 }
                 if ui
                     .button("Put in a group")

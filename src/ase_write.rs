@@ -118,6 +118,9 @@ pub fn to_ase(doc: &Document) -> Result<(Vec<u8>, Vec<String>), String> {
                 if l.group && l.collapsed {
                     flags |= 32;
                 }
+                if l.reference {
+                    flags |= 64;
+                }
                 let mut d = Out::default();
                 d.word(flags)
                     .word(u16::from(l.group))
@@ -192,12 +195,12 @@ pub fn to_ase(doc: &Document) -> Result<(Vec<u8>, Vec<String>), String> {
         .byte(0) // transparent index (indexed files only)
         .zeros(3)
         .word(doc.palette.len().min(256) as u16)
-        .byte(1)
-        .byte(1) // square pixels
-        .short(0)
-        .short(0)
-        .word(16)
-        .word(16) // grid
+        .byte(doc.aids.pixel_ratio.0)
+        .byte(doc.aids.pixel_ratio.1)
+        .short(doc.aids.grid.x as i16)
+        .short(doc.aids.grid.y as i16)
+        .word(doc.aids.grid.w as u16)
+        .word(doc.aids.grid.h as u16)
         .zeros(84);
     debug_assert_eq!(out.0.len(), 128);
     for (f, chunks) in frames.iter().enumerate() {

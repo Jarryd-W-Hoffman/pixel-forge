@@ -250,6 +250,16 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let onion = app.onion && !app.playback.playing;
     if app.dirty || app.texture.is_none() {
+        app.ref_texture = app.doc.reference_image(app.frame).map(|px| {
+            let bytes: Vec<u8> = px.iter().flatten().copied().collect();
+            let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &bytes);
+            let opts = if app.view.zoom >= 1.0 {
+                CANVAS_TEXTURE
+            } else {
+                TextureOptions::LINEAR
+            };
+            ctx.load_texture("reference", img, opts)
+        });
         let px = crate::anim::onion_composite(&app.doc, app.frame, onion, true);
         app.image_filled.clear();
         let bytes: Vec<u8> = px.iter().flatten().copied().collect();
@@ -310,6 +320,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 Color32::from_gray(170),
             );
             painter.image(t.id(), r, uv, Color32::from_gray(170));
+        }
+        if let Some(r) = &app.ref_texture {
+            painter.image(r.id(), canvas, uv, Color32::WHITE);
         }
         painter.image(t.id(), canvas, uv, Color32::WHITE);
     }

@@ -302,6 +302,8 @@ impl App {
         let l = self.layer;
         if self.doc.layers[l].group {
             Some("That's a group: pick a layer in it to draw on")
+        } else if self.doc.layers[l].reference {
+            Some("That's a reference layer: it's for looking at, not drawing on")
         } else if self.doc.locked(l) {
             Some("Layer is locked")
         } else if !self.doc.shown(l) {

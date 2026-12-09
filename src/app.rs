@@ -121,6 +121,8 @@ pub struct App {
     pub renaming: Option<(usize, String)>,
 
     pub texture: Option<TextureHandle>,
+    /// The reference layers, drawn under the art (`None`: there are none).
+    pub ref_texture: Option<TextureHandle>,
     pub checker: Option<(settings::Checker, TextureHandle)>,
     /// The whole canvas texture needs rebuilding.
     pub dirty: bool,
@@ -229,6 +231,7 @@ impl App {
             preview: None,
             menu_target: None,
             renaming: None,
+            ref_texture: None,
             texture: None,
             checker: None,
             dirty: true,
@@ -508,6 +511,13 @@ impl App {
                     {
                         self.import_sheet_dialog();
                     }
+                }
+                if ui
+                    .button("Import reference image…")
+                    .on_hover_text("An image to trace or match, shown under your art and never exported")
+                    .clicked()
+                {
+                    self.import_reference();
                 }
                 ui.separator();
                 if ui.add(self.item("Save", Action::Save)).clicked() {

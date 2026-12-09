@@ -24,6 +24,9 @@ pub struct LayerInfo {
     pub depth: u8,
     /// A group shown folded up in the timeline.
     pub collapsed: bool,
+    /// A reference layer: shown under the art for tracing, but never
+    /// exported or drawn on.
+    pub reference: bool,
 }
 
 impl LayerInfo {
@@ -38,6 +41,7 @@ impl LayerInfo {
             group: false,
             depth: 0,
             collapsed: false,
+            reference: false,
         }
     }
 }
@@ -129,6 +133,8 @@ pub struct Document {
     pub exports: crate::sync::Exports,
     /// Named rectangles for game engines (see [`crate::slices`]).
     pub slices: Vec<crate::slices::Slice>,
+    /// The custom grid, guides and pixel ratio.
+    pub aids: crate::aids::Aids,
 }
 
 impl Document {
@@ -147,6 +153,7 @@ impl Document {
             indexed: false,
             exports: Default::default(),
             slices: Vec::new(),
+            aids: Default::default(),
         };
         doc.add_layer(0, "Layer 1");
         doc
@@ -413,7 +420,7 @@ impl Document {
         let mut out = TRANSPARENT;
         for (info, cel) in self.layers.iter().zip(&self.frames[frame].cels) {
             let a = mul(info.opacity, cel.opacity);
-            if info.visible && a > 0 {
+            if info.visible && !info.reference && a > 0 {
                 out = blend(out, self.images[cel.image][i], a);
             }
         }
@@ -433,7 +440,7 @@ impl Document {
         let mut out = vec![TRANSPARENT; self.len()];
         for (info, cel) in self.layers.iter().zip(&self.frames[frame].cels) {
             let a = mul(info.opacity, cel.opacity);
-            if !info.visible || a == 0 {
+            if !info.visible || info.reference || a == 0 {
                 continue;
             }
             for (dst, src) in out.iter_mut().zip(&self.images[cel.image]) {

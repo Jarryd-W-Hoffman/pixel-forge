@@ -47,9 +47,9 @@ pub enum Dialog {
         filter: String,
     },
     ExportAnimation {
-        gif: bool,
-        scale: u32,
-        columns: usize,
+        kind: crate::io::ExportKind,
+        /// The scale (for every kind) and the sheet's layout.
+        sheet: crate::sheet::SheetOptions,
         /// The loop to export (a tag), or every frame.
         tag: Option<usize>,
         /// Write Aseprite-format JSON beside a sprite sheet.

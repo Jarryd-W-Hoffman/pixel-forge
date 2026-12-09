@@ -2,7 +2,6 @@
 //! and saving or exporting downloads a file. (The desktop app never calls
 //! these: it has paths and real dialogs.)
 
-use crate::anim;
 use crate::app::App;
 use crate::io;
 use crate::platform::{self, Purpose};
@@ -118,37 +117,6 @@ impl App {
         let result =
             io::png_bytes(&self.doc, self.frame, scale).and_then(|b| platform::download(&name, &b));
         self.report_download(&name, result);
-    }
-
-    /// Export an animation: a GIF, or a sheet PNG (and its JSON).
-    pub fn web_export_animation(
-        &mut self,
-        name: &str,
-        gif: bool,
-        scale: u32,
-        columns: usize,
-        tag: Option<usize>,
-        json: bool,
-    ) {
-        let result = if gif {
-            io::to_gif(&self.doc, &anim::sequence(&self.doc, tag), scale)
-                .and_then(|b| platform::download(name, &b))
-        } else {
-            let frames = anim::frames_of(&self.doc, tag);
-            let (w, h, rgba) = io::render_sheet(&self.doc, &frames, scale, columns);
-            io::encode_png(&rgba, w, h)
-                .and_then(|b| platform::download(name, &b))
-                .and_then(|()| {
-                    if !json {
-                        return Ok(());
-                    }
-                    let data =
-                        io::sheet_json(&self.doc, &frames, scale, columns, &stem(name), name);
-                    let text = serde_json::to_vec_pretty(&data).map_err(|e| e.to_string())?;
-                    platform::download(&format!("{}.json", stem(name)), &text)
-                })
-        };
-        self.report_download(name, result);
     }
 
     pub fn web_save_palette(&mut self) {

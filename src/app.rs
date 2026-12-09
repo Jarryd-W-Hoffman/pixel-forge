@@ -89,6 +89,9 @@ pub struct App {
     pub tiled: canvas::Tiled,
     pub show_grid: bool,
     pub export_scale: u32,
+    /// Export animation's last choices, for next time.
+    pub export_kind: crate::io::ExportKind,
+    pub export_sheet: crate::sheet::SheetOptions,
 
     /// Show faint previous/next frames on the canvas.
     pub onion: bool,
@@ -201,6 +204,8 @@ impl App {
             tiled: canvas::Tiled::Off,
             show_grid: true,
             export_scale: 8,
+            export_kind: Default::default(),
+            export_sheet: Default::default(),
             onion: true,
             playback: crate::anim::Playback::default(),
             image_filled: Vec::new(),
@@ -250,9 +255,11 @@ impl App {
     /// The Export animation dialog, set up for the current loop.
     pub fn export_dialog(&self) -> Dialog {
         Dialog::ExportAnimation {
-            gif: true,
-            scale: self.export_scale,
-            columns: 0,
+            kind: self.export_kind,
+            sheet: crate::sheet::SheetOptions {
+                scale: self.export_scale,
+                ..self.export_sheet
+            },
             tag: self.loop_tag(),
             json: true,
         }

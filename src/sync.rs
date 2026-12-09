@@ -128,8 +128,14 @@ pub fn run(doc: &Document, project: &Path) -> Result<Vec<PathBuf>, String> {
         let all: Vec<usize> = (0..doc.frames.len()).collect();
         let result = match t.kind {
             Kind::Png => io::export_png(doc, 0, scale, &path).map(|()| vec![path.clone()]),
-            Kind::Sheet => io::export_sheet(doc, &all, scale, columns(all.len()), true, &path)
-                .map(|()| vec![path.clone(), path.with_extension("json")]),
+            Kind::Sheet => crate::sheet::export_sheet(
+                doc,
+                &all,
+                &crate::sheet::SheetOptions::grid(scale, columns(all.len())),
+                true,
+                &path,
+            )
+            .map(|()| vec![path.clone(), path.with_extension("json")]),
             Kind::Gif => io::export_gif(doc, &anim::sequence(doc, None), scale, &path)
                 .map(|()| vec![path.clone()]),
             Kind::Godot => godot(doc, scale, &path),
@@ -158,7 +164,13 @@ fn godot(doc: &Document, scale: u32, path: &Path) -> Result<Vec<PathBuf>, String
     let sheet = path.with_extension("png");
     let all: Vec<usize> = (0..doc.frames.len()).collect();
     let cols = columns(all.len());
-    io::export_sheet(doc, &all, scale, cols, false, &sheet)?;
+    crate::sheet::export_sheet(
+        doc,
+        &all,
+        &crate::sheet::SheetOptions::grid(scale, cols),
+        false,
+        &sheet,
+    )?;
     let res = format!("res://{}", relative(root, &sheet));
     io::write_atomic(path, sprite_frames(doc, scale, cols, &res).as_bytes())?;
     Ok(vec![sheet, path.to_path_buf()])

@@ -19,7 +19,7 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 36] = [
+pub const SCENES: [&str; 39] = [
     "workspace",
     "zoomed-out",
     "brushes",
@@ -56,6 +56,9 @@ pub const SCENES: [&str; 36] = [
     "preferences",
     "shortcuts",
     "big-canvas",
+    "tilemap",
+    "tilemap-dialog",
+    "script-output",
 ];
 
 pub fn demo_requested() -> bool {
@@ -134,6 +137,36 @@ fn blit_centred(app: &mut App, (px, w, h): crate::transform::Block, cx: i32, cy:
             }
         }
     }
+}
+
+/// A 64×48 meadow of 8×8 tiles: grass, a dirt path, a pond and a wall.
+fn tile_world() -> Document {
+    const MAP: [&str; 6] = [
+        "########", "gggpgggg", "gggpggww", "ggppgwww", "gpgggwww", "gpgggggg",
+    ];
+    let (w, h) = (64u32, 48u32);
+    let mut doc = Document::new(w, h);
+    let speck = |x: u32, y: u32, salt: u32| (x * 7 + y * 13 + salt).is_multiple_of(11);
+    let buf = doc.buffer_mut(0, 0);
+    for y in 0..h {
+        for x in 0..w {
+            let kind = MAP[(y / 8) as usize].as_bytes()[(x / 8) as usize];
+            let (tx, ty) = (x % 8, y % 8);
+            let c = match kind {
+                b'g' if speck(tx, ty, 3) => 0x2f8a3a,
+                b'g' => 0x5ac54f,
+                b'p' if speck(tx, ty, 5) => 0x7a4f30,
+                b'p' => 0xa0704a,
+                b'w' if (ty == 2 && tx < 4) || (ty == 6 && tx >= 4) => 0x9cd0f8,
+                b'w' => 0x3a78d0,
+                // stone wall: bricks with offset rows of mortar
+                _ if ty % 4 == 3 || (tx + if ty < 4 { 0 } else { 4 }) % 8 == 0 => 0x5a5a66,
+                _ => 0x9a9aa6,
+            };
+            buf[(y * w + x) as usize] = rgb(c);
+        }
+    }
+    doc
 }
 
 /// A 1536×1024 canvas covered in potions, for the zoomed-out view.
@@ -281,6 +314,8 @@ pub fn scene(name: &str) -> App {
         | "replace-dialog" | "edit-colour" | "lospec-dialog" | "lasso" | "magic-wand"
         | "transform-dialog" | "outline" | "tabs" => App::with_document(demo_document()),
         "big-canvas" => App::with_document(big_document()),
+        "tilemap" => App::with_document(tile_world()),
+        "tilemap-dialog" | "script-output" => App::with_document(demo_document()),
         _ => App::with_document(Document::new(32, 32)),
     };
     match name {
@@ -462,6 +497,27 @@ pub fn scene(name: &str) -> App {
                 recording: Some(crate::keymap::Action::ExportPng),
                 filter: String::new(),
             });
+        }
+        "tilemap" => {
+            app.doc.make_tilemap(0, 8, 8);
+            app.doc.layers[0].name = "Ground".into();
+            app.opts.tile_mode = true;
+            app.tile = 3;
+            app.name = "meadow".into();
+        }
+        "tilemap-dialog" => {
+            app.dialog = Some(Dialog::Tilemap {
+                convert: true,
+                tile_w: 16,
+                tile_h: 16,
+            });
+        }
+        "script-output" => {
+            let report = crate::script::examples()
+                .into_iter()
+                .find(|s| s.name == "Palette report")
+                .expect("built in");
+            app.run_script(&report);
         }
         "big-canvas" => {
             app.name = "big".into();

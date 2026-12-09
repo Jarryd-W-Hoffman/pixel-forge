@@ -13,6 +13,8 @@ pub struct LayerInfo {
     pub visible: bool,
     pub opacity: u8,
     pub locked: bool,
+    /// A tilemap layer's tiles (`None` for an ordinary pixel layer).
+    pub tileset: Option<crate::tilemap::Tileset>,
 }
 
 impl LayerInfo {
@@ -22,6 +24,7 @@ impl LayerInfo {
             visible: true,
             opacity: 255,
             locked: false,
+            tileset: None,
         }
     }
 }
@@ -298,6 +301,7 @@ impl Document {
             self.frames[f].cels[at - 1].image = image;
         }
         self.remove_layer(at);
+        self.absorb_tiles(at - 1);
     }
 
     /// Shift tags for a frame inserted at `at`.
@@ -402,6 +406,10 @@ impl Document {
         }
         self.width = width;
         self.height = height;
+        // cells that moved off the tile grid become tiles of their own
+        for l in 0..self.layers.len() {
+            self.absorb_tiles(l);
+        }
     }
 
     /// The composite colour of one pixel (index `i`) of `frame`: the same

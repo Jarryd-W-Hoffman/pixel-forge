@@ -91,10 +91,22 @@ pub enum Dialog {
         percent: f32,
         how: crate::transform::Resample,
     },
+    /// New tilemap layer, or convert the current layer (`convert`).
+    Tilemap {
+        convert: bool,
+        tile_w: u32,
+        tile_h: u32,
+    },
     Outline {
         colour: crate::document::Rgba,
         place: crate::transform::OutlinePlace,
         shape: crate::transform::OutlineShape,
+    },
+    /// What a script printed, or the error that stopped it.
+    ScriptOutput {
+        title: String,
+        text: String,
+        failed: bool,
     },
     /// Download a palette from Lospec.
     Lospec {

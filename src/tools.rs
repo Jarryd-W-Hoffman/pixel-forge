@@ -142,6 +142,11 @@ pub struct ToolOptions {
     pub fill_contiguous: bool,
     pub shape_filled: bool,
     pub mirror: Mirror,
+    /// On a tilemap layer: draw with whole tiles instead of pixels.
+    pub tile_mode: bool,
+    /// On a tilemap layer, drawing pixels on a tile changes every copy
+    /// (or makes a new tile).
+    pub tile_edit: crate::tilemap::TileEdit,
 }
 
 impl Default for ToolOptions {
@@ -156,6 +161,8 @@ impl Default for ToolOptions {
             fill_contiguous: true,
             shape_filled: false,
             mirror: Mirror::Off,
+            tile_mode: false,
+            tile_edit: crate::tilemap::TileEdit::Everywhere,
         }
     }
 }

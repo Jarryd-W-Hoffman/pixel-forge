@@ -36,6 +36,7 @@ pub enum Action {
     PlayPause,
     FitWindow,
     ToggleGrid,
+    RepeatScript,
 }
 
 impl Action {
@@ -71,6 +72,7 @@ impl Action {
             PlayPause,
             FitWindow,
             ToggleGrid,
+            RepeatScript,
         ]);
         v
     }
@@ -86,6 +88,7 @@ impl Action {
             SwapColours | BrushSmaller | BrushBigger => "Colour and brush",
             PrevFrame | NextFrame | PlayPause => "Animation",
             FitWindow | ToggleGrid => "View",
+            RepeatScript => "Scripts",
         }
     }
 
@@ -119,6 +122,7 @@ impl Action {
             PlayPause => "play-pause",
             FitWindow => "fit-window",
             ToggleGrid => "toggle-grid",
+            RepeatScript => "repeat-script",
         }
         .into()
     }
@@ -152,6 +156,7 @@ impl Action {
             PlayPause => "Play / pause",
             FitWindow => "Fit to window",
             ToggleGrid => "Pixel grid on / off",
+            RepeatScript => "Repeat the last script",
         }
         .into()
     }
@@ -188,6 +193,7 @@ impl Action {
             PlayPause => vec![plain(Key::P)],
             FitWindow => vec![plain(Key::Num0)],
             ToggleGrid => vec![Binding::Text('#')],
+            RepeatScript => vec![ctrl_shift(Key::R)],
         }
     }
 }

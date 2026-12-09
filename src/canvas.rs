@@ -318,6 +318,39 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         StrokeKind::Outside,
     );
 
+    // a tilemap layer's cells
+    if let Some((tw, th)) = app.tileset().map(|t| (t.tile_w, t.tile_h)) {
+        let z = app.view.zoom;
+        if tw as f32 * z >= 6.0 && th as f32 * z >= 6.0 {
+            let line = Stroke::new(1.0, Color32::from_rgba_unmultiplied(90, 170, 255, 120));
+            for x in (tw..w).step_by(tw as usize) {
+                let sx = canvas.left() + x as f32 * z;
+                painter.line_segment(
+                    [Pos2::new(sx, canvas.top()), Pos2::new(sx, canvas.bottom())],
+                    line,
+                );
+            }
+            for y in (th..h).step_by(th as usize) {
+                let sy = canvas.top() + y as f32 * z;
+                painter.line_segment(
+                    [Pos2::new(canvas.left(), sy), Pos2::new(canvas.right(), sy)],
+                    line,
+                );
+            }
+        }
+        if let (true, Some(p)) = (app.tile_mode(), app.hover_px) {
+            let (cx, cy) = ((p.0 as u32 / tw) as f32, (p.1 as u32 / th) as f32);
+            let min = canvas.min + Vec2::new(cx * tw as f32, cy * th as f32) * z;
+            let r = Rect::from_min_size(min, Vec2::new(tw as f32, th as f32) * z);
+            painter.rect_stroke(
+                r,
+                0.0,
+                Stroke::new(2.0, Color32::from_rgb(240, 200, 120)),
+                StrokeKind::Inside,
+            );
+        }
+    }
+
     // mirror axes
     if app.opts.mirror != Mirror::Off && app.tool.uses_brush() {
         let guide = Stroke::new(1.0, Color32::from_rgb(80, 200, 230));
@@ -383,7 +416,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
     // brush outline preview
     let brush_at = raw_hover.filter(|_| app.hover_px.is_some());
-    if let (Some(p), true) = (brush_at, app.tool.uses_brush() && !space) {
+    if let (Some(p), true) = (
+        brush_at,
+        app.tool.uses_brush() && !space && !app.tile_mode(),
+    ) {
         let s = app.brush_size().max(1) as i32;
         let off = (s - 1) / 2;
         let min = canvas.min + Vec2::new((p.0 - off) as f32, (p.1 - off) as f32) * app.view.zoom;

@@ -51,6 +51,12 @@ pub enum Gesture {
     Move {
         last: Point,
     },
+    /// Placing (or, with the eraser, clearing) tiles on a tilemap layer.
+    Tiles {
+        before: Vec<Rgba>,
+        last: Point,
+        tile: usize,
+    },
     /// Eyedropper drag, or a press that was refused (locked layer).
     Idle,
 }
@@ -70,7 +76,7 @@ pub fn constrain_line(a: Point, b: Point) -> Point {
 impl App {
     // --- low-level helpers ---------------------------------------------
 
-    fn layer_buf(&self) -> &[Rgba] {
+    pub fn layer_buf(&self) -> &[Rgba] {
         self.doc.buffer(self.frame, self.layer)
     }
 
@@ -211,6 +217,10 @@ impl App {
 
     /// Diff the current layer against `before` and record it.
     pub fn push_patch(&mut self, before: &[Rgba]) {
+        if self.tileset().is_some() {
+            self.push_tile_change(before);
+            return;
+        }
         let w = self.doc.width;
         if let Some(p) = Patch::diff(w, self.frame, self.layer, before, self.layer_buf()) {
             self.history.push(Edit::Pixels(p));
@@ -260,7 +270,11 @@ impl App {
         // Alt turns any drawing tool into a temporary eyedropper.
         if tool == Tool::Eyedropper || (mods.alt && !(tool.selects() || tool == Tool::Pan)) {
             self.picking_secondary = secondary;
-            self.pick(p, secondary);
+            if self.tile_mode() {
+                self.pick_tile(p);
+            } else {
+                self.pick(p, secondary);
+            }
             self.gesture = Some(Gesture::Idle);
             return;
         }
@@ -275,6 +289,21 @@ impl App {
             return;
         }
         let before = self.layer_buf().to_vec();
+        if self.tile_mode() {
+            if matches!(tool, Tool::Pencil | Tool::Eraser) {
+                let tile = if tool == Tool::Eraser { 0 } else { self.tile };
+                self.place_tile(p, tile);
+                self.gesture = Some(Gesture::Tiles {
+                    before,
+                    last: p,
+                    tile,
+                });
+            } else {
+                self.notify("In tile mode, the pencil places tiles and the eraser clears them");
+                self.gesture = Some(Gesture::Idle);
+            }
+            return;
+        }
         match tool {
             Tool::Pencil | Tool::Eraser => {
                 let colour = if tool == Tool::Eraser {
@@ -346,6 +375,16 @@ impl App {
             return;
         };
         let g = match g {
+            Gesture::Tiles { before, last, tile } => {
+                for q in raster::line(last, p).into_iter().skip(1) {
+                    self.place_tile(q, tile);
+                }
+                Gesture::Tiles {
+                    before,
+                    last: p,
+                    tile,
+                }
+            }
             Gesture::Brush {
                 before,
                 last,
@@ -477,6 +516,7 @@ impl App {
         match self.gesture.take() {
             Some(Gesture::Brush { before, .. })
             | Some(Gesture::Shape { before, .. })
+            | Some(Gesture::Tiles { before, .. })
             | Some(Gesture::Gradient { before, .. }) => {
                 self.push_patch(&before);
             }
@@ -506,6 +546,7 @@ impl App {
         match self.gesture.take() {
             Some(Gesture::Brush { before, .. })
             | Some(Gesture::Shape { before, .. })
+            | Some(Gesture::Tiles { before, .. })
             | Some(Gesture::Gradient { before, .. }) => {
                 let (frame, layer) = (self.frame, self.layer);
                 self.doc.buffer_mut(frame, layer).copy_from_slice(&before);

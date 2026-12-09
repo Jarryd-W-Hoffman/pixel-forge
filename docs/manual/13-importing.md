@@ -4,7 +4,7 @@ Bring existing work into Pixel Forge: **Aseprite files**, **animated GIFs** and 
 
 | File | What comes across |
 | --- | --- |
-| `.aseprite` / `.ase` | Layers (names, visibility, opacity, lock), every frame with its duration, cels with their opacity and position, **linked cels (still linked)**, tags with their direction and colour, and the palette |
+| `.aseprite` / `.ase` | Layers (names, visibility, opacity, lock, **blend mode**) and **layer groups**, every frame with its duration, cels with their opacity and position, **linked cels (still linked)**, tags with their direction and colour, **slices**, and the palette |
 | `.gif` | Every frame and its timing |
 | Sprite sheet + `.json` | Frames (trimmed frames go back in place), durations and tags, from JSON in Aseprite's format, "array" or "hash" layout |
 | Sprite sheet image alone | Frames cut by a grid you choose |
@@ -20,10 +20,9 @@ A few things in Aseprite have no equivalent in Pixel Forge yet. The file still o
 
 | In Aseprite | In Pixel Forge |
 | --- | --- |
-| Layer groups | Flattened: their layers stay, in order. A hidden group hides its layers |
-| Blend modes (multiply, screen…) | Drawn as normal |
-| Tilemap layers | Skipped (tilemaps are planned for a later milestone) |
-| Slices, user data, colour profiles | Ignored |
+| Tilemap layers | Skipped |
+| A slice that changes from frame to frame | Kept with its first shape |
+| User data, colour profiles | Ignored |
 
 ### How it works
 
@@ -37,8 +36,9 @@ flowchart LR
     chunks --> layer["layer<br/>name, flags,<br/>opacity, group level"]
     chunks --> cel["cel<br/>x, y, opacity,<br/>pixels or a link"]
     chunks --> tags["tags + their colours"]
+    chunks --> slices["slices<br/>bounds, centre, pivot"]
     chunks --> pal["palette"]
-    layer & cel & tags & pal --> doc["Document<br/>layers × frames,<br/>image pool, tags"]
+    layer & cel & tags & slices & pal --> doc["Document<br/>layers × frames,<br/>image pool, tags"]
 ```
 
 A cel in Aseprite only covers the pixels it uses, at an offset. Pixel Forge cels cover the whole canvas, so each one is placed on a clear image, clipping anything that hangs off the edge. A linked cel points at an earlier frame, and becomes a cel sharing that frame's image, just as when you [link cels](09-layers-and-animation.md) yourself:
@@ -59,14 +59,7 @@ for each frame f, each image layer l:
         cel = a clear image
 ```
 
-Group layers are dropped while walking the layers in order. Each one remembers whether it's visible, and a layer below it inherits that:
-
-```
-for each layer in file order:
-    forget groups at this depth or deeper
-    if it's a group:  remember (depth → visible)
-    if it's an image: visible = its own flag AND every remembered group's
-```
+Groups keep their place and nesting: Aseprite stores each layer's depth ("child level"), and so does Pixel Forge. Files from before Aseprite 1.3 didn't apply a group's opacity or blend mode; a flag in the header says which kind a file is, and older ones open with their groups at full opacity and Normal, so they look as they did.
 
 Every test file comes with Aseprite's own render of it, and the tests check that Pixel Forge draws each frame the same.
 

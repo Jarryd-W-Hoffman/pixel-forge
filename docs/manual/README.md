@@ -16,7 +16,7 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | 🦋 | [Mirror drawing](06-mirror.md) | Drawing symmetrically on the X axis, the Y axis or both |
 | 🌈 | [Colour](07-colour.md) | Primary and secondary colours, the palette, palette files and Lospec, shading ramps, replace colour, indexed mode |
 | ⬚ | [Selections, transforms and the clipboard](08-selections.md) | Rectangle, lasso and magic wand, add and subtract, moving, RotSprite rotate and scale, outline, cut/copy/paste |
-| 🎞️ | [Layers and animation](09-layers-and-animation.md) | The timeline, layers, frames, cels and links, tags, playback, the preview window, onion skin |
+| 🎞️ | [Layers and animation](09-layers-and-animation.md) | The timeline, layers, groups, blend modes, frames, cels and links, tags, playback, the preview window, onion skin |
 | ↩️ | [Undo and redo](10-undo.md) | What counts as a step, and how history stores changes |
 | 📤 | [Exporting](11-exporting.md) | PNGs at 1× to 16×, animated GIFs, sprite sheets, batch export from the command line |
 | ⌨️ | [Keyboard shortcuts](12-shortcuts.md) | Every key, on one page |
@@ -26,6 +26,7 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | 🧩 | [Scripting](16-scripting.md) | Rhai scripts, the `sprite` API, the examples, running scripts from the command line |
 | 🔀 | [Git and game engines](17-git-and-game-engines.md) | Text projects with readable diffs, syncing art into Godot and other engines on save |
 | 🌐 | [In the browser](18-in-the-browser.md) | The WebAssembly build: opening, saving and autosave in a browser, what's desktop only, building it |
+| ✂️ | [Slices](19-slices.md) | Named regions, 9-slice centres and pivots, in the sheet JSON and as their own PNGs |
 
 ## Conventions
 

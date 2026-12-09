@@ -14,6 +14,7 @@ These are the defaults. Almost every one can be changed in **File → Preference
 | <kbd>L</kbd> | Line | <kbd>H</kbd> | Pan |
 | <kbd>U</kbd> | Rectangle | <kbd>D</kbd> | Gradient |
 | <kbd>Q</kbd> | Lasso | <kbd>W</kbd> | Magic wand |
+| <kbd>C</kbd> | Slice | | |
 
 ## Drawing
 

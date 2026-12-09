@@ -172,6 +172,8 @@ A `.pxf` file is gzip-compressed JSON, so it's small on disk and easy for other 
 - **Version 1 files** (from Pixel Forge 0.1, with each frame's pixels under `"layers"` instead of cels) still open. They're saved as version 2.
 - **Version 3** is the [text layout](17-git-and-game-engines.md#text-projects). It adds a colour `key`, and images become arrays of rows.
 - **`exports`**, when present, lists the [sync targets](17-git-and-game-engines.md#sync-to-game).
+- A layer can also have a **`blend`** mode (`"multiply"`, `"colour-dodge"`…; Normal when missing), **`group`: true** for a [group](09-layers-and-animation.md#groups), a **`depth`** (how many groups it's inside; 0 when missing) and **`collapsed`** for a folded group. A layer can be at most one level deeper than the one before it. A group's cels are blank.
+- **`slices`**, when present, lists the [slices](19-slices.md): `name`, `colour`, `x`, `y`, `w`, `h`, and optionally `centre` and `pivot`.
 - Opening a file checks the format name, the version, sizes from 1 to 4096, that every image has exactly `width × height × 4` bytes, and that every cel points at an image that exists. A damaged file is refused with a message rather than opened half-broken.
 
 ```text

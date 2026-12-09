@@ -114,13 +114,19 @@ It uses **Aseprite's JSON format** (the "array" layout), so the importers and pl
       { "name": "Fall", "from": 0, "to": 2, "direction": "forward", "color": "#e0543aff" }
     ],
     "layers": [ { "name": "Ball", "opacity": 255, "blendMode": "normal" } ],
-    "slices": []
+    "slices": [
+      { "name": "hitbox", "color": "#0000ffff",
+        "keys": [ { "frame": 0, "bounds": { "x": 8, "y": 4, "w": 16, "h": 24 },
+                    "pivot": { "x": 8, "y": 23 } } ] }
+    ]
   }
 }
 ```
 
 - `frame` is where the frame sits in the PNG, in pixels, after scaling.
 - `duration` is in milliseconds.
+- `layers` lists groups too; a layer in a group names it as `"group"`.
+- `slices` are your [slices](19-slices.md), scaled with the sheet, with `center` for a 9-slice and `pivot` when set.
 - `frameTags` count frames from 0 within the sheet. Exporting one tag renumbers the tags that overlap it to match, and drops the rest.
 
 ```text
@@ -153,11 +159,12 @@ pixel-forge --export --frame 3 --scale 8 hero.pxf
 | `--scale N` | 1 to 16 |
 | `--tag NAME` | Only that tag's frames (the name is matched ignoring case) |
 | `--split-tags` | One file per tag, named `FILE-TAG`, e.g. `hero-run-fast-sheet.png` |
+| `--split-slices` | For a PNG: each [slice](19-slices.md) on its own, named `FILE-SLICE`, e.g. `ui-close-button.png` |
 | `--frame N` | For a PNG: which frame, from 1 |
 | `--columns N` | For a sheet: frames per row (default: one row) |
 | `--json` | For a sheet: Aseprite-format JSON beside the PNG |
 
-Each file written is printed on its own line, so the output can feed other tools. A file that can't be read is reported and skipped and the rest carry on. The exit code is 0 when every input worked, 1 when any failed and 2 for bad options. Anything that didn't come across exactly (such as flattened layer groups in an Aseprite file) is printed as a note.
+Each file written is printed on its own line, so the output can feed other tools. A file that can't be read is reported and skipped and the rest carry on. The exit code is 0 when every input worked, 1 when any failed and 2 for bad options. Anything that didn't come across exactly (such as an Aseprite tilemap layer) is printed as a note.
 
 ### How it works
 

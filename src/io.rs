@@ -13,6 +13,10 @@
 //!   "palette": ["#000000", "#ffffff"], "indexed": false }
 //! ```
 //!
+//! Layers may also carry `blend`, `group`, `depth` and `collapsed` (groups
+//! and blend modes), and the file `slices` and `exports`; each is left out
+//! when it has its default value.
+//!
 //! Version 1 files (no cels: each frame has `"layers": [base64…]`) still open.
 //!
 //! **Text layout** (version 3, for version control): plain, indented JSON

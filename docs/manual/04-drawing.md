@@ -1,6 +1,6 @@
 # Drawing
 
-The pencil and eraser are where most pixel art happens. Both draw with a square brush, join up fast strokes so there are no gaps, and record each stroke as a single undo step.
+The pencil and eraser are where most pixel art happens. Both draw with a square, round or angled brush (or one you cut from your art), join up fast strokes so there are no gaps, and record each stroke as a single undo step. Inks change *how* paint lands, and the spray, blur and jumble tools sit alongside the pencil.
 
 ![Four strokes drawn with brush sizes 1, 2, 3 and 4.](images/brushes.png)
 
@@ -65,9 +65,8 @@ bresenham_line(a, b):
 Press <kbd>B</kbd>, or choose the pencil at the top of the tool strip.
 
 - **Left-drag** paints the primary colour, **right-drag** the secondary.
-- The pencil **replaces** pixels rather than blending into them. Painting a half-transparent colour leaves exactly that colour, which is what you want in pixel art.
-- A white-and-black outline under the pointer shows exactly which pixels the brush will cover.
-- **Ink → Shading** turns the pencil into a shading brush that steps pixels along a palette ramp instead of painting. See [Colour → Shading](07-colour.md#shading).
+- With the **Simple** ink the pencil **replaces** pixels rather than blending into them. Painting a half-transparent colour leaves exactly that colour, which is what you want in pixel art. Other [inks](#inks) blend, paint only inside the art, or paint behind it.
+- A white-and-black outline under the pointer shows exactly which pixels the brush will cover, in the brush's own shape.
 
 ## Eraser
 
@@ -75,13 +74,76 @@ Press <kbd>E</kbd>. The eraser works like the pencil, but makes pixels fully tra
 
 ## Brush size
 
-Set **size** in the side panel (1 to 8), or press <kbd>[</kbd> and <kbd>]</kbd>. The brush is a square. Even sizes can't have an exact centre, so they lean up and to the left:
+Set **size** in the side panel (1 to 32), or press <kbd>[</kbd> and <kbd>]</kbd>. Even sizes can't have an exact centre, so they lean up and to the left:
 
 ```text
 brush square for size s at p:
     offset = (s − 1) / 2          # integer division
     pixels p − offset … p − offset + s − 1, in x and in y
 ```
+
+## Brush shape
+
+![A round brush stroke recoloured along its top by a lock-alpha stroke, a zigzag drawn with a 45° line nib (thick one way, thin the other), and a heart cut out as a custom brush and stamped three times.](images/brush-shapes.png)
+
+Under the size, **Shape** picks:
+
+| Shape | Covers |
+| --- | --- |
+| **Square** | Every pixel of the size × size square |
+| **Circle** | The pixels whose centres are inside the circle (with a little give, so small circles aren't diamonds) |
+| **Line** | A line `size` pixels long at the **angle** you set: a calligraphy nib. Strokes across the nib are thick, strokes along it are thin |
+
+```text
+line nib of size s at angle θ:
+    half = (s − 1) / 2 / max(|cos θ|, |sin θ|)    # s pixels long at any angle
+    line from −half·(cos θ, −sin θ) to +half·(cos θ, −sin θ)
+when a stroke steps diagonally, also stamp the corner between,
+so a thin nib never leaves a row of holes
+```
+
+## Custom brushes
+
+Select some pixels and press <kbd>Ctrl</kbd>+<kbd>B</kbd> (**Edit → New brush from selection**). The selection becomes the brush and the pencil is picked:
+
+- **Left-drag** paints the brush's own colours, as a stamp.
+- **Right-drag** paints its *shape* in the secondary colour, handy for outlines or shadows.
+- Clear pixels in the brush are skipped, so it can be any shape. It's centred under the pointer.
+
+The side panel shows a picture of it; **Back to a shape brush** forgets it. Custom brushes can be up to 256×256.
+
+## Inks
+
+**Ink** in the side panel says how paint meets what's already there. It applies to the pencil, spray, line, curve, shapes, polygon, contour and fill. The eraser always clears.
+
+| Ink | Paints |
+| --- | --- |
+| **Simple** | The colour, replacing the pixel, transparency and all |
+| **Blend** | The colour laid over the pixel: a half-transparent colour mixes in |
+| **Lock alpha** | Only pixels that are already there, keeping their transparency. Recolour or shade inside a sprite without going over its edge |
+| **Behind** | Only where it shows: clear pixels take the colour, see-through ones get it behind them, solid ones don't change. Add a background or an outline behind finished art |
+| **Shading** | (Pencil) Steps pixels along a palette ramp. See [Colour → Shading](07-colour.md#shading) |
+
+```text
+apply(ink, dst, src):
+    Simple, Shading: src
+    Blend:           src over dst
+    Lock alpha:      dst clear ? dst : (src over opaque dst) with dst's alpha
+    Behind:          dst over src
+```
+
+## Spray
+
+Press <kbd>Shift</kbd>+<kbd>B</kbd> (or right-click the pencil's button). Hold the button down to scatter single pixels inside a circle; it keeps spraying while you hold still. **Radius** sets how far the dots go, **speed** how many land each moment. Good for foliage, dirt, sparkle and texture.
+
+## Blur and jumble
+
+![Spray scattered in green, a yellow shape drawn with the contour tool, a blue curve bent with two clicks, and a red polygon waiting for its last corner.](images/more-tools.png)
+
+Both work with the brush, over what's already on the layer:
+
+- **Blur** (<kbd>R</kbd>) softens: each pixel under the brush becomes the average of itself and its 8 neighbours, weighted by how opaque they are. Good for soft shadows and glows before you reduce colours.
+- **Jumble** (<kbd>Shift</kbd>+<kbd>R</kbd>) shuffles: each pixel under the brush swaps with a random neighbour. No colour is added or lost, so it roughens edges and textures while staying in your palette.
 
 ## Pixel perfect
 
@@ -112,5 +174,7 @@ The eyedropper picks the **visible** colour: what you see on the canvas, with al
 ## Tips
 
 - **Draw outlines with a 1-pixel pencil and pixel perfect on**, then fill.
+- **Shade inside a sprite** with the **Lock alpha** ink, so a big brush never spills over the edge.
+- **Tools share a button** in the tool strip: a small corner mark means there's more. Right-click it to pick another, and the button remembers your choice.
 - **Undo is per stroke**, so it's safe to draw in long strokes and undo the one that went wrong.
 - **Locked and hidden [layers](09-layers-and-animation.md)** refuse to be painted, and the status bar says why.

@@ -1,16 +1,23 @@
 //! Tool catalogue and per-tool options. Behaviour lives in `canvas.rs`.
 
+use crate::document::Rgba;
 use eframe::egui::Key;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tool {
     Pencil,
+    Spray,
     Eraser,
     Fill,
     Gradient,
     Line,
+    Curve,
     Rect,
     Ellipse,
+    Polygon,
+    Contour,
+    Blur,
+    Jumble,
     Eyedropper,
     Select,
     Lasso,
@@ -22,15 +29,39 @@ pub enum Tool {
 /// The biggest brush, in pixels.
 pub const MAX_BRUSH: u32 = 32;
 
+/// The tool strip: one button per group, showing the group's last-used
+/// tool; right-click a button for the others.
+pub const GROUPS: [&[Tool]; 13] = [
+    &[Tool::Pencil, Tool::Spray],
+    &[Tool::Eraser],
+    &[Tool::Fill],
+    &[Tool::Gradient],
+    &[Tool::Line, Tool::Curve],
+    &[Tool::Rect],
+    &[Tool::Ellipse],
+    &[Tool::Polygon, Tool::Contour],
+    &[Tool::Blur, Tool::Jumble],
+    &[Tool::Eyedropper],
+    &[Tool::Select, Tool::Lasso, Tool::Wand],
+    &[Tool::Slice],
+    &[Tool::Pan],
+];
+
 impl Tool {
-    pub const ALL: [Tool; 13] = [
+    pub const ALL: [Tool; 19] = [
         Tool::Pencil,
+        Tool::Spray,
         Tool::Eraser,
         Tool::Fill,
         Tool::Gradient,
         Tool::Line,
+        Tool::Curve,
         Tool::Rect,
         Tool::Ellipse,
+        Tool::Polygon,
+        Tool::Contour,
+        Tool::Blur,
+        Tool::Jumble,
         Tool::Eyedropper,
         Tool::Select,
         Tool::Lasso,
@@ -42,12 +73,18 @@ impl Tool {
     pub fn label(self) -> &'static str {
         match self {
             Tool::Pencil => "Pencil",
+            Tool::Spray => "Spray",
             Tool::Eraser => "Eraser",
             Tool::Fill => "Fill",
             Tool::Gradient => "Gradient",
             Tool::Line => "Line",
+            Tool::Curve => "Curve",
             Tool::Rect => "Rectangle",
             Tool::Ellipse => "Ellipse",
+            Tool::Polygon => "Polygon",
+            Tool::Contour => "Contour",
+            Tool::Blur => "Blur",
+            Tool::Jumble => "Jumble",
             Tool::Eyedropper => "Eyedropper",
             Tool::Select => "Select",
             Tool::Lasso => "Lasso",
@@ -57,22 +94,37 @@ impl Tool {
         }
     }
 
-    pub fn key(self) -> Key {
+    /// The tool's key, and whether it takes Shift.
+    pub fn key(self) -> (Key, bool) {
         match self {
-            Tool::Pencil => Key::B,
-            Tool::Eraser => Key::E,
-            Tool::Fill => Key::G,
-            Tool::Gradient => Key::D,
-            Tool::Line => Key::L,
-            Tool::Rect => Key::U,
-            Tool::Ellipse => Key::O,
-            Tool::Eyedropper => Key::I,
-            Tool::Select => Key::M,
-            Tool::Lasso => Key::Q,
-            Tool::Wand => Key::W,
-            Tool::Slice => Key::C,
-            Tool::Pan => Key::H,
+            Tool::Pencil => (Key::B, false),
+            Tool::Spray => (Key::B, true),
+            Tool::Eraser => (Key::E, false),
+            Tool::Fill => (Key::G, false),
+            Tool::Gradient => (Key::D, false),
+            Tool::Line => (Key::L, false),
+            Tool::Curve => (Key::L, true),
+            Tool::Rect => (Key::U, false),
+            Tool::Ellipse => (Key::O, false),
+            Tool::Polygon => (Key::U, true),
+            Tool::Contour => (Key::Q, true),
+            Tool::Blur => (Key::R, false),
+            Tool::Jumble => (Key::R, true),
+            Tool::Eyedropper => (Key::I, false),
+            Tool::Select => (Key::M, false),
+            Tool::Lasso => (Key::Q, false),
+            Tool::Wand => (Key::W, false),
+            Tool::Slice => (Key::C, false),
+            Tool::Pan => (Key::H, false),
         }
+    }
+
+    /// Which tool-strip group it's in.
+    pub fn group(self) -> usize {
+        GROUPS
+            .iter()
+            .position(|g| g.contains(&self))
+            .expect("every tool is in a group")
     }
 
     /// Tools that make selections (and move them).
@@ -80,11 +132,36 @@ impl Tool {
         matches!(self, Tool::Select | Tool::Lasso | Tool::Wand)
     }
 
+    /// Tools that paint with an ink.
+    pub fn uses_ink(self) -> bool {
+        matches!(
+            self,
+            Tool::Pencil
+                | Tool::Spray
+                | Tool::Line
+                | Tool::Curve
+                | Tool::Rect
+                | Tool::Ellipse
+                | Tool::Polygon
+                | Tool::Contour
+                | Tool::Fill
+        )
+    }
+
     /// Tools that show the square brush outline under the cursor.
     pub fn uses_brush(self) -> bool {
         matches!(
             self,
-            Tool::Pencil | Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse
+            Tool::Pencil
+                | Tool::Eraser
+                | Tool::Line
+                | Tool::Curve
+                | Tool::Rect
+                | Tool::Ellipse
+                | Tool::Polygon
+                | Tool::Contour
+                | Tool::Blur
+                | Tool::Jumble
         )
     }
 }
@@ -124,20 +201,129 @@ impl Mirror {
     }
 }
 
-/// How the pencil changes pixels.
+/// How painting changes the pixels it touches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Ink {
-    /// Paint the colour.
+    /// Replace the pixel with the colour, alpha and all.
     #[default]
     Simple,
+    /// Lay the colour over the pixel: a see-through colour mixes in.
+    Blend,
+    /// Recolour only pixels that are already there, keeping their alpha.
+    LockAlpha,
+    /// Paint behind what's there: only clear and see-through pixels change.
+    Behind,
     /// Step each pixel along the palette ramp (left forward, right back).
     Shading,
+}
+
+impl Ink {
+    pub const ALL: [Ink; 5] = [
+        Ink::Simple,
+        Ink::Blend,
+        Ink::LockAlpha,
+        Ink::Behind,
+        Ink::Shading,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Ink::Simple => "Simple",
+            Ink::Blend => "Blend",
+            Ink::LockAlpha => "Lock alpha",
+            Ink::Behind => "Behind",
+            Ink::Shading => "Shading",
+        }
+    }
+
+    pub fn help(self) -> &'static str {
+        match self {
+            Ink::Simple => "Replaces pixels with the colour, transparency and all",
+            Ink::Blend => "Lays the colour over the pixels: a see-through colour mixes in",
+            Ink::LockAlpha => {
+                "Recolours only pixels that are already there, keeping their transparency"
+            }
+            Ink::Behind => "Paints behind the art: only clear and see-through pixels change",
+            Ink::Shading => {
+                "Steps each pixel along the palette ramp: left click forward, right click back"
+            }
+        }
+    }
+
+    /// The new colour of a pixel that was `dst`, painted with `src`.
+    pub fn apply(self, dst: Rgba, src: Rgba) -> Rgba {
+        match self {
+            Ink::Simple | Ink::Shading => src,
+            Ink::Blend => crate::blend::normal(dst, src, 255),
+            Ink::LockAlpha if dst[3] == 0 => dst,
+            Ink::LockAlpha => {
+                let c = crate::blend::normal([dst[0], dst[1], dst[2], 255], src, 255);
+                [c[0], c[1], c[2], dst[3]]
+            }
+            Ink::Behind => crate::blend::normal(src, dst, 255),
+        }
+    }
+}
+
+/// The shape of the brush.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum BrushShape {
+    #[default]
+    Square,
+    Circle,
+    /// A line `size` long at the brush angle: a calligraphy nib.
+    Line,
+}
+
+impl BrushShape {
+    pub const ALL: [BrushShape; 3] = [BrushShape::Square, BrushShape::Circle, BrushShape::Line];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            BrushShape::Square => "Square",
+            BrushShape::Circle => "Circle",
+            BrushShape::Line => "Line",
+        }
+    }
+}
+
+/// A brush cut from the canvas: its pixels, painted as they are.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CustomBrush {
+    pub w: u32,
+    pub h: u32,
+    pub pixels: Vec<Rgba>,
+}
+
+impl CustomBrush {
+    /// Each pixel that isn't clear, as an offset from the brush's centre.
+    pub fn offsets(&self) -> Vec<((i32, i32), Rgba)> {
+        let (ox, oy) = ((self.w as i32 - 1) / 2, (self.h as i32 - 1) / 2);
+        let mut out = Vec::new();
+        for y in 0..self.h {
+            for x in 0..self.w {
+                let c = self.pixels[(y * self.w + x) as usize];
+                if c[3] != 0 {
+                    out.push(((x as i32 - ox, y as i32 - oy), c));
+                }
+            }
+        }
+        out
+    }
 }
 
 #[derive(Clone, Debug)]
 pub struct ToolOptions {
     pub brush: u32,
+    pub brush_shape: BrushShape,
+    /// Degrees, for the line brush (0: flat, 90: upright).
+    pub brush_angle: i32,
+    /// A brush cut from the canvas, used instead of the shape.
+    pub custom_brush: Option<CustomBrush>,
     pub pixel_perfect: bool,
+    /// Spray: how far the dots go, and how many each moment.
+    pub spray_radius: u32,
+    pub spray_speed: u32,
     pub ink: Ink,
     pub dither: crate::colour::Dither,
     /// Gradients step through the palette ramp, not primary → secondary.
@@ -157,7 +343,12 @@ impl Default for ToolOptions {
     fn default() -> Self {
         Self {
             brush: 1,
+            brush_shape: BrushShape::Square,
+            brush_angle: 45,
+            custom_brush: None,
             pixel_perfect: true,
+            spray_radius: 6,
+            spray_speed: 4,
             ink: Ink::Simple,
             dither: crate::colour::Dither::Bayer4,
             gradient_ramp: false,
@@ -186,9 +377,21 @@ mod tests {
 
     #[test]
     fn shortcut_keys_are_unique() {
-        let mut keys: Vec<_> = Tool::ALL.iter().map(|t| t.key() as u32).collect();
+        let mut keys: Vec<_> = Tool::ALL
+            .iter()
+            .map(|t| (t.key().0 as u32, t.key().1))
+            .collect();
         keys.sort();
         keys.dedup();
         assert_eq!(keys.len(), Tool::ALL.len());
+    }
+
+    #[test]
+    fn every_tool_is_in_one_group() {
+        let n: usize = GROUPS.iter().map(|g| g.len()).sum();
+        assert_eq!(n, Tool::ALL.len());
+        for t in Tool::ALL {
+            assert!(GROUPS[t.group()].contains(&t));
+        }
     }
 }

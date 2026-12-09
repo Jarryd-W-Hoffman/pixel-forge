@@ -27,6 +27,7 @@ pub enum Action {
     DeleteSelection,
     Commit,
     Cancel,
+    NewBrush,
     Tool(Tool),
     SwapColours,
     BrushSmaller,
@@ -61,6 +62,7 @@ impl Action {
             DeleteSelection,
             Commit,
             Cancel,
+            NewBrush,
         ];
         v.extend(crate::tools::Tool::ALL.map(Action::Tool));
         v.extend([
@@ -83,7 +85,9 @@ impl Action {
         match self {
             New | Open | Save | SaveAs | CloseTab | NextTab | PrevTab | ExportPng
             | ExportAnimation | Preferences => "Files and tabs",
-            Undo | Redo | SelectAll | Deselect | DeleteSelection | Commit | Cancel => "Editing",
+            Undo | Redo | SelectAll | Deselect | DeleteSelection | Commit | Cancel | NewBrush => {
+                "Editing"
+            }
             Tool(_) => "Tools",
             SwapColours | BrushSmaller | BrushBigger => "Colour and brush",
             PrevFrame | NextFrame | PlayPause => "Animation",
@@ -109,6 +113,7 @@ impl Action {
             Undo => "undo",
             Redo => "redo",
             SelectAll => "select-all",
+            NewBrush => "new-brush",
             Deselect => "deselect",
             DeleteSelection => "delete-selection",
             Commit => "commit",
@@ -143,6 +148,7 @@ impl Action {
             Undo => "Undo",
             Redo => "Redo",
             SelectAll => "Select all",
+            NewBrush => "New brush from selection",
             Deselect => "Deselect",
             DeleteSelection => "Clear the selection",
             Commit => "Put down a floating selection",
@@ -182,9 +188,10 @@ impl Action {
             SelectAll => vec![ctrl(Key::A)],
             Deselect => vec![ctrl(Key::D)],
             DeleteSelection => vec![plain(Key::Delete), plain(Key::Backspace)],
+            NewBrush => vec![ctrl(Key::B)],
             Commit => vec![plain(Key::Enter)],
             Cancel => vec![plain(Key::Escape)],
-            Tool(t) => vec![plain(t.key())],
+            Tool(t) => vec![Binding::key(t.key().0, false, t.key().1, false)],
             SwapColours => vec![plain(Key::X)],
             BrushSmaller => vec![plain(Key::OpenBracket)],
             BrushBigger => vec![plain(Key::CloseBracket)],

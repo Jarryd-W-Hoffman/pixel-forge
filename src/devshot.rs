@@ -19,8 +19,10 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 42] = [
+pub const SCENES: [&str; 44] = [
     "workspace",
+    "brush-shapes",
+    "more-tools",
     "zoomed-out",
     "brushes",
     "pixel-perfect",
@@ -386,7 +388,7 @@ pub fn scene(name: &str) -> App {
         "shapes" => App::with_document(Document::new(48, 32)),
         "rotsprite" => App::with_document(Document::new(64, 32)),
         "tiled" => App::with_document(Document::new(16, 16)),
-        "slices" => App::with_document(Document::new(48, 32)),
+        "slices" | "brush-shapes" | "more-tools" => App::with_document(Document::new(48, 32)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
         | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "gradient"
@@ -418,6 +420,79 @@ pub fn scene(name: &str) -> App {
                 gesture(&mut app, &[(4, y), (11, y + 2), (19, y - 1), (27, y + 1)]);
             }
             app.opts.brush = 3;
+        }
+        "brush-shapes" => {
+            use crate::tools::{BrushShape, Ink};
+            // circle and calligraphy strokes
+            app.set_tool(Tool::Pencil);
+            app.primary = rgb(0x3a78d0);
+            app.opts.brush = 5;
+            app.opts.brush_shape = BrushShape::Circle;
+            gesture(&mut app, &[(5, 6), (14, 9), (22, 5)]);
+            app.primary = rgb(0xe0543a);
+            app.opts.brush = 5;
+            app.opts.brush_shape = BrushShape::Line;
+            app.opts.brush_angle = 45;
+            app.opts.pixel_perfect = false;
+            gesture(&mut app, &[(4, 29), (10, 19), (16, 29), (22, 19)]);
+            app.opts.pixel_perfect = true;
+            // a little heart, made into a brush and stamped along a row
+            let heart = [".#.#.", "#####", "#####", ".###.", "..#.."];
+            for (y, row) in heart.iter().enumerate() {
+                for (x, ch) in row.chars().enumerate() {
+                    if ch == '#' {
+                        let i = app.doc.index(40 + x as i32, 2 + y as i32).unwrap();
+                        app.doc.buffer_mut(0, 0)[i] = if y == 0 || x == 0 {
+                            rgb(0xff8aa0)
+                        } else {
+                            rgb(0xd0304a)
+                        };
+                    }
+                }
+            }
+            app.selection = Some(crate::selection::Sel::rect(40, 2, 5, 5));
+            app.brush_from_selection();
+            for x in [29, 35, 41] {
+                gesture(&mut app, &[(x, 14)]);
+            }
+            // lock alpha: recolour the blue stroke's top half only
+            app.opts.custom_brush = None;
+            app.opts.brush_shape = BrushShape::Square;
+            app.opts.brush = 4;
+            app.opts.ink = Ink::LockAlpha;
+            app.primary = rgb(0x5cbf4a);
+            gesture(&mut app, &[(2, 4), (24, 4)]);
+            app.opts.ink = Ink::Simple;
+            app.opts.brush = 5;
+            app.opts.brush_shape = BrushShape::Circle;
+            app.hover_px = Some((38, 25));
+        }
+        "more-tools" => {
+            app.rng = 7;
+            app.set_tool(Tool::Spray);
+            app.primary = rgb(0x5cbf4a);
+            app.opts.spray_radius = 5;
+            app.opts.spray_speed = 6;
+            gesture(
+                &mut app,
+                &[(7, 8), (9, 9), (11, 8), (12, 10), (12, 10), (10, 9)],
+            );
+            app.set_tool(Tool::Contour);
+            app.primary = rgb(0xf0c040);
+            gesture(&mut app, &[(20, 3), (28, 2), (30, 9), (25, 13), (19, 10)]);
+            app.set_tool(Tool::Curve);
+            app.primary = rgb(0x3a78d0);
+            app.opts.brush = 2;
+            gesture(&mut app, &[(3, 28), (20, 28)]);
+            gesture(&mut app, &[(6, 14)]);
+            gesture(&mut app, &[(18, 16)]);
+            app.opts.brush = 1;
+            app.set_tool(Tool::Polygon);
+            app.primary = rgb(0xe0543a);
+            for p in [(36, 4), (45, 10), (42, 22), (31, 18)] {
+                gesture(&mut app, &[p]);
+            }
+            app.hover_px = Some((33, 8));
         }
         "pixel-perfect" => {
             use_tool(&mut app, Tool::Pencil, rgb(0xe0543a));

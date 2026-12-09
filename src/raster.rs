@@ -112,6 +112,42 @@ pub fn stamp(p: Point, size: u32) -> impl Iterator<Item = Point> {
     (0..s).flat_map(move |dy| (0..s).map(move |dx| (p.0 - off + dx, p.1 - off + dy)))
 }
 
+/// The pixels of a brush of `shape` and `size`, as offsets from its
+/// centre (the pixel under the pointer).
+pub fn brush_offsets(shape: crate::tools::BrushShape, size: u32, angle: i32) -> Vec<Point> {
+    use crate::tools::BrushShape;
+    let s = size.max(1) as i32;
+    let off = (s - 1) / 2;
+    match shape {
+        BrushShape::Square => stamp((0, 0), size).collect(),
+        BrushShape::Circle => {
+            let r = s as f32 / 2.0;
+            let mut out = Vec::new();
+            for y in 0..s {
+                for x in 0..s {
+                    let (dx, dy) = (x as f32 + 0.5 - r, y as f32 + 0.5 - r);
+                    // a little give, so small circles aren't diamonds
+                    if dx * dx + dy * dy <= r * r + r * 0.4 {
+                        out.push((x - off, y - off));
+                    }
+                }
+            }
+            out
+        }
+        BrushShape::Line => {
+            let a = (angle as f32).to_radians();
+            // `size` pixels long whatever the angle: a 45° nib of 5 covers
+            // 5 pixels, as a flat one does
+            let half = (s - 1) as f32 / 2.0 / a.cos().abs().max(a.sin().abs());
+            let (cx, cy) = (a.cos() * half, -a.sin() * half);
+            line(
+                (-cx.round() as i32, -cy.round() as i32),
+                (cx.round() as i32, cy.round() as i32),
+            )
+        }
+    }
+}
+
 /// Squared per-channel distance used for fill tolerance (0..=255 scale).
 pub fn close(a: [u8; 4], b: [u8; 4], tolerance: u8) -> bool {
     a.iter()

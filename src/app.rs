@@ -78,6 +78,16 @@ pub struct App {
     pub wait_for_release: bool,
     pub selection: Option<Sel>,
     pub floating: Option<Floating>,
+    /// A polygon or curve waiting for its next click.
+    pub path_draft: Option<crate::paths::PathDraft>,
+    /// Noise for the spray and jumble.
+    pub rng: u64,
+    /// The tool each tool-strip button shows: its group's last used.
+    pub group_tool: [Tool; crate::tools::GROUPS.len()],
+    /// The ink of the stroke being drawn (the eraser's is always Simple).
+    pub stroke_ink: Ink,
+    /// The stroke paints a custom brush's own colours.
+    pub stroke_own_colours: bool,
     /// The slice picked with the slice tool (an index into `doc.slices`).
     pub slice: Option<usize>,
     /// Draw slices on the canvas (they always show with the slice tool).
@@ -197,6 +207,11 @@ impl App {
             wait_for_release: false,
             selection: None,
             floating: None,
+            path_draft: None,
+            rng: 0x9e37_79b9_7f4a_7c15,
+            group_tool: crate::tools::GROUPS.map(|g| g[0]),
+            stroke_ink: Ink::Simple,
+            stroke_own_colours: false,
             slice: None,
             show_slices: true,
             clipboard: None,
@@ -266,6 +281,7 @@ impl App {
     }
 
     pub fn undo(&mut self) {
+        self.finish_path();
         self.cancel_gesture();
         self.commit_floating();
         if self.history.undo(&mut self.doc) {
@@ -275,6 +291,7 @@ impl App {
     }
 
     pub fn redo(&mut self) {
+        self.finish_path();
         self.cancel_gesture();
         self.commit_floating();
         if self.history.redo(&mut self.doc) {
@@ -288,6 +305,8 @@ impl App {
             self.commit_floating();
         }
         self.tool = tool;
+        self.group_tool[tool.group()] = tool;
+        self.check_path_draft();
     }
 
     fn export_png(&mut self, scale: u32) {
@@ -402,14 +421,19 @@ impl App {
             Action::Undo => self.undo(),
             Action::Redo => self.redo(),
             Action::SelectAll => self.select_all(),
+            Action::NewBrush => self.brush_from_selection(),
             Action::Deselect => self.deselect(),
             Action::DeleteSelection => match self.current_slice() {
                 Some(i) if self.tool == Tool::Slice => self.delete_slice(i),
                 _ => self.delete_selection(),
             },
-            Action::Commit => self.commit_floating(),
+            Action::Commit => {
+                self.finish_path();
+                self.commit_floating();
+            }
             Action::Cancel => {
-                if self.gesture.is_some() {
+                if self.cancel_path() {
+                } else if self.gesture.is_some() {
                     self.cancel_gesture();
                 } else {
                     self.deselect();
@@ -633,6 +657,15 @@ impl App {
                 {
                     self.delete_selection();
                 }
+                if ui
+                    .add_enabled(
+                        has_sel,
+                        self.item("New brush from selection", Action::NewBrush),
+                    )
+                    .clicked()
+                {
+                    self.brush_from_selection();
+                }
                 ui.separator();
                 if ui.add(self.item("Select all", Action::SelectAll)).clicked() {
                     self.select_all();
@@ -833,10 +866,12 @@ impl App {
         ui.add_space(6.0);
         // buttons shrink to fit a short window, so every tool stays in reach
         let gap = ui.spacing().item_spacing.y;
-        let size = ((ui.available_height() - 6.0) / Tool::ALL.len() as f32 - gap).clamp(24.0, 38.0);
+        let groups = crate::tools::GROUPS;
+        let size = ((ui.available_height() - 6.0) / groups.len() as f32 - gap).clamp(24.0, 38.0);
         ui.vertical_centered(|ui| {
-            for t in Tool::ALL {
-                let selected = self.tool == t;
+            for (g, members) in groups.iter().enumerate() {
+                let t = self.group_tool[g];
+                let selected = self.tool.group() == g;
                 let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::click());
                 let visuals = ui.style().interact_selectable(&resp, selected);
                 ui.painter().rect_filled(rect, 6.0, visuals.weak_bg_fill);
@@ -846,14 +881,37 @@ impl App {
                     visuals.fg_stroke.color
                 };
                 icons::paint(ui.painter(), rect.shrink(size * 0.18), t, fg);
-                if resp
-                    .on_hover_text(match self.keymap.label(Action::Tool(t)) {
-                        k if k.is_empty() => t.label().to_string(),
-                        k => format!("{}  ({k})", t.label()),
-                    })
-                    .clicked()
-                {
+                let name = |app: &Self, t: Tool| match app.keymap.label(Action::Tool(t)) {
+                    k if k.is_empty() => t.label().to_string(),
+                    k => format!("{}  ({k})", t.label()),
+                };
+                if members.len() > 1 {
+                    // a corner mark: there are more tools here
+                    let c = rect.right_bottom() - Vec2::splat(3.0);
+                    ui.painter().add(egui::Shape::convex_polygon(
+                        vec![c, c - Vec2::new(6.0, 0.0), c - Vec2::new(0.0, 6.0)],
+                        fg.gamma_multiply(0.7),
+                        egui::Stroke::NONE,
+                    ));
+                }
+                let hover = if members.len() > 1 {
+                    format!("{}\nRight-click for more", name(self, t))
+                } else {
+                    name(self, t)
+                };
+                let resp = resp.on_hover_text(hover);
+                if resp.clicked() {
                     self.set_tool(t);
+                }
+                if members.len() > 1 {
+                    resp.context_menu(|ui| {
+                        for &m in *members {
+                            if ui.selectable_label(self.tool == m, name(self, m)).clicked() {
+                                self.set_tool(m);
+                                ui.close();
+                            }
+                        }
+                    });
                 }
             }
         });
@@ -964,34 +1022,42 @@ impl App {
 
     fn tool_options(&mut self, ui: &mut Ui) {
         let t = self.tool;
-        let filled_shape = matches!(t, Tool::Rect | Tool::Ellipse) && self.opts.shape_filled;
+        let filled_shape =
+            matches!(t, Tool::Rect | Tool::Ellipse | Tool::Polygon) && self.opts.shape_filled;
         if t.uses_brush() && !filled_shape {
-            ui.add(
-                egui::Slider::new(&mut self.opts.brush, 1..=crate::tools::MAX_BRUSH)
-                    .text("size  [ ]"),
-            );
+            self.brush_options(ui);
         }
-        if t == Tool::Pencil {
+        if t.uses_ink() {
             ui.horizontal(|ui| {
                 ui.label("Ink");
-                ui.selectable_value(&mut self.opts.ink, Ink::Simple, "Simple");
-                ui.selectable_value(&mut self.opts.ink, Ink::Shading, "Shading")
-                    .on_hover_text(
-                        "Steps each pixel along the palette ramp:\n\
-                         left click forward, right click back",
-                    );
+                egui::ComboBox::from_id_salt("ink")
+                    .selected_text(self.opts.ink.label())
+                    .show_ui(ui, |ui| {
+                        for ink in Ink::ALL {
+                            if ink == Ink::Shading && t != Tool::Pencil {
+                                continue;
+                            }
+                            ui.selectable_value(&mut self.opts.ink, ink, ink.label())
+                                .on_hover_text(ink.help());
+                        }
+                    })
+                    .response
+                    .on_hover_text(self.opts.ink.help());
             });
-            if self.opts.ink == Ink::Shading {
-                ui.weak(format!(
-                    "Left: next colour in the ramp, right: previous.\n\
-                     Ramp: {}.",
-                    if self.palette_range.is_some() {
-                        "the Shift+clicked range"
-                    } else {
-                        "the whole palette (Shift+click to pick)"
-                    }
-                ));
+            if self.opts.ink == Ink::Shading && t != Tool::Pencil {
+                ui.weak("Shading is for the pencil: this tool paints Simple.");
             }
+        }
+        if t == Tool::Pencil && self.opts.ink == Ink::Shading {
+            ui.weak(format!(
+                "Left: next colour in the ramp, right: previous.\n\
+                 Ramp: {}.",
+                if self.palette_range.is_some() {
+                    "the Shift+clicked range"
+                } else {
+                    "the whole palette (Shift+click to pick)"
+                }
+            ));
         }
         if matches!(t, Tool::Pencil | Tool::Eraser) {
             ui.checkbox(&mut self.opts.pixel_perfect, "Pixel perfect")
@@ -1016,9 +1082,36 @@ impl App {
                  start in (as Fill would). Shift: 45°.",
             );
         }
-        if matches!(t, Tool::Rect | Tool::Ellipse) {
+        if matches!(t, Tool::Rect | Tool::Ellipse | Tool::Polygon) {
             ui.checkbox(&mut self.opts.shape_filled, "Filled");
+        }
+        if matches!(t, Tool::Rect | Tool::Ellipse) {
             ui.weak("Shift: square / circle");
+        }
+        if t == Tool::Polygon {
+            ui.weak(
+                "Click each corner. Click the first corner again, or press Enter, \
+                 to finish; Escape abandons it. Shift: snap the edge to 45°.",
+            );
+        }
+        if t == Tool::Curve {
+            ui.weak(
+                "Drag from start to end, then click or drag twice to bend it. \
+                 Enter keeps it as it is; Escape abandons it.",
+            );
+        }
+        if t == Tool::Spray {
+            ui.add(egui::Slider::new(&mut self.opts.spray_radius, 1..=48).text("radius"));
+            ui.add(egui::Slider::new(&mut self.opts.spray_speed, 1..=40).text("speed"));
+        }
+        if t == Tool::Contour {
+            ui.weak("Draw round a shape: it fills when you let go");
+        }
+        if t == Tool::Blur {
+            ui.weak("Softens the pixels under the brush");
+        }
+        if t == Tool::Jumble {
+            ui.weak("Shuffles the pixels under the brush");
         }
         if t == Tool::Line {
             ui.weak("Shift: snap to 45°");

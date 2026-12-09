@@ -166,6 +166,12 @@
     <img src="docs/manual/images/sync.png" alt="The Sync to game dialog: a Godot SpriteFrames target and a 4× sprite sheet, with live export on." width="700">
 </p>
 
+### 🌐 In the browser
+
+- **The same editor, compiled to WebAssembly**, with nothing to install. Open files with the browser's picker, and Save or Export downloads them.
+- **Preferences, shortcuts and autosave recovery** are kept in the browser, and it asks before you leave with unsaved work.
+- **Every release includes the web build** as a zip of static files to host anywhere. Add `?demo` to the address to start with the demo sprite.
+
 ### 🎞️ Layers and animation
 
 - **A timeline grid** with layers as rows and frames as columns. Layers have visibility, lock, opacity and names, and can be duplicated, reordered and merged.
@@ -195,7 +201,7 @@ The features above are the short version. The **[user manual](docs/manual/README
 | [Colour](docs/manual/07-colour.md) | [Selections and the clipboard](docs/manual/08-selections.md) | [Layers and animation](docs/manual/09-layers-and-animation.md) |
 | [Undo and redo](docs/manual/10-undo.md) | [Exporting](docs/manual/11-exporting.md) | [Keyboard shortcuts](docs/manual/12-shortcuts.md) |
 | [Importing](docs/manual/13-importing.md) | [Preferences and shortcuts](docs/manual/14-preferences.md) | [Tilemaps](docs/manual/15-tilemaps.md) |
-| [Scripting](docs/manual/16-scripting.md) | [Git and game engines](docs/manual/17-git-and-game-engines.md) | |
+| [Scripting](docs/manual/16-scripting.md) | [Git and game engines](docs/manual/17-git-and-game-engines.md) | [In the browser](docs/manual/18-in-the-browser.md) |
 
 ## Keyboard shortcuts
 
@@ -218,7 +224,7 @@ The features above are the short version. The **[user manual](docs/manual/README
 
 ### Download
 
-Each [release](https://github.com/Jarryd-W-Hoffman/pixel-forge/releases) has builds for **Linux** (x86-64), **Windows** (x86-64) and **macOS** (Apple silicon). On Linux, extract the archive and run `./scripts/install.sh`: it adds Pixel Forge to your app launcher with its icon, and makes `.pxf` files open in it. The [getting started guide](docs/manual/01-getting-started.md#install) has the details for every platform.
+Each [release](https://github.com/Jarryd-W-Hoffman/pixel-forge/releases) has builds for **Linux** (x86-64), **Windows** (x86-64), **macOS** (Apple silicon) and the **web** ([in the browser](docs/manual/18-in-the-browser.md)). On Linux, extract the archive and run `./scripts/install.sh`: it adds Pixel Forge to your app launcher with its icon, and makes `.pxf` files open in it. The [getting started guide](docs/manual/01-getting-started.md#install) has the details for every platform.
 
 ### Build from source
 
@@ -271,6 +277,7 @@ flowchart TD
     cli --> import
     files --> settings["settings.rs<br/>recent files, prefs,<br/>autosaves"]
     app --> tabs["tabs.rs<br/>open files, switching"]
+    app --> platform["platform.rs + web.rs<br/>desktop or browser:<br/>files, storage, downloads"]
     app --> keymap["keymap.rs + prefs.rs<br/>shortcuts, Preferences"]
     canvas --> edit["edit.rs<br/>tool gestures, selection,<br/>clipboard, flips"]
     edit --> raster["raster.rs<br/>lines, shapes, stamps,<br/>flood fill"]
@@ -342,14 +349,14 @@ Pixel Forge is built in milestones, each a pull request:
 | M9 | Comfort: tabs for several files, preferences and rebindable shortcuts, pen pressure, canvases beyond 1024 px | ✅ Done |
 | M10 | Tilemap layers, and a scripting and plugin API | ✅ Done |
 | M11 | Git and game engines: text projects with readable diffs, sync to Godot and other engines on save or live | ✅ Done |
-| M12 | Runs in the browser: a WebAssembly build with files through the browser, published with each release | 🔜 Next |
+| M12 | Runs in the browser: a WebAssembly build with files through the browser, published with each release | ✅ Done |
 
 ### Where Pixel Forge aims to be different
 
 Matching established editors feature for feature is only half the goal. These are the places Pixel Forge means to be better, and they shape the milestones above:
 
 - **Free and open source**, under the MIT license, for everyone to use, change and build on.
-- **Runs in the browser too.** egui compiles to WebAssembly, so the same editor can run on the web with nothing to install.
+- **Runs in the browser too** ✅ M12. The [same editor](docs/manual/18-in-the-browser.md), compiled to WebAssembly, runs on the web with nothing to install.
 - **Friendly to version control** ✅ M11. [Text projects](docs/manual/17-git-and-game-engines.md#text-projects) keep art readable in git diffs, so teams can review art changes like code.
 - **Live game-engine sync** ✅ M11. [Sync to game](docs/manual/17-git-and-game-engines.md#sync-to-game) re-exports into a Godot (or any) project as you save, or live as you draw, so you see the sprite in the game straight away.
 
@@ -366,6 +373,7 @@ CI runs all three on every push and pull request. The release workflow builds an
 | Command | What it does |
 | --- | --- |
 | `cargo run` | Run a development build. Dependencies are optimised even in dev builds, so it stays responsive. |
+| `trunk serve` | Run the [browser build](docs/manual/18-in-the-browser.md#build-it-yourself) at http://localhost:8094 (needs `rustup target add wasm32-unknown-unknown` and [trunk](https://trunkrs.dev)) |
 | `PF_DEMO=1 cargo run` | Open the demo potion sprite instead of a blank canvas |
 | `PF_SCENE=mirror cargo run` | Open one of the manual's screenshot scenes ([list](src/devshot.rs)) |
 | `./scripts/screenshots.sh` | Re-render every screenshot in [`docs/manual/images`](docs/manual/images). With `xvfb` installed it renders into a virtual display, so it works with the screen locked. |

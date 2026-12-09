@@ -15,6 +15,7 @@ Each [release](https://github.com/Jarryd-W-Hoffman/pixel-forge/releases) has rea
 | Linux (x86-64) | `pixel-forge-<version>-linux-x86_64.tar.gz` | Extract it and run `./scripts/install.sh` |
 | Windows (x86-64) | `pixel-forge-<version>-windows-x86_64.zip` | Extract it and run `pixel-forge.exe` |
 | macOS (Apple silicon) | `pixel-forge-<version>-macos-arm64.tar.gz` | Extract it and run `pixel-forge` |
+| Web browser | `pixel-forge-<version>-web.zip` | Serve the folder from a web server ([In the browser](18-in-the-browser.md)) |
 
 On Linux, the install script puts Pixel Forge in your app launcher with its icon, and makes `.pxf` files open in it. Everything goes under `~/.local`, so it doesn't need `sudo`. `./scripts/install.sh --uninstall` removes it again.
 

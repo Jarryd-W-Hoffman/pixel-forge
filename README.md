@@ -350,6 +350,16 @@ Pixel Forge is built in milestones, each a pull request:
 | M10 | Tilemap layers, and a scripting and plugin API | ✅ Done |
 | M11 | Git and game engines: text projects with readable diffs, sync to Godot and other engines on save or live | ✅ Done |
 | M12 | Runs in the browser: a WebAssembly build with files through the browser, published with each release | ✅ Done |
+| M13 | Layer groups and blend modes (kept when opening `.aseprite`), and slices: named regions with 9-slice centres and pivots, in the JSON export | 🔜 Next |
+| M14 | Working alongside Aseprite: save `.aseprite` files, sprite sheet trim, padding and packing, APNG and WebP export | 📋 Planned |
+| M15 | Brushes and tools: custom brushes from a selection, square and angled brush shapes, spray, contour, polygon, curve, blur and jumble; lock-alpha, behind and copy inks | 📋 Planned |
+| M16 | Colour: hue/saturation, brightness/contrast and curves adjustments, and a palette ramp generator with hue shifting | 📋 Planned |
+| M17 | Drawing aids: reference layers, a custom grid with snapping, rulers and guides, non-square pixels | 📋 Planned |
+| M18 | Tilemaps 2: flipped and rotated tiles, and auto-tiling with terrain rules | 📋 Planned |
+| M19 | Animation 2: moving several cels at once, tag repeat counts, and tweening cels with easing | 📋 Planned |
+| M20 | Scripting 2: dialogs for scripts, and plugins that react to events | 📋 Planned |
+| M21 | Game engines 2: a Unity importer, and normal maps with a lighting preview | 📋 Planned |
+| M22 | Comfort 2: an undo history panel, light and custom themes, rearrangeable panels, translations | 📋 Planned |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

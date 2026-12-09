@@ -2,6 +2,7 @@
 //! hue shifting as it goes (shadows cooler, highlights warmer), as pixel
 //! artists build ramps by hand.
 
+use crate::i18n::tr;
 use eframe::egui::{self, Color32, RichText, Vec2};
 
 use crate::adjust::{hsl_to_rgb, rgb_to_hsl};
@@ -84,8 +85,9 @@ impl App {
         let n = colours.len();
         self.set_palette(new);
         self.palette_range = Some((start, start + n - 1));
-        self.notify(format!(
-            "Added a {n}-colour ramp; it's the shading ramp now"
+        self.notify(crate::i18n::trf(
+            "Added a {n}-colour ramp; it's the shading ramp now",
+            &[("n", &n)],
         ));
     }
 }
@@ -110,31 +112,31 @@ pub(crate) fn ramp_ui(
     enter: bool,
     esc: bool,
 ) -> Choice {
-    ui.heading("New ramp");
+    ui.heading(tr("New ramp"));
     ui.add_space(6.0);
     egui::Grid::new("ramp-fields")
         .num_columns(2)
         .spacing([12.0, 8.0])
         .show(ui, |ui| {
-            ui.label("From");
+            ui.label(tr("From"));
             ui.horizontal(|ui| {
                 ui.color_edit_button_srgba_unmultiplied(&mut o.base);
-                if ui.small_button("primary").clicked() {
+                if ui.small_button(tr("primary")).clicked() {
                     o.base = app.primary;
                 }
             });
             ui.end_row();
-            ui.label("Colours");
+            ui.label(tr("Colours"));
             ui.add(egui::Slider::new(&mut o.steps, 2..=16));
             ui.end_row();
-            ui.label("Hue shift");
+            ui.label(tr("Hue shift"));
             ui.add(egui::Slider::new(&mut o.hue_shift, 0..=90).suffix("°"))
-                .on_hover_text("Shadows turn toward blue, highlights toward yellow");
+                .on_hover_text(tr("Shadows turn toward blue, highlights toward yellow"));
             ui.end_row();
-            ui.label("Light spread");
+            ui.label(tr("Light spread"));
             ui.add(egui::Slider::new(&mut o.spread, 0..=100).suffix("%"));
             ui.end_row();
-            ui.label("Saturation at ends");
+            ui.label(tr("Saturation at ends"));
             ui.add(egui::Slider::new(&mut o.saturation, -100..=100).suffix("%"));
             ui.end_row();
         });
@@ -145,14 +147,14 @@ pub(crate) fn ramp_ui(
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
         if ui
-            .button(RichText::new("Add to palette").strong())
+            .button(RichText::new(tr("Add to palette")).strong())
             .clicked()
             || enter
         {
             app.add_ramp(colours);
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });

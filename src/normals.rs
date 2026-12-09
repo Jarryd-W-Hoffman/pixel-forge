@@ -11,6 +11,7 @@
 //! light, using the normal layers, so you can see the shading a game
 //! engine will give it.
 
+use crate::i18n::tr;
 use eframe::egui::{self, Color32, Pos2, RichText, Sense, Stroke, Vec2};
 
 use crate::app::App;
@@ -284,7 +285,7 @@ impl App {
         self.layer = at;
         if !self.light.on {
             self.light.on = true;
-            self.notify("Made a normal map layer, and turned on the lighting preview: move the pointer over the canvas");
+            self.notify(tr("Made a normal map layer, and turned on the lighting preview: move the pointer over the canvas"));
         }
     }
 
@@ -292,7 +293,7 @@ impl App {
     pub fn toggle_normal_layer(&mut self) {
         let l = self.layer;
         if self.doc.layers[l].group || self.doc.layers[l].reference {
-            return self.notify("Only an ordinary layer can hold a normal map");
+            return self.notify(tr("Only an ordinary layer can hold a normal map"));
         }
         let on = !self.doc.layers[l].normal;
         self.structural(|d| d.layers[l].normal = on);
@@ -333,46 +334,50 @@ impl App {
             return;
         }
         ui.add_space(10.0);
-        ui.heading("Lighting");
+        ui.heading(tr("Lighting"));
         if on_normal {
             ui.horizontal(|ui| {
                 if let Some(c) = sphere(ui, self.primary) {
                     self.primary = c;
                 }
                 ui.vertical(|ui| {
-                    ui.weak("Click the ball for the colour of a surface facing that way");
-                    if ui.small_button("Flat").clicked() {
+                    ui.weak(tr(
+                        "Click the ball for the colour of a surface facing that way",
+                    ));
+                    if ui.small_button(tr("Flat")).clicked() {
                         self.primary = FLAT;
                     }
                 });
             });
         }
         let before = self.light;
-        ui.checkbox(&mut self.light.on, "Lighting preview")
-            .on_hover_text("Light the art on the canvas, using its normal layers");
+        ui.checkbox(&mut self.light.on, tr("Lighting preview"))
+            .on_hover_text(tr("Light the art on the canvas, using its normal layers"));
         ui.add_enabled_ui(self.light.on, |ui| {
             egui::Grid::new("light")
                 .num_columns(2)
                 .spacing([8.0, 4.0])
                 .show(ui, |ui| {
-                    ui.label("Light");
+                    ui.label(tr("Light"));
                     ui.horizontal(|ui| {
                         ui.color_edit_button_srgba_unmultiplied(&mut self.light.colour);
-                        ui.checkbox(&mut self.light.follow, "follows pointer");
+                        ui.checkbox(&mut self.light.follow, tr("follows pointer"));
                     });
                     ui.end_row();
-                    ui.label("Height");
+                    ui.label(tr("Height"));
                     ui.add(egui::Slider::new(&mut self.light.height, 1.0..=128.0).suffix(" px"));
                     ui.end_row();
-                    ui.label("Reach");
+                    ui.label(tr("Reach"));
                     ui.add(egui::Slider::new(&mut self.light.reach, 4.0..=512.0).suffix(" px"));
                     ui.end_row();
-                    ui.label("Ambient");
+                    ui.label(tr("Ambient"));
                     ui.add(egui::Slider::new(&mut self.light.ambient, 0..=100).suffix("%"));
                     ui.end_row();
                 });
             if !self.light.follow {
-                ui.weak("Middle of the canvas; turn on follows pointer to move it");
+                ui.weak(tr(
+                    "Middle of the canvas; turn on follows pointer to move it",
+                ));
             }
         });
         if self.light != before {
@@ -460,25 +465,27 @@ pub(crate) fn normals_ui(
     enter: bool,
     esc: bool,
 ) -> Choice {
-    ui.heading("Generate normal map");
-    ui.weak("A new normal layer above this one, made from the art in every frame");
+    ui.heading(tr("Generate normal map"));
+    ui.weak(tr(
+        "A new normal layer above this one, made from the art in every frame",
+    ));
     ui.add_space(6.0);
     egui::Grid::new("normal-fields")
         .num_columns(2)
         .spacing([12.0, 8.0])
         .show(ui, |ui| {
-            ui.label("Bevel");
+            ui.label(tr("Bevel"));
             ui.add(egui::Slider::new(&mut o.bevel, 0..=16).suffix(" px"))
-                .on_hover_text("How far in from the edges the surface rounds off");
+                .on_hover_text(tr("How far in from the edges the surface rounds off"));
             ui.end_row();
-            ui.label("Detail");
+            ui.label(tr("Detail"));
             ui.add(egui::Slider::new(&mut o.detail, 0..=100).suffix("%"))
-                .on_hover_text("Lighter colours stand out from darker ones");
+                .on_hover_text(tr("Lighter colours stand out from darker ones"));
             ui.end_row();
             ui.label("");
-            ui.checkbox(&mut o.invert_detail, "Darker colours stand out");
+            ui.checkbox(&mut o.invert_detail, tr("Darker colours stand out"));
             ui.end_row();
-            ui.label("Strength");
+            ui.label(tr("Strength"));
             ui.add(egui::Slider::new(&mut o.strength, 0.1..=4.0));
             ui.end_row();
         });
@@ -508,11 +515,11 @@ pub(crate) fn normals_ui(
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Generate").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("Generate")).strong()).clicked() || enter {
             app.generate_normals(o);
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });

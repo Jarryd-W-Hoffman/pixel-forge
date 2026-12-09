@@ -1,5 +1,6 @@
 //! Rulers, guides, the custom grid's settings and the pixel shape.
 
+use crate::i18n::tr;
 use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Rect, RichText, Stroke, Vec2};
 
 use crate::aids::{Grid, Guide};
@@ -345,20 +346,20 @@ pub(crate) fn grid_ui(
     enter: bool,
     esc: bool,
 ) -> Choice {
-    ui.heading("Grid settings");
+    ui.heading(tr("Grid settings"));
     ui.add_space(6.0);
     egui::Grid::new("grid-fields")
         .num_columns(2)
         .spacing([12.0, 8.0])
         .show(ui, |ui| {
-            ui.label("Cell size");
+            ui.label(tr("Cell size"));
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(&mut g.w).range(1..=1024).suffix(" px"));
                 ui.label("×");
                 ui.add(egui::DragValue::new(&mut g.h).range(1..=1024).suffix(" px"));
             });
             ui.end_row();
-            ui.label("Offset");
+            ui.label(tr("Offset"));
             ui.horizontal(|ui| {
                 ui.add(
                     egui::DragValue::new(&mut g.x)
@@ -386,20 +387,20 @@ pub(crate) fn grid_ui(
         }
         if let Some(t) = app.tileset() {
             let (w, h) = (t.tile_w, t.tile_h);
-            if ui.small_button("Tile size").clicked() {
+            if ui.small_button(tr("Tile size")).clicked() {
                 *g = Grid { x: 0, y: 0, w, h };
             }
         }
     });
-    ui.weak("Saved with the file. Aseprite files keep it too.");
+    ui.weak(tr("Saved with the file. Aseprite files keep it too."));
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("OK").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("OK")).strong()).clicked() || enter {
             app.set_grid(*g);
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });

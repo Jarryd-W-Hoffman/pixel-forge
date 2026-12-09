@@ -825,12 +825,12 @@ impl ExportKind {
     ];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             ExportKind::Gif => "GIF",
             ExportKind::Apng => "Animated PNG",
             ExportKind::Webp => "Animated WebP",
             ExportKind::Sheet => "Sprite sheet",
-        }
+        })
     }
 
     pub fn ext(self) -> &'static str {

@@ -36,7 +36,7 @@ pub fn prefs_ui(
     ui.add_space(10.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Done").strong()).clicked() || (esc && !was_recording) {
+        if ui.button(RichText::new(tr("Done")).strong()).clicked() || (esc && !was_recording) {
             choice = Choice::Close;
         }
         ui.weak(tr("Changes apply straight away and are remembered."));
@@ -60,7 +60,9 @@ fn general(app: &mut App, ui: &mut egui::Ui) {
                     }
                 })
                 .response
-                .on_hover_text("How long after a change unsaved work is saved for recovery");
+                .on_hover_text(tr(
+                    "How long after a change unsaved work is saved for recovery",
+                ));
             ui.end_row();
 
             ui.label(tr("Undo memory"));
@@ -69,7 +71,9 @@ fn general(app: &mut App, ui: &mut egui::Ui) {
                     .logarithmic(true)
                     .suffix(" MB"),
             )
-            .on_hover_text("Per open file. When it fills up, the oldest steps are dropped.");
+            .on_hover_text(tr(
+                "Per open file. When it fills up, the oldest steps are dropped.",
+            ));
             ui.end_row();
 
             ui.label(tr("Pixel grid from"));
@@ -92,16 +96,16 @@ fn general(app: &mut App, ui: &mut egui::Ui) {
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut p.wheel_zooms, true, tr("Zooms"));
                 ui.selectable_value(&mut p.wheel_zooms, false, tr("Scrolls"))
-                    .on_hover_text("Ctrl+wheel zooms. Suits touchpads.");
+                    .on_hover_text(tr("Ctrl+wheel zooms. Suits touchpads."));
             });
             ui.end_row();
 
             ui.label(tr("New projects"));
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut p.text_projects, false, tr("Packed"))
-                    .on_hover_text("Small gzipped files");
+                    .on_hover_text(tr("Small gzipped files"));
                 ui.selectable_value(&mut p.text_projects, true, tr("Text"))
-                    .on_hover_text("Plain text with pixels as rows: readable diffs in git");
+                    .on_hover_text(tr("Plain text with pixels as rows: readable diffs in git"));
             });
             ui.end_row();
 
@@ -185,7 +189,10 @@ fn look(app: &mut App, ui: &mut egui::Ui) {
                         let (done, all) = crate::i18n::coverage(l.code);
                         let r = ui.selectable_value(&mut p.language, l.code.to_string(), l.name);
                         if l.code != "en" {
-                            r.on_hover_text(format!("{done} of {all} phrases translated"));
+                            r.on_hover_text(crate::i18n::trf(
+                                "{done} of {all} phrases translated",
+                                &[("done", &done), ("all", &all)],
+                            ));
                         }
                     }
                 });
@@ -276,10 +283,9 @@ fn shortcuts(
             *recording = None;
             if b != Binding::key(egui::Key::Escape, false, false, false) {
                 if let Some(other) = app.keymap.used_by(b, action) {
-                    app.notify(format!(
-                        "{} was {}'s: it isn't any more",
-                        b.text(),
-                        other.label()
+                    app.notify(crate::i18n::trf(
+                        "{text} was {label}'s: it isn't any more",
+                        &[("text", &b.text()), ("label", &other.label())],
                     ));
                 }
                 app.keymap.assign(action, b);
@@ -335,7 +341,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, action: Action, recording: &mut Option<
         let keys = app.keymap.get(action).to_vec();
         if *recording == Some(action) {
             ui.label(
-                RichText::new("Press a key…  (Esc cancels)")
+                RichText::new(tr("Press a key…  (Esc cancels)"))
                     .color(Color32::from_rgb(240, 200, 120)),
             );
         } else if keys.is_empty() {
@@ -349,7 +355,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, action: Action, recording: &mut Option<
             if keys != action.defaults()
                 && ui
                     .small_button(tr("Reset"))
-                    .on_hover_text("Back to the default")
+                    .on_hover_text(tr("Back to the default"))
                     .clicked()
             {
                 app.keymap.set(action, action.defaults());

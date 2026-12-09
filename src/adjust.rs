@@ -2,6 +2,7 @@
 //! curves and invert, on a cel, a layer, everything, or the palette.
 //! The dialog previews on the canvas as you drag.
 
+use crate::i18n::tr;
 use std::collections::BTreeSet;
 
 use eframe::egui::{self, Color32, Pos2, RichText, Sense, Stroke, Vec2};
@@ -33,13 +34,13 @@ impl Channel {
     ];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             Channel::Rgb => "RGB",
             Channel::Red => "Red",
             Channel::Green => "Green",
             Channel::Blue => "Blue",
             Channel::Alpha => "Alpha",
-        }
+        })
     }
 }
 
@@ -67,12 +68,12 @@ pub enum Adjustment {
 
 impl Adjustment {
     pub fn title(&self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             Adjustment::HueSat { .. } => "Hue / saturation",
             Adjustment::BrightContrast { .. } => "Brightness / contrast",
             Adjustment::Curves { .. } => "Curves",
             Adjustment::Invert => "Invert colours",
-        }
+        })
     }
 
     pub fn hue_sat() -> Self {
@@ -496,7 +497,9 @@ fn curve_editor(ui: &mut egui::Ui, points: &mut Vec<(u8, u8)>, channel: Channel)
             Stroke::new(1.5, colour),
         );
     }
-    resp.on_hover_text("Drag a point; click to add one, right-click to remove it");
+    resp.on_hover_text(tr(
+        "Drag a point; click to add one, right-click to remove it",
+    ));
     changed
 }
 
@@ -539,7 +542,7 @@ pub(crate) fn adjust_ui(
             });
             curve_editor(ui, points, *channel);
             ui.add_space(8.0);
-            if ui.small_button("Reset curve").clicked() {
+            if ui.small_button(tr("Reset curve")).clicked() {
                 *points = vec![(0, 0), (255, 255)];
             }
         }
@@ -547,7 +550,7 @@ pub(crate) fn adjust_ui(
     }
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        ui.label("Apply to");
+        ui.label(tr("Apply to"));
         egui::ComboBox::from_id_salt("adjust-target")
             .selected_text(match target {
                 Target::Pixels(s) => s.label(),
@@ -557,15 +560,17 @@ pub(crate) fn adjust_ui(
                 for s in Scope::ALL {
                     ui.selectable_value(target, Target::Pixels(s), s.label());
                 }
-                ui.selectable_value(target, Target::Palette, "The palette")
-                    .on_hover_text("Changes the palette, and every pixel painted with its colours");
+                ui.selectable_value(target, Target::Palette, tr("The palette"))
+                    .on_hover_text(tr(
+                        "Changes the palette, and every pixel painted with its colours",
+                    ));
             });
     });
     if *target == Target::Pixels(Scope::Cel) && app.selection.is_some() {
-        ui.weak("Only inside the selection.");
+        ui.weak(tr("Only inside the selection."));
     }
     if app.doc.indexed && matches!(target, Target::Pixels(_)) {
-        ui.weak("Indexed mode: colours snap to the palette. Choose “The palette” to change the colours themselves.");
+        ui.weak(tr("Indexed mode: colours snap to the palette. Choose “The palette” to change the colours themselves."));
     }
     // live preview, redone only when something changed
     let now = (adj.clone(), *target);
@@ -577,13 +582,13 @@ pub(crate) fn adjust_ui(
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Apply").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("Apply")).strong()).clicked() || enter {
             app.doc = original.clone();
             app.dirty = true;
             app.adjust(adj, *target);
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             app.doc = original.clone();
             app.dirty = true;
             choice = Choice::Close;

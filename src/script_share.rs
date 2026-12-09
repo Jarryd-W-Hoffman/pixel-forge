@@ -162,7 +162,12 @@ impl App {
     pub fn open_script_path(&mut self, path: &Path) {
         let bytes = match std::fs::read(path) {
             Ok(b) => b,
-            Err(e) => return self.notify(format!("Couldn't read {}: {e}", path.display())),
+            Err(e) => {
+                return self.notify(crate::i18n::trf(
+                    "Couldn't read {file}: {error}",
+                    &[("file", &path.display()), ("error", &e)],
+                ))
+            }
         };
         self.open_script_bytes(&path.display().to_string(), bytes, Some(path));
     }
@@ -171,7 +176,12 @@ impl App {
     pub fn open_script_bytes(&mut self, name: &str, bytes: Vec<u8>, path: Option<&Path>) {
         let text = match script_text(bytes) {
             Ok(t) => t,
-            Err(e) => return self.notify(format!("Couldn't open {name}: {e}")),
+            Err(e) => {
+                return self.notify(crate::i18n::trf(
+                    "Couldn't open {name}: {error}",
+                    &[("name", &name), ("error", &e)],
+                ))
+            }
         };
         let stem = Path::new(name)
             .file_stem()
@@ -201,7 +211,10 @@ impl App {
         let bytes = d.text.clone().into_bytes();
         if crate::platform::WEB {
             if let Err(e) = crate::platform::download(&file, &bytes) {
-                self.notify(format!("Couldn't download it: {e}"));
+                self.notify(crate::i18n::trf(
+                    "Couldn't download it: {error}",
+                    &[("error", &e)],
+                ));
             }
             return;
         }
@@ -213,8 +226,14 @@ impl App {
             return;
         };
         match crate::platform::write(&path, &bytes) {
-            Ok(()) => self.notify(format!("Exported {}", path.display())),
-            Err(e) => self.notify(format!("Couldn't export it: {e}")),
+            Ok(()) => self.notify(crate::i18n::trf(
+                "Exported {file}",
+                &[("file", &path.display())],
+            )),
+            Err(e) => self.notify(crate::i18n::trf(
+                "Couldn't export it: {error}",
+                &[("error", &e)],
+            )),
         }
     }
 }

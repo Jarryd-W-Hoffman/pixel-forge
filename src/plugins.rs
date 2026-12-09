@@ -93,7 +93,10 @@ impl App {
             Ok(t) => t,
             Err(e) => {
                 self.plugins_failed.insert(info.name.clone());
-                self.notify(format!("Couldn't read plugin {}: {e}", info.name));
+                self.notify(crate::i18n::trf(
+                    "Couldn't read plugin {name}: {error}",
+                    &[("name", &info.name), ("error", &e)],
+                ));
                 return;
             }
         };

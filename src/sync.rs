@@ -37,13 +37,13 @@ impl Kind {
     pub const ALL: [Kind; 5] = [Kind::Godot, Kind::Unity, Kind::Sheet, Kind::Png, Kind::Gif];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             Kind::Png => "PNG (first frame)",
             Kind::Sheet => "Sprite sheet + JSON",
             Kind::Gif => "Animated GIF",
             Kind::Godot => "Godot SpriteFrames",
             Kind::Unity => "Unity sprites + animations",
-        }
+        })
     }
 
     pub fn extension(self) -> &'static str {

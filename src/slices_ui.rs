@@ -3,6 +3,7 @@
 use crate::app::App;
 use crate::edit::Gesture;
 use crate::history::Edit;
+use crate::i18n::tr;
 use crate::raster::Point;
 use crate::slices::{Point as Pivot, Rect, Slice};
 use crate::tools::Tool;
@@ -115,7 +116,7 @@ impl App {
     pub fn export_slices(&mut self, scale: u32) {
         self.commit_floating();
         if self.doc.slices.is_empty() {
-            return self.notify("There are no slices: draw some with the slice tool");
+            return self.notify(tr("There are no slices: draw some with the slice tool"));
         }
         let dir = if crate::platform::WEB {
             None
@@ -138,7 +139,10 @@ impl App {
                 },
             );
             if let Err(e) = result {
-                return self.notify(format!("Export failed: {name}: {e}"));
+                return self.notify(crate::i18n::trf(
+                    "Export failed: {name}: {error}",
+                    &[("name", &name), ("error", &e)],
+                ));
             }
             done += 1;
         }
@@ -205,7 +209,7 @@ impl App {
         ui.separator();
         let mut s = self.doc.slices[i].clone();
         ui.horizontal(|ui| {
-            ui.label("Name");
+            ui.label(tr("Name"));
             ui.add(egui::TextEdit::singleline(&mut s.name).desired_width(110.0));
             let mut c = Color32::from_rgba_unmultiplied(s.colour[0], s.colour[1], s.colour[2], 255);
             if ui.color_edit_button_srgba(&mut c).changed() {
@@ -241,8 +245,8 @@ impl App {
         rect_fields(ui, &mut s.bounds, i32::MIN);
         let mut nine = s.centre.is_some();
         if ui
-            .checkbox(&mut nine, "9-slice centre")
-            .on_hover_text("The part that stretches; the corners keep their size")
+            .checkbox(&mut nine, tr("9-slice centre"))
+            .on_hover_text(tr("The part that stretches; the corners keep their size"))
             .changed()
         {
             s.centre = nine.then(|| s.default_centre());
@@ -252,8 +256,10 @@ impl App {
         }
         let mut pivot = s.pivot.is_some();
         if ui
-            .checkbox(&mut pivot, "Pivot")
-            .on_hover_text("The point the sprite is placed and turned by, from the slice's corner")
+            .checkbox(&mut pivot, tr("Pivot"))
+            .on_hover_text(tr(
+                "The point the sprite is placed and turned by, from the slice's corner",
+            ))
             .changed()
         {
             s.pivot = pivot.then_some(Pivot {
@@ -276,7 +282,7 @@ impl App {
             self.doc.slices[i] = s;
             self.record_slices(before, Some(i));
         }
-        if ui.button("Delete slice").clicked() {
+        if ui.button(tr("Delete slice")).clicked() {
             self.delete_slice(i);
         }
     }

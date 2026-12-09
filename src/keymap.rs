@@ -162,7 +162,7 @@ impl Action {
 
     pub fn label(self) -> String {
         use Action::*;
-        match self {
+        crate::i18n::tr(match self {
             New => "New canvas",
             Open => "Open",
             Save => "Save",
@@ -200,7 +200,7 @@ impl Action {
             MoveCelsLeft => "Move the selected cels a frame left",
             MoveCelsRight => "Move the selected cels a frame right",
             Tween => "Tween cels…",
-        }
+        })
         .into()
     }
 

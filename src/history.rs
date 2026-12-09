@@ -2,6 +2,7 @@
 //! bounding box of one layer in one frame.
 
 use crate::document::{Document, Rgba};
+use crate::i18n::{plural, tr, trf};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Patch {
@@ -116,8 +117,8 @@ impl Edit {
     /// A name for the step, when nothing better was given: what changed.
     pub fn describe(&self) -> String {
         match self {
-            Edit::Pixels(_) => "Draw".into(),
-            Edit::Slices { .. } => "Slices".into(),
+            Edit::Pixels(_) => tr("Draw").into(),
+            Edit::Slices { .. } => tr("Slices").into(),
             Edit::Document { before, after } => describe_change(before, after),
         }
     }
@@ -125,22 +126,15 @@ impl Edit {
 
 /// What changed between two documents, in a few words.
 fn describe_change(a: &Document, b: &Document) -> String {
-    let count = |n: usize, what: &str| {
-        if n == 1 {
-            what.to_string()
-        } else {
-            format!("{n} {what}s")
-        }
-    };
     if (a.width, a.height) != (b.width, b.height) {
-        return format!("Canvas size {}×{}", b.width, b.height);
+        return trf("Canvas size {w}×{h}", &[("w", &b.width), ("h", &b.height)]);
     }
     let (fa, fb) = (a.frames.len(), b.frames.len());
     if fb > fa {
-        return format!("Add {}", count(fb - fa, "frame"));
+        return plural(fb - fa, "Add frame", "Add {n} frames", &[]);
     }
     if fb < fa {
-        return format!("Delete {}", count(fa - fb, "frame"));
+        return plural(fa - fb, "Delete frame", "Delete {n} frames", &[]);
     }
     let (la, lb) = (a.layers.len(), b.layers.len());
     if lb > la {
@@ -149,39 +143,39 @@ fn describe_change(a: &Document, b: &Document) -> String {
             .iter()
             .find(|l| !a.layers.iter().any(|o| o.name == l.name));
         return match new {
-            Some(l) if lb == la + 1 => format!("Add layer “{}”", l.name),
-            _ => format!("Add {}", count(lb - la, "layer")),
+            Some(l) if lb == la + 1 => trf("Add layer “{name}”", &[("name", &l.name)]),
+            _ => plural(lb - la, "Add layer", "Add {n} layers", &[]),
         };
     }
     if lb < la {
-        return format!("Delete {}", count(la - lb, "layer"));
+        return plural(la - lb, "Delete layer", "Delete {n} layers", &[]);
     }
     if a.tags != b.tags {
-        return "Tags".into();
+        return tr("Tags").into();
     }
     if a.palette != b.palette || a.indexed != b.indexed {
-        return "Palette".into();
+        return tr("Palette").into();
     }
     if a.layers != b.layers {
-        return "Layers".into();
+        return tr("Layers").into();
     }
     if a.slices != b.slices {
-        return "Slices".into();
+        return tr("Slices").into();
     }
     if a.aids != b.aids {
-        return "Grid and guides".into();
+        return tr("Grid and guides").into();
     }
     if a.exports != b.exports {
-        return "Sync targets".into();
+        return tr("Sync targets").into();
     }
     if a.frames
         .iter()
         .zip(&b.frames)
         .any(|(x, y)| x.delay_ms != y.delay_ms)
     {
-        return "Frame timing".into();
+        return tr("Frame timing").into();
     }
-    "Edit pixels".into()
+    tr("Edit pixels").into()
 }
 
 /// One undo step: the change, and what to call it.

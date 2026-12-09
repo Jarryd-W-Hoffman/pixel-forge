@@ -288,9 +288,15 @@ impl App {
                     Ok(doc) => {
                         let n = doc.frames.len();
                         self.open_tab(doc, None, display_name(&path));
-                        self.notify(format!("Imported {n} frames from {}", path.display()));
+                        self.notify(crate::i18n::trf(
+                            "Imported {n} frames from {file}",
+                            &[("n", &n), ("file", &path.display())],
+                        ));
                     }
-                    Err(e) => self.notify(format!("Couldn't import {}: {e}", path.display())),
+                    Err(e) => self.notify(crate::i18n::trf(
+                        "Couldn't import {file}: {error}",
+                        &[("file", &path.display()), ("error", &e)],
+                    )),
                 }
             }
             Pending::Quit => {
@@ -319,7 +325,10 @@ impl App {
     pub fn open_path(&mut self, path: &Path) {
         if let Some(i) = self.tab_with(path) {
             self.switch_tab(i);
-            self.notify(format!("{} is already open", path.display()));
+            self.notify(crate::i18n::trf(
+                "{file} is already open",
+                &[("file", &path.display())],
+            ));
             return;
         }
         match crate::import::open_any(path) {
@@ -333,12 +342,17 @@ impl App {
                 self.queue_event("open");
                 self.remember(path);
                 if loaded.warnings.is_empty() {
-                    self.notify(format!("Opened {}", path.display()));
+                    self.notify(crate::i18n::trf(
+                        "Opened {file}",
+                        &[("file", &path.display())],
+                    ));
                 } else {
-                    self.notify(format!(
-                        "Opened {}. Note: {}",
-                        path.display(),
-                        loaded.warnings.join("; ")
+                    self.notify(crate::i18n::trf(
+                        "Opened {file}. Note: {notes}",
+                        &[
+                            ("file", &path.display()),
+                            ("notes", &(loaded.warnings.join("; "))),
+                        ],
                     ));
                 }
             }
@@ -347,7 +361,10 @@ impl App {
                     self.settings.forget(path);
                     self.save_settings();
                 }
-                self.notify(format!("Couldn't open {}: {e}", path.display()));
+                self.notify(crate::i18n::trf(
+                    "Couldn't open {file}: {error}",
+                    &[("file", &path.display()), ("error", &e)],
+                ));
             }
         }
     }
@@ -430,19 +447,21 @@ impl App {
                 self.mark_saved();
                 self.remember(path);
                 if notes.is_empty() {
-                    self.notify(format!("Saved {}", path.display()));
+                    self.notify(crate::i18n::trf(
+                        "Saved {file}",
+                        &[("file", &path.display())],
+                    ));
                 } else {
-                    self.notify(format!(
-                        "Saved {}. Note: {}",
-                        path.display(),
-                        notes.join("; ")
+                    self.notify(crate::i18n::trf(
+                        "Saved {file}. Note: {notes}",
+                        &[("file", &path.display()), ("notes", &(notes.join("; ")))],
                     ));
                 }
                 self.run_sync(true);
                 true
             }
             Err(e) => {
-                self.notify(format!("Couldn't save: {e}"));
+                self.notify(crate::i18n::trf("Couldn't save: {error}", &[("error", &e)]));
                 false
             }
         }
@@ -562,7 +581,10 @@ impl App {
         };
         match palette::load(&path) {
             Ok(p) => self.use_palette(p, &display_name(&path)),
-            Err(e) => self.notify(format!("Couldn't load palette: {e}")),
+            Err(e) => self.notify(crate::i18n::trf(
+                "Couldn't load palette: {error}",
+                &[("error", &e)],
+            )),
         }
     }
 
@@ -571,11 +593,15 @@ impl App {
         let n = p.len();
         self.set_palette(p);
         if self.doc.indexed {
-            self.notify(format!(
-                "Swapped to {name} ({n} colours): the art follows by index"
+            self.notify(crate::i18n::trf(
+                "Swapped to {name} ({n} colours): the art follows by index",
+                &[("name", &name), ("n", &n)],
             ));
         } else {
-            self.notify(format!("Loaded {name} ({n} colours)"));
+            self.notify(crate::i18n::trf(
+                "Loaded {name} ({n} colours)",
+                &[("name", &name), ("n", &n)],
+            ));
         }
     }
 
@@ -604,8 +630,14 @@ impl App {
             path.set_extension("gpl");
         }
         match palette::save(&path, &self.doc.palette) {
-            Ok(()) => self.notify(format!("Saved {}", path.display())),
-            Err(e) => self.notify(format!("Couldn't save palette: {e}")),
+            Ok(()) => self.notify(crate::i18n::trf(
+                "Saved {file}",
+                &[("file", &path.display())],
+            )),
+            Err(e) => self.notify(crate::i18n::trf(
+                "Couldn't save palette: {error}",
+                &[("error", &e)],
+            )),
         }
     }
 }

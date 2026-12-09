@@ -1,6 +1,7 @@
 //! Working with tilemap layers in the editor: placing and picking tiles,
 //! the tileset panel, and the tilemap menu commands.
 
+use crate::i18n::tr;
 use eframe::egui::{self, Color32, RichText, TextureOptions, Ui, Vec2};
 
 use crate::app::App;
@@ -116,9 +117,11 @@ impl App {
         let mut found = 0;
         self.structural(|d| found = d.make_tilemap(layer, tile_w, tile_h));
         self.tile = 1;
-        self.notify(format!(
-            "Converted to {tile_w}×{tile_h} tiles: {found} different tile{}",
-            if found == 1 { "" } else { "s" }
+        self.notify(crate::i18n::plural(
+            found,
+            "Converted to {w}×{h} tiles: {n} different tile",
+            "Converted to {w}×{h} tiles: {n} different tiles",
+            &[("w", &tile_w), ("h", &tile_h)],
         ));
     }
 
@@ -176,7 +179,10 @@ impl App {
         });
         let n = self.tileset().map_or(1, |t| t.tiles.len());
         self.tile = self.tile.min(n - 1);
-        self.notify(format!("Removed {removed} unused tiles"));
+        self.notify(crate::i18n::trf(
+            "Removed {removed} unused tiles",
+            &[("removed", &removed)],
+        ));
     }
 
     /// Write the current frame's tilemaps as a Tiled map plus tileset PNGs.
@@ -190,11 +196,11 @@ impl App {
             return;
         };
         match export_tiled(&self.doc, self.frame, &path) {
-            Ok(n) => self.notify(format!(
-                "Exported {} and {n} tileset image(s)",
-                path.display()
+            Ok(n) => self.notify(crate::i18n::trf(
+                "Exported {file} and {n} tileset image(s)",
+                &[("file", &path.display()), ("n", &n)],
             )),
-            Err(e) => self.notify(format!("Export failed: {e}")),
+            Err(e) => self.notify(crate::i18n::trf("Export failed: {error}", &[("error", &e)])),
         }
     }
 
@@ -205,36 +211,37 @@ impl App {
         };
         let (tw, th, n) = (ts.tile_w, ts.tile_h, ts.tiles.len());
         ui.add_space(10.0);
-        ui.heading("Tiles");
-        ui.weak(format!(
-            "{tw}×{th} · {} tile{}",
+        ui.heading(tr("Tiles"));
+        ui.weak(crate::i18n::plural(
             n - 1,
-            if n == 2 { "" } else { "s" }
+            "{w}×{h} · {n} tile",
+            "{w}×{h} · {n} tiles",
+            &[("w", &tw), ("h", &th)],
         ));
         ui.horizontal(|ui| {
-            ui.label("Draw");
-            ui.selectable_value(&mut self.opts.tile_mode, false, "Pixels")
-                .on_hover_text("Draw inside tiles");
-            ui.selectable_value(&mut self.opts.tile_mode, true, "Tiles")
-                .on_hover_text(
+            ui.label(tr("Draw"));
+            ui.selectable_value(&mut self.opts.tile_mode, false, tr("Pixels"))
+                .on_hover_text(tr("Draw inside tiles"));
+            ui.selectable_value(&mut self.opts.tile_mode, true, tr("Tiles"))
+                .on_hover_text(tr(
                     "Pencil places the chosen tile, eraser clears cells,\neyedropper picks a tile",
-                );
+                ));
         });
         if !self.opts.tile_mode {
             ui.horizontal(|ui| {
-                ui.label("Edits");
+                ui.label(tr("Edits"));
                 ui.selectable_value(
                     &mut self.opts.tile_edit,
                     TileEdit::Everywhere,
-                    "Change every copy",
+                    tr("Change every copy"),
                 )
-                .on_hover_text("Drawing on a tile changes it everywhere it's used");
+                .on_hover_text(tr("Drawing on a tile changes it everywhere it's used"));
                 ui.selectable_value(
                     &mut self.opts.tile_edit,
                     TileEdit::NewTile,
-                    "Make a new tile",
+                    tr("Make a new tile"),
                 )
-                .on_hover_text("Drawing on a tile turns that cell into a new tile");
+                .on_hover_text(tr("Drawing on a tile turns that cell into a new tile"));
             });
         }
         self.tile = self.tile.min(n - 1);
@@ -385,7 +392,7 @@ pub fn tilemap_ui(
     });
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        ui.label("Tile size");
+        ui.label(tr("Tile size"));
         for s in [8u32, 16, 24, 32, 48, 64] {
             if ui
                 .selectable_label(*tile_w == s && *tile_h == s, format!("{s}"))
@@ -396,13 +403,16 @@ pub fn tilemap_ui(
         }
     });
     ui.horizontal(|ui| {
-        ui.label("Width");
+        ui.label(tr("Width"));
         ui.add(egui::DragValue::new(tile_w).range(1..=256).suffix(" px"));
-        ui.label("Height");
+        ui.label(tr("Height"));
         ui.add(egui::DragValue::new(tile_h).range(1..=256).suffix(" px"));
     });
     let (cols, rows) = Tileset::new(*tile_w, *tile_h).grid(app.doc.width, app.doc.height);
-    ui.weak(format!("A {cols}×{rows} grid of cells on this canvas."));
+    ui.weak(crate::i18n::trf(
+        "A {cols}×{rows} grid of cells on this canvas.",
+        &[("cols", &cols), ("rows", &rows)],
+    ));
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
@@ -415,7 +425,7 @@ pub fn tilemap_ui(
             }
             choice = Choice::Close;
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });

@@ -78,11 +78,11 @@ impl Direction {
     pub const ALL: [Direction; 3] = [Direction::Forward, Direction::Reverse, Direction::PingPong];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             Direction::Forward => "Forward",
             Direction::Reverse => "Reverse",
             Direction::PingPong => "Ping-pong",
-        }
+        })
     }
 
     /// The name Aseprite's JSON (and the `.pxf` format) uses.

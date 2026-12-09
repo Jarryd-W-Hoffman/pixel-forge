@@ -1,6 +1,7 @@
 //! Editing operations: pointer gestures for every tool, selection,
 //! clipboard and flips. All pixel changes end in a single history patch.
 
+use crate::i18n::tr;
 use eframe::egui::Modifiers;
 
 use crate::app::App;
@@ -369,7 +370,9 @@ impl App {
                     tile,
                 });
             } else {
-                self.notify("In tile mode, the pencil places tiles and the eraser clears them");
+                self.notify(tr(
+                    "In tile mode, the pencil places tiles and the eraser clears them",
+                ));
                 self.gesture = Some(Gesture::Idle);
             }
             return;
@@ -884,7 +887,7 @@ impl App {
             return false;
         };
         if self.floating.is_none() && self.doc.layers[self.layer].group {
-            self.notify("That's a group: pick a layer in it to copy from");
+            self.notify(tr("That's a group: pick a layer in it to copy from"));
             return false;
         }
         let pixels = match &self.floating {

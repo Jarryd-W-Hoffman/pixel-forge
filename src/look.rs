@@ -21,11 +21,11 @@ impl Theme {
     pub const ALL: [Theme; 3] = [Theme::Dark, Theme::Light, Theme::Custom];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             Theme::Dark => "Dark",
             Theme::Light => "Light",
             Theme::Custom => "Custom",
-        }
+        })
     }
 }
 
@@ -129,12 +129,12 @@ impl Section {
     ];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             Section::Colour => "Colour and palette",
             Section::Tiles => "Tiles (on tilemap layers)",
             Section::Lighting => "Lighting (with normal maps)",
             Section::Tool => "Tool options",
-        }
+        })
     }
 }
 

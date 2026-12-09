@@ -10,6 +10,7 @@
 //! `name kind [range or choices] = default ; label`. The script reads them
 //! as `params.dx` and so on.
 
+use crate::i18n::tr;
 use eframe::egui::{self, RichText};
 use rhai::{Dynamic, INT};
 
@@ -300,15 +301,15 @@ pub(crate) fn params_ui(
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Run").strong()).clicked() || enter {
+        if ui.button(RichText::new(tr("Run")).strong()).clicked() || enter {
             app.script_params.insert(info.name.clone(), values.clone());
             app.run_script_with(info, values.clone());
             choice = Choice::Close;
         }
-        if ui.button("Defaults").clicked() {
+        if ui.button(tr("Defaults")).clicked() {
             *values = info.params.iter().map(|p| p.default.clone()).collect();
         }
-        if ui.button("Cancel").clicked() || esc {
+        if ui.button(tr("Cancel")).clicked() || esc {
             choice = Choice::Close;
         }
     });

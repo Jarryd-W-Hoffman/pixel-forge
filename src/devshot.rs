@@ -846,6 +846,7 @@ pub fn scene(name: &str) -> App {
             l.timeline_top = true;
             l.sections = vec![crate::look::Section::Tool, crate::look::Section::Colour];
             app.settings.prefs.language = "de".into();
+            #[cfg(not(test))] // tests share the language: keep them in English
             crate::i18n::set_language("de");
         }
         "prefs-look" => {

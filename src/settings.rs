@@ -79,11 +79,11 @@ impl Checker {
     pub const ALL: [Checker; 3] = [Checker::Dark, Checker::Light, Checker::Plain];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::tr(match self {
             Checker::Dark => "Dark",
             Checker::Light => "Light",
             Checker::Plain => "Plain grey",
-        }
+        })
     }
 
     /// The two square colours.

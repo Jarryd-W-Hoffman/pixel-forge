@@ -47,6 +47,10 @@ flowchart LR
 ```text
 pixel-forge [FILE]           open a .pxf, .aseprite/.ase, .png, .gif or sheet .json
 pixel-forge --export ...     export without a window (see Exporting)
+pixel-forge --script ...     run a script on a file (see Scripting)
+pixel-forge --sync FILE...   export projects to their game-sync targets
+pixel-forge --layout text|packed FILE...
+                             rewrite projects as text (for git) or packed
 pixel-forge --help           usage
 pixel-forge --version        the version
 ```

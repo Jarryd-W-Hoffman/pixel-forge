@@ -108,31 +108,28 @@ pub fn sync_ui(
         );
     }
     let mut remove = None;
-    egui::Grid::new("sync-targets")
-        .num_columns(4)
-        .spacing([10.0, 6.0])
-        .show(ui, |ui| {
-            for (i, t) in exports.targets.iter_mut().enumerate() {
-                egui::ComboBox::from_id_salt(("sync-kind", i))
-                    .selected_text(t.kind.label())
-                    .width(170.0)
-                    .show_ui(ui, |ui| {
-                        for k in Kind::ALL {
-                            if ui.selectable_value(&mut t.kind, k, k.label()).changed() {
-                                let p = std::path::Path::new(&t.path).with_extension(k.extension());
-                                t.path = p.to_string_lossy().replace('\\', "/");
-                            }
+    for (i, t) in exports.targets.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            egui::ComboBox::from_id_salt(("sync-kind", i))
+                .selected_text(t.kind.label())
+                .width(170.0)
+                .show_ui(ui, |ui| {
+                    for k in Kind::ALL {
+                        if ui.selectable_value(&mut t.kind, k, k.label()).changed() {
+                            let p = std::path::Path::new(&t.path).with_extension(k.extension());
+                            t.path = p.to_string_lossy().replace('\\', "/");
                         }
-                    });
-                ui.add(egui::TextEdit::singleline(&mut t.path).desired_width(220.0))
-                    .on_hover_text("Relative to the project file");
-                ui.add(egui::DragValue::new(&mut t.scale).range(1..=16).suffix("×"));
-                if ui.small_button("✕").on_hover_text("Remove").clicked() {
-                    remove = Some(i);
-                }
-                ui.end_row();
+                    }
+                });
+            ui.add_sized([230.0, 20.0], egui::TextEdit::singleline(&mut t.path))
+                .on_hover_text("Relative to the project file");
+            ui.add(egui::DragValue::new(&mut t.scale).range(1..=16).suffix("×"))
+                .on_hover_text("Scale");
+            if ui.small_button("Remove").clicked() {
+                remove = Some(i);
             }
         });
+    }
     if let Some(i) = remove {
         exports.targets.remove(i);
     }

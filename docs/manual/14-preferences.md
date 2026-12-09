@@ -15,6 +15,7 @@ Open it with **File → Preferences…** or <kbd>Ctrl</kbd>+<kbd>,</kbd>. Change
 | **Pixel grid from** | The zoom at which the [pixel grid](03-canvas.md#the-pixel-grid) appears | 6× |
 | **Transparency** | The checkerboard behind transparent pixels: **Dark**, **Light**, or **Plain grey** (no squares) | Dark |
 | **Mouse wheel** | **Zooms**, or **Scrolls** the canvas (then <kbd>Ctrl</kbd>+wheel zooms). Scrolling suits touchpads | Zooms |
+| **New projects** | Save new projects **Packed** (small) or as **Text**, with pixels as rows for readable [git diffs](17-git-and-game-engines.md#text-projects). Files already saved keep their layout | Packed |
 | **Pen pressure** | Pressing harder paints a bigger brush; see below | On, 25% |
 
 **Reset to defaults** puts every general setting back. Shortcuts have their own reset.

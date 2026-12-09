@@ -24,6 +24,7 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | ⚙️ | [Preferences, shortcuts and pen pressure](14-preferences.md) | Autosave, undo memory, grid, checkerboard, mouse wheel, rebinding any shortcut, pen pressure |
 | 🧱 | [Tilemaps](15-tilemaps.md) | Tilemap layers, editing every copy of a tile, tile mode, Tiled export |
 | 🧩 | [Scripting](16-scripting.md) | Rhai scripts, the `sprite` API, the examples, running scripts from the command line |
+| 🔀 | [Git and game engines](17-git-and-game-engines.md) | Text projects with readable diffs, syncing art into Godot and other engines on save |
 
 ## Conventions
 

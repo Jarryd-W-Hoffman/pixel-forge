@@ -1,5 +1,6 @@
 //! Tool catalogue and per-tool options. Behaviour lives in `canvas.rs`.
 
+use crate::document::Rgba;
 use eframe::egui::Key;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +81,11 @@ impl Tool {
         matches!(self, Tool::Select | Tool::Lasso | Tool::Wand)
     }
 
+    /// Tools that paint with an ink.
+    pub fn uses_ink(self) -> bool {
+        matches!(self, Tool::Pencil | Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Fill)
+    }
+
     /// Tools that show the square brush outline under the cursor.
     pub fn uses_brush(self) -> bool {
         matches!(
@@ -124,19 +130,115 @@ impl Mirror {
     }
 }
 
-/// How the pencil changes pixels.
+/// How painting changes the pixels it touches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Ink {
-    /// Paint the colour.
+    /// Replace the pixel with the colour, alpha and all.
     #[default]
     Simple,
+    /// Lay the colour over the pixel: a see-through colour mixes in.
+    Blend,
+    /// Recolour only pixels that are already there, keeping their alpha.
+    LockAlpha,
+    /// Paint behind what's there: only clear and see-through pixels change.
+    Behind,
     /// Step each pixel along the palette ramp (left forward, right back).
     Shading,
+}
+
+impl Ink {
+    pub const ALL: [Ink; 5] = [Ink::Simple, Ink::Blend, Ink::LockAlpha, Ink::Behind, Ink::Shading];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Ink::Simple => "Simple",
+            Ink::Blend => "Blend",
+            Ink::LockAlpha => "Lock alpha",
+            Ink::Behind => "Behind",
+            Ink::Shading => "Shading",
+        }
+    }
+
+    pub fn help(self) -> &'static str {
+        match self {
+            Ink::Simple => "Replaces pixels with the colour, transparency and all",
+            Ink::Blend => "Lays the colour over the pixels: a see-through colour mixes in",
+            Ink::LockAlpha => "Recolours only pixels that are already there, keeping their transparency",
+            Ink::Behind => "Paints behind the art: only clear and see-through pixels change",
+            Ink::Shading => "Steps each pixel along the palette ramp: left click forward, right click back",
+        }
+    }
+
+    /// The new colour of a pixel that was `dst`, painted with `src`.
+    pub fn apply(self, dst: Rgba, src: Rgba) -> Rgba {
+        match self {
+            Ink::Simple | Ink::Shading => src,
+            Ink::Blend => crate::blend::normal(dst, src, 255),
+            Ink::LockAlpha if dst[3] == 0 => dst,
+            Ink::LockAlpha => {
+                let c = crate::blend::normal([dst[0], dst[1], dst[2], 255], src, 255);
+                [c[0], c[1], c[2], dst[3]]
+            }
+            Ink::Behind => crate::blend::normal(src, dst, 255),
+        }
+    }
+}
+
+/// The shape of the brush.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum BrushShape {
+    #[default]
+    Square,
+    Circle,
+    /// A line `size` long at the brush angle: a calligraphy nib.
+    Line,
+}
+
+impl BrushShape {
+    pub const ALL: [BrushShape; 3] = [BrushShape::Square, BrushShape::Circle, BrushShape::Line];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            BrushShape::Square => "Square",
+            BrushShape::Circle => "Circle",
+            BrushShape::Line => "Line",
+        }
+    }
+}
+
+/// A brush cut from the canvas: its pixels, painted as they are.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CustomBrush {
+    pub w: u32,
+    pub h: u32,
+    pub pixels: Vec<Rgba>,
+}
+
+impl CustomBrush {
+    /// Each pixel that isn't clear, as an offset from the brush's centre.
+    pub fn offsets(&self) -> Vec<((i32, i32), Rgba)> {
+        let (ox, oy) = ((self.w as i32 - 1) / 2, (self.h as i32 - 1) / 2);
+        let mut out = Vec::new();
+        for y in 0..self.h {
+            for x in 0..self.w {
+                let c = self.pixels[(y * self.w + x) as usize];
+                if c[3] != 0 {
+                    out.push(((x as i32 - ox, y as i32 - oy), c));
+                }
+            }
+        }
+        out
+    }
 }
 
 #[derive(Clone, Debug)]
 pub struct ToolOptions {
     pub brush: u32,
+    pub brush_shape: BrushShape,
+    /// Degrees, for the line brush (0: flat, 90: upright).
+    pub brush_angle: i32,
+    /// A brush cut from the canvas, used instead of the shape.
+    pub custom_brush: Option<CustomBrush>,
     pub pixel_perfect: bool,
     pub ink: Ink,
     pub dither: crate::colour::Dither,
@@ -157,6 +259,9 @@ impl Default for ToolOptions {
     fn default() -> Self {
         Self {
             brush: 1,
+            brush_shape: BrushShape::Square,
+            brush_angle: 45,
+            custom_brush: None,
             pixel_perfect: true,
             ink: Ink::Simple,
             dither: crate::colour::Dither::Bayer4,

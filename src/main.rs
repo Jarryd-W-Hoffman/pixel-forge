@@ -9,6 +9,7 @@ mod appicon;
 mod ase;
 mod ase_write;
 mod blend;
+mod brushes;
 mod canvas;
 mod cli;
 mod colour;

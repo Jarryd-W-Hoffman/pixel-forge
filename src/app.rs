@@ -78,6 +78,10 @@ pub struct App {
     pub wait_for_release: bool,
     pub selection: Option<Sel>,
     pub floating: Option<Floating>,
+    /// The ink of the stroke being drawn (the eraser's is always Simple).
+    pub stroke_ink: Ink,
+    /// The stroke paints a custom brush's own colours.
+    pub stroke_own_colours: bool,
     /// The slice picked with the slice tool (an index into `doc.slices`).
     pub slice: Option<usize>,
     /// Draw slices on the canvas (they always show with the slice tool).
@@ -197,6 +201,8 @@ impl App {
             wait_for_release: false,
             selection: None,
             floating: None,
+            stroke_ink: Ink::Simple,
+            stroke_own_colours: false,
             slice: None,
             show_slices: true,
             clipboard: None,
@@ -402,6 +408,7 @@ impl App {
             Action::Undo => self.undo(),
             Action::Redo => self.redo(),
             Action::SelectAll => self.select_all(),
+            Action::NewBrush => self.brush_from_selection(),
             Action::Deselect => self.deselect(),
             Action::DeleteSelection => match self.current_slice() {
                 Some(i) if self.tool == Tool::Slice => self.delete_slice(i),
@@ -632,6 +639,15 @@ impl App {
                     .clicked()
                 {
                     self.delete_selection();
+                }
+                if ui
+                    .add_enabled(
+                        has_sel,
+                        self.item("New brush from selection", Action::NewBrush),
+                    )
+                    .clicked()
+                {
+                    self.brush_from_selection();
                 }
                 ui.separator();
                 if ui.add(self.item("Select all", Action::SelectAll)).clicked() {
@@ -966,21 +982,30 @@ impl App {
         let t = self.tool;
         let filled_shape = matches!(t, Tool::Rect | Tool::Ellipse) && self.opts.shape_filled;
         if t.uses_brush() && !filled_shape {
-            ui.add(
-                egui::Slider::new(&mut self.opts.brush, 1..=crate::tools::MAX_BRUSH)
-                    .text("size  [ ]"),
-            );
+            self.brush_options(ui);
         }
-        if t == Tool::Pencil {
+        if t.uses_ink() {
             ui.horizontal(|ui| {
                 ui.label("Ink");
-                ui.selectable_value(&mut self.opts.ink, Ink::Simple, "Simple");
-                ui.selectable_value(&mut self.opts.ink, Ink::Shading, "Shading")
-                    .on_hover_text(
-                        "Steps each pixel along the palette ramp:\n\
-                         left click forward, right click back",
-                    );
+                egui::ComboBox::from_id_salt("ink")
+                    .selected_text(self.opts.ink.label())
+                    .show_ui(ui, |ui| {
+                        for ink in Ink::ALL {
+                            if ink == Ink::Shading && t != Tool::Pencil {
+                                continue;
+                            }
+                            ui.selectable_value(&mut self.opts.ink, ink, ink.label())
+                                .on_hover_text(ink.help());
+                        }
+                    })
+                    .response
+                    .on_hover_text(self.opts.ink.help());
             });
+            if self.opts.ink == Ink::Shading && t != Tool::Pencil {
+                ui.weak("Shading is for the pencil: this tool paints Simple.");
+            }
+        }
+        if t == Tool::Pencil {
             if self.opts.ink == Ink::Shading {
                 ui.weak(format!(
                     "Left: next colour in the ramp, right: previous.\n\

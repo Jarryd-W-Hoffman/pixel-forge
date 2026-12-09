@@ -422,17 +422,32 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         brush_at,
         app.tool.uses_brush() && !space && !app.tile_mode(),
     ) {
-        let s = app.brush_size().max(1) as i32;
-        let off = (s - 1) / 2;
-        let min = canvas.min + Vec2::new((p.0 - off) as f32, (p.1 - off) as f32) * app.view.zoom;
-        let r = Rect::from_min_size(min, Vec2::splat(s as f32 * app.view.zoom));
-        painter.rect_stroke(r, 0.0, Stroke::new(1.0, Color32::WHITE), StrokeKind::Inside);
-        painter.rect_stroke(
-            r.expand(1.0),
-            0.0,
-            Stroke::new(1.0, Color32::BLACK),
-            StrokeKind::Inside,
-        );
+        // outline the brush's own shape: every pixel edge with no brush
+        // pixel on its other side
+        let z = app.view.zoom;
+        let pts: std::collections::HashSet<Point> =
+            app.brush_points().into_iter().map(|(o, _)| o).collect();
+        let corner = |x: i32, y: i32| canvas.min + Vec2::new((p.0 + x) as f32, (p.1 + y) as f32) * z;
+        let mut edges = Vec::new();
+        for &(x, y) in &pts {
+            if !pts.contains(&(x, y - 1)) {
+                edges.push([corner(x, y), corner(x + 1, y)]);
+            }
+            if !pts.contains(&(x, y + 1)) {
+                edges.push([corner(x, y + 1), corner(x + 1, y + 1)]);
+            }
+            if !pts.contains(&(x - 1, y)) {
+                edges.push([corner(x, y), corner(x, y + 1)]);
+            }
+            if !pts.contains(&(x + 1, y)) {
+                edges.push([corner(x + 1, y), corner(x + 1, y + 1)]);
+            }
+        }
+        for stroke in [Stroke::new(3.0, Color32::BLACK), Stroke::new(1.0, Color32::WHITE)] {
+            for e in &edges {
+                painter.line_segment(*e, stroke);
+            }
+        }
     }
 
     let over_selection = app

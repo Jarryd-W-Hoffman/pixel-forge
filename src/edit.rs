@@ -99,24 +99,45 @@ impl App {
         }
     }
 
-    /// Paint `colour` at `p` with the current brush, mirror and mask.
-    /// `brush` = false paints exactly one pixel (filled shapes).
+    /// The brush's pixels as offsets from the pointer, each with its own
+    /// colour when it's a custom brush.
+    pub fn brush_points(&self) -> Vec<(Point, Option<Rgba>)> {
+        match &self.opts.custom_brush {
+            Some(b) => b.offsets().into_iter().map(|(o, c)| (o, Some(c))).collect(),
+            None => raster::brush_offsets(self.opts.brush_shape, self.brush_size(), self.opts.brush_angle)
+                .into_iter()
+                .map(|o| (o, None))
+                .collect(),
+        }
+    }
+
+    /// Paint `colour` at `p` with the current brush, ink, mirror and mask.
+    /// `brush` = false paints exactly one pixel (filled shapes). A custom
+    /// brush paints its own colours when `own_colours` is set.
     fn plot(&mut self, p: Point, colour: Rgba, brush: bool) {
-        let size = if brush { self.brush_size() } else { 1 };
+        let stamp = if brush {
+            self.brush_points()
+        } else {
+            vec![((0, 0), None)]
+        };
+        let own = self.stroke_own_colours;
+        let ink = self.stroke_ink;
         let mask = self.mask();
         let (w, h) = (self.doc.width, self.doc.height);
         let (frame, layer) = (self.frame, self.layer);
         let p = self.tiled.wrap(p, w, h);
         for m in self.opts.mirror.points(p, w, h) {
-            for q in raster::stamp(m, size) {
-                let q = self.tiled.wrap(q, w, h);
+            for &(o, c) in &stamp {
+                let q = self.tiled.wrap((m.0 + o.0, m.1 + o.1), w, h);
                 if mask.as_ref().is_some_and(|s| !s.contains(q)) {
                     continue;
                 }
                 if let Some(i) = self.doc.index(q.0, q.1) {
+                    let paint = if own { c.unwrap_or(colour) } else { colour };
                     let buf = self.doc.buffer_mut(frame, layer);
-                    if buf[i] != colour {
-                        buf[i] = colour;
+                    let new = ink.apply(buf[i], paint);
+                    if buf[i] != new {
+                        buf[i] = new;
                         self.damage_px(q);
                     }
                 }
@@ -130,11 +151,12 @@ impl App {
     fn plot_shade(&mut self, p: Point, step: i32, ramp: &[Rgba], before: &[Rgba]) {
         let mask = self.mask();
         let (w, h) = (self.doc.width, self.doc.height);
-        let (frame, layer, size) = (self.frame, self.layer, self.brush_size());
+        let (frame, layer) = (self.frame, self.layer);
+        let stamp = self.brush_points();
         let p = self.tiled.wrap(p, w, h);
         for m in self.opts.mirror.points(p, w, h) {
-            for q in raster::stamp(m, size) {
-                let q = self.tiled.wrap(q, w, h);
+            for &(o, _) in &stamp {
+                let q = self.tiled.wrap((m.0 + o.0, m.1 + o.1), w, h);
                 if mask.as_ref().is_some_and(|s| !s.contains(q)) {
                     continue;
                 }
@@ -305,6 +327,13 @@ impl App {
             return;
         }
         let before = self.layer_buf().to_vec();
+        // the eraser always clears; other tools paint with the chosen ink
+        self.stroke_ink = if tool == Tool::Eraser {
+            Ink::Simple
+        } else {
+            self.opts.ink
+        };
+        self.stroke_own_colours = false;
         if self.tile_mode() {
             if matches!(tool, Tool::Pencil | Tool::Eraser) {
                 let tile = if tool == Tool::Eraser { 0 } else { self.tile };
@@ -329,6 +358,8 @@ impl App {
                 };
                 let shade = (tool == Tool::Pencil && self.opts.ink == Ink::Shading)
                     .then(|| (if secondary { -1 } else { 1 }, self.ramp()));
+                // a custom brush paints its own colours with the left button
+                self.stroke_own_colours = tool == Tool::Pencil && !secondary;
                 self.brush_at(p, colour, &shade, &before);
                 self.gesture = Some(Gesture::Brush {
                     before,
@@ -413,7 +444,9 @@ impl App {
                 shade,
                 mut path,
             } => {
-                let perfect = self.opts.pixel_perfect && self.opts.brush == 1;
+                let perfect = self.opts.pixel_perfect
+                    && self.opts.brush == 1
+                    && self.opts.custom_brush.is_none();
                 for q in raster::line(last, p).into_iter().skip(1) {
                     self.brush_at(q, colour, &shade, &before);
                     path.push(q);
@@ -595,11 +628,12 @@ impl App {
             self.opts.fill_contiguous,
         );
         let (frame, layer) = (self.frame, self.layer);
+        let ink = self.stroke_ink;
         let buf = self.doc.buffer_mut(frame, layer);
         for i in idx {
             let q = ((i as u32 % w) as i32, (i as u32 / w) as i32);
             if mask.as_ref().is_none_or(|s| s.contains(q)) {
-                buf[i] = colour;
+                buf[i] = ink.apply(buf[i], colour);
             }
         }
         self.dirty = true;

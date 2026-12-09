@@ -324,6 +324,7 @@ impl App {
         let (from, to) = self.selected_frames();
         let n = self.doc.tags.len();
         let tag = Tag {
+            repeat: 0,
             name: format!("Tag {}", n + 1),
             from,
             to,

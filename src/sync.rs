@@ -277,6 +277,7 @@ mod tests {
         }
         doc.frames[1].delay_ms = 250;
         let tag = |from, to, direction| Tag {
+            repeat: 0,
             name: "walk".into(),
             from,
             to,

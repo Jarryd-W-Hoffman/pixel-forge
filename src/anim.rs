@@ -111,8 +111,38 @@ pub fn frames_of(doc: &Document, tag: Option<usize>) -> Vec<usize> {
 }
 
 /// One loop of `tag` (or the whole document) in playing order:
-/// forward, reversed, or there and back without repeating the ends.
+/// forward, reversed, or there and back without repeating the ends. The
+/// whole document plays each tag with a repeat count that many times, in
+/// its direction.
 pub fn sequence(doc: &Document, tag: Option<usize>) -> Vec<usize> {
+    if tag.is_none() && doc.tags.iter().any(|t| t.repeat > 0) {
+        let mut out = Vec::new();
+        let mut f = 0;
+        while f < doc.frames.len() {
+            match doc
+                .tags
+                .iter()
+                .position(|t| t.from == f && t.repeat > 0 && t.to < doc.frames.len())
+            {
+                Some(i) => {
+                    let one = sequence(doc, Some(i));
+                    for _ in 0..doc.tags[i].repeat {
+                        out.extend(&one);
+                    }
+                    f = doc.tags[i].to + 1;
+                }
+                None => {
+                    out.push(f);
+                    f += 1;
+                }
+            }
+        }
+        return out;
+    }
+    tag_sequence(doc, tag)
+}
+
+fn tag_sequence(doc: &Document, tag: Option<usize>) -> Vec<usize> {
     let frames = frames_of(doc, tag);
     let direction = tag
         .and_then(|t| doc.tags.get(t))
@@ -223,12 +253,34 @@ mod tests {
     }
 
     #[test]
+    fn repeats_play_a_tag_several_times() {
+        let mut d = Document::new(1, 1);
+        for _ in 0..4 {
+            d.add_frame(0);
+        }
+        d.tags.push(crate::document::Tag {
+            name: "hop".into(),
+            from: 1,
+            to: 3,
+            direction: Direction::PingPong,
+            colour: [0; 4],
+            repeat: 2,
+        });
+        // 0, then 1 2 3 2 twice, then 4
+        assert_eq!(sequence(&d, None), vec![0, 1, 2, 3, 2, 1, 2, 3, 2, 4]);
+        assert_eq!(sequence(&d, Some(0)), vec![1, 2, 3, 2], "on its own: one loop");
+        d.tags[0].repeat = 0;
+        assert_eq!(sequence(&d, None), vec![0, 1, 2, 3, 4]);
+    }
+
+    #[test]
     fn sequences_follow_tag_direction() {
         use crate::document::{Tag, TAG_COLOURS};
         let mut d = three_frames();
         d.add_frame(3);
         d.add_frame(4);
         let mut tag = Tag {
+            repeat: 0,
             name: "t".into(),
             from: 1,
             to: 4,

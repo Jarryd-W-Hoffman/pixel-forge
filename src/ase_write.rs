@@ -251,7 +251,7 @@ fn tags_chunk(doc: &Document) -> (u16, Vec<u8>) {
                 Direction::Reverse => 1,
                 Direction::PingPong => 2,
             });
-        d.word(0).zeros(6); // repeat: forever
+        d.word(t.repeat.min(u16::MAX as u32) as u16).zeros(6); // 0: unspecified
         d.0.extend(&t.colour[..3]);
         d.byte(0).string(&t.name);
     }
@@ -309,6 +309,7 @@ mod tests {
         d.buffer_mut(1, 2)[19] = [1, 2, 3, 255];
         d.frames[1].cels[2].opacity = 90;
         d.tags.push(Tag {
+            repeat: 3,
             name: "walk".into(),
             from: 0,
             to: 1,

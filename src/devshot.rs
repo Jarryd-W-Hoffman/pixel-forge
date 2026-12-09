@@ -376,6 +376,7 @@ fn bouncing(app: &mut App) {
         ("Rise", 4, 5, TAG_COLOURS[1]),
     ] {
         app.doc.tags.push(Tag {
+            repeat: 0,
             name: name.into(),
             from,
             to,

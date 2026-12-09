@@ -306,11 +306,13 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                             2 | 3 => Direction::PingPong,
                             _ => Direction::Forward,
                         };
-                        c.skip(2 + 6)?; // repeat, reserved
+                        let repeat = c.word()? as u32;
+                        c.skip(6)?; // reserved
                         let rgb = c.take(3)?;
                         c.skip(1)?;
                         let name = c.string()?;
                         tags.push(Tag {
+                            repeat,
                             name,
                             from,
                             to,

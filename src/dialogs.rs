@@ -930,6 +930,15 @@ fn tag_ui(
                 }
             });
             ui.end_row();
+            ui.label("Repeat");
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut tag.repeat).range(0..=999).suffix("×"))
+                    .on_hover_text("How many times the whole animation plays this tag (in its loop direction) before going on. 0: once, straight through.");
+                if tag.repeat == 0 {
+                    ui.weak("once");
+                }
+            });
+            ui.end_row();
             ui.label("Colour");
             ui.horizontal(|ui| {
                 for c in crate::document::TAG_COLOURS {

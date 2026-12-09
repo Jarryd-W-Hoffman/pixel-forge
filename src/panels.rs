@@ -489,7 +489,11 @@ impl App {
             painter.with_clip_rect(r).text(
                 r.left_center() + Vec2::new(4.0, 0.0),
                 Align2::LEFT_CENTER,
-                format!("{} {}", t.name, arrow(t.direction)),
+                if t.repeat > 1 {
+                    format!("{} {} ×{}", t.name, arrow(t.direction), t.repeat)
+                } else {
+                    format!("{} {}", t.name, arrow(t.direction))
+                },
                 FontId::proportional(10.5),
                 Color32::WHITE,
             );

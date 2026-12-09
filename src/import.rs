@@ -332,7 +332,14 @@ pub fn sheet_from_json(img: &RgbaImage, json: &Value, name: &str) -> Result<Docu
                 .as_str()
                 .and_then(parse_colour)
                 .unwrap_or(TAG_COLOURS[i % TAG_COLOURS.len()]);
+            // a string in Aseprite's JSON; accept a number too
+            let repeat = t["repeat"]
+                .as_str()
+                .and_then(|s| s.parse().ok())
+                .or(t["repeat"].as_u64())
+                .unwrap_or(0) as u32;
             doc.tags.push(Tag {
+                repeat,
                 name: t["name"].as_str().unwrap_or("Tag").to_string(),
                 from,
                 to,
@@ -418,6 +425,7 @@ mod tests {
         d.buffer_mut(2, 0)[0] = [0, 255, 0, 255];
         d.frames[1].delay_ms = 250;
         d.tags.push(Tag {
+            repeat: 0,
             name: "walk".into(),
             from: 1,
             to: 2,

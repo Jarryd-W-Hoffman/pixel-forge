@@ -579,6 +579,7 @@ mod tests {
         }
         for (name, from, to) in [("Idle", 0, 1), ("Run Fast", 2, 3)] {
             d.tags.push(Tag {
+                repeat: 0,
                 name: name.into(),
                 from,
                 to,

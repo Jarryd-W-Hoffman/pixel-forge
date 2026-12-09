@@ -138,7 +138,7 @@ On Windows these are under `%APPDATA%`, and on macOS under `~/Library/Applicatio
 
 ## The `.pxf` format
 
-A `.pxf` file is gzip-compressed JSON, so it's small on disk and easy for other tools to read:
+A `.pxf` file is gzip-compressed JSON, so it's small on disk and easy for other tools to read. (A [text project](17-git-and-game-engines.md#text-projects) is the same JSON uncompressed, with images as rows of characters, for readable diffs in git.)
 
 ```json
 {
@@ -170,17 +170,23 @@ A `.pxf` file is gzip-compressed JSON, so it's small on disk and easy for other 
 - **Palette** is the document's palette, and **indexed** says whether it's in [indexed mode](07-colour.md#indexed-mode). Files without them open with the default palette, in RGB mode.
 - Pixel Forge reads **plain (uncompressed) JSON** as well, which is handy for generating or hand-editing files.
 - **Version 1 files** (from Pixel Forge 0.1, with each frame's pixels under `"layers"` instead of cels) still open. They're saved as version 2.
+- **Version 3** is the [text layout](17-git-and-game-engines.md#text-projects). It adds a colour `key`, and images become arrays of rows.
+- **`exports`**, when present, lists the [sync targets](17-git-and-game-engines.md#sync-to-game).
 - Opening a file checks the format name, the version, sizes from 1 to 4096, that every image has exactly `width × height × 4` bytes, and that every cel points at an image that exists. A damaged file is refused with a message rather than opened half-broken.
 
 ```text
 load(bytes):
     json = gunzip(bytes) if bytes start with 1f 8b, else bytes
-    check format == "pixel-forge" and version ≤ 2
+    check format == "pixel-forge" and version ≤ 3
     check 1 ≤ width, height ≤ 4096, at least one layer and one frame
     for each image:
-        raw = base64_decode(data)
-        check len(raw) == width × height × 4
-        pixels = raw in groups of 4 bytes (R, G, B, A)
+        if it's a string:                        # packed
+            raw = base64_decode(data)
+            check len(raw) == width × height × 4
+            pixels = raw in groups of 4 bytes (R, G, B, A)
+        else:                                    # text: rows of codes
+            check height rows, each width × code width characters
+            pixels = key[code] for each code, "." for clear
     for each frame:
         check one cel per layer, each naming an image that exists
     keep tags whose range fits the frames

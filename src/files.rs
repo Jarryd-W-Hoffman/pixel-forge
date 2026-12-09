@@ -108,6 +108,10 @@ pub enum Dialog {
         text: String,
         failed: bool,
     },
+    /// Game-engine sync targets, being edited.
+    Sync {
+        exports: crate::sync::Exports,
+    },
     /// Download a palette from Lospec.
     Lospec {
         input: String,
@@ -344,15 +348,44 @@ impl App {
         self.save_to(&path)
     }
 
+    /// Save to `path`, in the layout of the file already there (or the
+    /// preference, for a new file).
     pub fn save_to(&mut self, path: &Path) -> bool {
+        let layout = io::layout_of(path).unwrap_or(if self.settings.prefs.text_projects {
+            io::PxfLayout::Text
+        } else {
+            io::PxfLayout::Packed
+        });
+        self.save_to_as(path, layout)
+    }
+
+    /// The current file's layout, once it's been saved.
+    pub fn layout(&self) -> Option<io::PxfLayout> {
+        self.path.as_deref().and_then(io::layout_of)
+    }
+
+    /// Save the current file again in `layout`.
+    pub fn set_layout(&mut self, layout: io::PxfLayout) {
+        if let Some(path) = self.path.clone() {
+            if self.save_to_as(&path, layout) {
+                self.notify(match layout {
+                    io::PxfLayout::Text => "Saved as text: diffs now show changed rows",
+                    io::PxfLayout::Packed => "Saved packed",
+                });
+            }
+        }
+    }
+
+    pub fn save_to_as(&mut self, path: &Path, layout: io::PxfLayout) -> bool {
         self.commit_floating();
-        match io::save_pxf(path, &self.doc) {
+        match io::save_pxf_as(path, &self.doc, layout) {
             Ok(()) => {
                 self.path = Some(path.to_path_buf());
                 self.name = display_name(path);
                 self.mark_saved();
                 self.remember(path);
                 self.notify(format!("Saved {}", path.display()));
+                self.run_sync(true);
                 true
             }
             Err(e) => {

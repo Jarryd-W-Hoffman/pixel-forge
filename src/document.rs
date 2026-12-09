@@ -112,6 +112,8 @@ pub struct Document {
     /// Indexed colour mode: every pixel is a palette colour, and changing
     /// a palette colour recolours the pixels that use it.
     pub indexed: bool,
+    /// Where saving also exports (game-engine sync).
+    pub exports: crate::sync::Exports,
 }
 
 impl Document {
@@ -128,6 +130,7 @@ impl Document {
             tags: Vec::new(),
             palette: crate::palette::default_palette(),
             indexed: false,
+            exports: Default::default(),
         };
         doc.add_layer(0, "Layer 1");
         doc

@@ -92,6 +92,15 @@ fn general(app: &mut App, ui: &mut egui::Ui) {
             });
             ui.end_row();
 
+            ui.label("New projects");
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut p.text_projects, false, "Packed")
+                    .on_hover_text("Small gzipped files");
+                ui.selectable_value(&mut p.text_projects, true, "Text")
+                    .on_hover_text("Plain text with pixels as rows: readable diffs in git");
+            });
+            ui.end_row();
+
             ui.label("Pen pressure");
             ui.checkbox(&mut p.pressure, "Changes the brush size");
             ui.end_row();

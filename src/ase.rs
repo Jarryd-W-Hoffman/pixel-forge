@@ -406,6 +406,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
         tags: Vec::new(),
         palette: Vec::new(),
         indexed: false,
+        exports: Default::default(),
     };
     for (f, row) in cels.iter().enumerate() {
         let mut frame_cels: Vec<Cel> = Vec::with_capacity(doc.layers.len());

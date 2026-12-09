@@ -147,6 +147,25 @@
 - **Sandboxed:** scripts can't touch files or the network, and runaway loops are stopped.
 - **From the command line:** `pixel-forge --script shadow.rhai hero.pxf -o hero.png` in a build pipeline.
 
+### 🔀 Git and game engines
+
+- **Text projects** keep each image as rows of characters with a colour key, so `git diff` and pull requests show the pixels that changed, and git can merge edits to different frames.
+- **Sync to game:** saving also exports into your game's folders. **Godot** gets a sheet plus a `SpriteFrames` resource with an animation per tag, ready for an `AnimatedSprite2D`. Other engines get a sheet with Aseprite-format JSON.
+- **Live mode** exports a moment after each change, and `pixel-forge --sync art/*.pxf` runs every project's sync in CI.
+
+```diff
+       "..jjjjjjjj..",
+-      "..jj0jj0jj..",
+-      "..jjjjjjjj..",
++      "..jjjjj0jj..",
++      "..jj0jjjjj..",
+       "..jjbbbbjj..",
+```
+
+<p align="center">
+    <img src="docs/manual/images/sync.png" alt="The Sync to game dialog: a Godot SpriteFrames target and a 4× sprite sheet, with live export on." width="700">
+</p>
+
 ### 🎞️ Layers and animation
 
 - **A timeline grid** with layers as rows and frames as columns. Layers have visibility, lock, opacity and names, and can be duplicated, reordered and merged.
@@ -176,7 +195,7 @@ The features above are the short version. The **[user manual](docs/manual/README
 | [Colour](docs/manual/07-colour.md) | [Selections and the clipboard](docs/manual/08-selections.md) | [Layers and animation](docs/manual/09-layers-and-animation.md) |
 | [Undo and redo](docs/manual/10-undo.md) | [Exporting](docs/manual/11-exporting.md) | [Keyboard shortcuts](docs/manual/12-shortcuts.md) |
 | [Importing](docs/manual/13-importing.md) | [Preferences and shortcuts](docs/manual/14-preferences.md) | [Tilemaps](docs/manual/15-tilemaps.md) |
-| [Scripting](docs/manual/16-scripting.md) | | |
+| [Scripting](docs/manual/16-scripting.md) | [Git and game engines](docs/manual/17-git-and-game-engines.md) | |
 
 ## Keyboard shortcuts
 
@@ -245,7 +264,8 @@ flowchart TD
     files --> import["import.rs<br/>open any file: GIF,<br/>sheets by grid or JSON"]
     import --> ase["ase.rs<br/>Aseprite reader"]
     import --> io["io.rs<br/>.pxf, PNG import/export,<br/>GIF, sprite sheet + JSON"]
-    main --> cli["cli.rs<br/>--export batch export,<br/>--script"]
+    main --> cli["cli.rs<br/>--export batch export,<br/>--script, --sync, --layout"]
+    files --> sync["sync.rs + sync_ui.rs<br/>export on save,<br/>Godot SpriteFrames"]
     app --> tilemap["tilemap.rs + tilemap_ui.rs<br/>tilesets, tile mode,<br/>Tiled export"]
     app --> script["script.rs + script_ui.rs<br/>Rhai engine, sprite API,<br/>Scripts menu"]
     cli --> import
@@ -321,7 +341,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M8 | Selection and transform: lasso, magic wand, RotSprite rotate and scale, outline, tiled preview for seamless textures | ✅ Done |
 | M9 | Comfort: tabs for several files, preferences and rebindable shortcuts, pen pressure, canvases beyond 1024 px | ✅ Done |
 | M10 | Tilemap layers, and a scripting and plugin API | ✅ Done |
-| M11 | The differences below: a browser (WebAssembly) build, a git-friendly uncompressed `.pxf`, live sync into Godot and Unity projects | 🔜 Next |
+| M11 | Git and game engines: text projects with readable diffs, sync to Godot and other engines on save or live | ✅ Done |
+| M12 | Runs in the browser: a WebAssembly build with files through the browser, published with each release | 🔜 Next |
 
 ### Where Pixel Forge aims to be different
 
@@ -329,8 +350,8 @@ Matching established editors feature for feature is only half the goal. These ar
 
 - **Free and open source**, under the MIT license, for everyone to use, change and build on.
 - **Runs in the browser too.** egui compiles to WebAssembly, so the same editor can run on the web with nothing to install.
-- **Friendly to version control.** An optional uncompressed `.pxf` keeps projects readable in git diffs, so teams can review art changes like code.
-- **Live game-engine sync.** Exports update an open Godot or Unity project as you save, so you see the sprite in the game straight away.
+- **Friendly to version control** ✅ M11. [Text projects](docs/manual/17-git-and-game-engines.md#text-projects) keep art readable in git diffs, so teams can review art changes like code.
+- **Live game-engine sync** ✅ M11. [Sync to game](docs/manual/17-git-and-game-engines.md#sync-to-game) re-exports into a Godot (or any) project as you save, or live as you draw, so you see the sprite in the game straight away.
 
 ## Development
 
@@ -349,6 +370,8 @@ CI runs all three on every push and pull request. The release workflow builds an
 | `PF_SCENE=mirror cargo run` | Open one of the manual's screenshot scenes ([list](src/devshot.rs)) |
 | `./scripts/screenshots.sh` | Re-render every screenshot in [`docs/manual/images`](docs/manual/images). With `xvfb` installed it renders into a virtual display, so it works with the screen locked. |
 | `pixel-forge --export --as sheet --json -o build/ art/*.aseprite` | Batch export without a window ([options](docs/manual/11-exporting.md#batch-export-from-the-command-line)) |
+| `pixel-forge --sync art/*.pxf` | Export each project to its [game-sync targets](docs/manual/17-git-and-game-engines.md#sync-to-game) |
+| `pixel-forge --layout text art/*.pxf` | Rewrite projects as [text](docs/manual/17-git-and-game-engines.md#text-projects) (or `packed`) |
 | `pixel-forge --write-icons DIR` | Write the app icon as PNGs from 16 to 512 px (the art is in [`src/appicon.rs`](src/appicon.rs)) |
 | `git tag v0.2.0 && git push --tags` | Build every platform and publish a GitHub release ([workflow](.github/workflows/release.yml)) |
 

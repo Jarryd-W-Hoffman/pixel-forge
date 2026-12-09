@@ -14,6 +14,23 @@
 //! ```
 //!
 //! Version 1 files (no cels: each frame has `"layers": [base64…]`) still open.
+//!
+//! **Text layout** (version 3, for version control): plain, indented JSON
+//! where each image is an array of rows, one character code per pixel,
+//! with a colour `key`. Changing a pixel changes one line of a diff:
+//!
+//! ```json
+//! "key": { "0": "#000000ff", "1": "#ffffffff" },
+//! "images": [[
+//!   "..00..",
+//!   ".0110.",
+//!   "..00.."
+//! ]]
+//! ```
+//!
+//! `.` is fully clear. Palette colours get codes in palette order, and
+//! other colours follow, so codes stay put from save to save. With more
+//! than 91 colours each code is two characters (then three, four).
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -26,7 +43,19 @@ use crate::document::{Cel, Direction, Document, Frame, LayerInfo, Rgba, Tag};
 /// Largest canvas side Pixel Forge creates, opens or imports.
 pub const MAX_SIZE: u32 = 4096;
 const FORMAT: &str = "pixel-forge";
-const VERSION: u32 = 2;
+/// The newest version this build reads, and writes in the text layout.
+const VERSION: u32 = 3;
+/// Packed files are written as version 2, which older builds still open.
+const PACKED_VERSION: u32 = 2;
+
+/// How a `.pxf` is laid out on disk. Both hold exactly the same project.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PxfLayout {
+    /// Gzipped JSON with base64 images: small.
+    Packed,
+    /// Plain JSON with images as rows of characters: readable diffs.
+    Text,
+}
 
 #[derive(Serialize, Deserialize)]
 struct PxfFile {
@@ -36,14 +65,20 @@ struct PxfFile {
     height: u32,
     layers: Vec<PxfLayer>,
     frames: Vec<PxfFrame>,
+    /// Text layout: pixel code → `#rrggbbaa`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    key: Option<serde_json::Map<String, serde_json::Value>>,
     #[serde(default)]
-    images: Vec<String>,
+    images: Vec<PxfImage>,
     #[serde(default)]
     tags: Vec<PxfTag>,
     #[serde(default)]
     palette: Vec<String>,
     #[serde(default)]
     indexed: bool,
+    /// Game-engine sync targets.
+    #[serde(default, skip_serializing_if = "crate::sync::Exports::is_empty")]
+    exports: crate::sync::Exports,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -77,7 +112,179 @@ struct PxfTileset {
     tile_w: u32,
     tile_h: u32,
     /// Tiles 1, 2, 3 …, each base64 RGBA (tile 0, the empty tile, is implied).
-    tiles: Vec<String>,
+    tiles: Vec<PxfImage>,
+}
+
+/// One image: base64 RGBA (packed) or rows of pixel codes (text).
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum PxfImage {
+    Packed(String),
+    Rows(Vec<String>),
+}
+
+/// The characters pixel codes are made of: printable ASCII that needs no
+/// escaping in JSON, without `.` (clear).
+const CODE_CHARS: &[u8; 91] =
+    b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#$%&'()*+,-/:;<=>?@[]^_`{|}~";
+
+/// Codes for every colour in a document, for the text layout.
+struct ColourKey {
+    width: usize,
+    codes: std::collections::HashMap<Rgba, Vec<u8>>,
+}
+
+impl ColourKey {
+    fn build<'a>(palette: &[Rgba], images: impl Iterator<Item = &'a [Rgba]>) -> Self {
+        let mut index = std::collections::HashMap::new();
+        for (i, &c) in palette.iter().enumerate() {
+            index.entry(c).or_insert(i);
+        }
+        let mut extra = std::collections::BTreeSet::new();
+        let mut used = std::collections::HashSet::new();
+        for img in images {
+            for &c in img {
+                if used.insert(c) && c != [0; 4] && !index.contains_key(&c) {
+                    extra.insert(c);
+                }
+            }
+        }
+        let n = palette.len();
+        for (i, c) in extra.into_iter().enumerate() {
+            index.insert(c, n + i);
+        }
+        let total = index.len().max(palette.len());
+        let mut width = 1;
+        while CODE_CHARS.len().pow(width as u32) < total {
+            width += 1;
+        }
+        let mut codes = std::collections::HashMap::new();
+        codes.insert([0; 4], vec![b'.'; width]);
+        for (c, i) in index {
+            if c != [0; 4] && used.contains(&c) {
+                codes.insert(c, code(i, width));
+            }
+        }
+        Self { width, codes }
+    }
+
+    /// The `key` object, in code order.
+    fn json(&self) -> serde_json::Map<String, serde_json::Value> {
+        let mut entries: Vec<_> = self
+            .codes
+            .iter()
+            .filter(|(c, _)| **c != [0; 4])
+            .map(|(c, k)| (k.clone(), *c))
+            .collect();
+        entries.sort_by_key(|(k, _)| {
+            k.iter().fold(0usize, |n, b| {
+                n * 91 + CODE_CHARS.iter().position(|x| x == b).unwrap_or(0)
+            })
+        });
+        entries
+            .into_iter()
+            .map(|(k, c)| (String::from_utf8(k).unwrap_or_default(), hex_rgba(c).into()))
+            .collect()
+    }
+
+    fn rows(&self, pixels: &[Rgba], w: u32) -> PxfImage {
+        PxfImage::Rows(
+            pixels
+                .chunks(w as usize)
+                .map(|row| {
+                    let mut s = Vec::with_capacity(row.len() * self.width);
+                    for c in row {
+                        s.extend_from_slice(&self.codes[c]);
+                    }
+                    String::from_utf8(s).unwrap_or_default()
+                })
+                .collect(),
+        )
+    }
+}
+
+fn code(mut i: usize, width: usize) -> Vec<u8> {
+    let mut out = vec![0; width];
+    for slot in out.iter_mut().rev() {
+        *slot = CODE_CHARS[i % CODE_CHARS.len()];
+        i /= CODE_CHARS.len();
+    }
+    out
+}
+
+/// Read a text-layout `key`: code → colour, and the code width.
+fn parse_key(
+    key: &serde_json::Map<String, serde_json::Value>,
+) -> Result<(std::collections::HashMap<Vec<u8>, Rgba>, usize), String> {
+    let width = key.keys().next().map_or(1, |k| k.len());
+    let mut map = std::collections::HashMap::new();
+    map.insert(vec![b'.'; width], [0; 4]);
+    for (k, v) in key {
+        let colour = v
+            .as_str()
+            .and_then(|s| s.strip_prefix('#'))
+            .filter(|s| s.len() == 8)
+            .and_then(|s| u32::from_str_radix(s, 16).ok())
+            .map(u32::to_be_bytes)
+            .ok_or_else(|| format!("key \"{k}\": not a #rrggbbaa colour"))?;
+        if k.len() != width || !k.bytes().all(|b| CODE_CHARS.contains(&b)) {
+            return Err(format!(
+                "key \"{k}\": codes must be {width} of 0-9, a-z, A-Z or symbols"
+            ));
+        }
+        map.insert(k.as_bytes().to_vec(), colour);
+    }
+    Ok((map, width))
+}
+
+/// Decode one image of `w`×`h` pixels.
+fn decode_image(
+    img: &PxfImage,
+    w: u32,
+    h: u32,
+    key: Option<&(std::collections::HashMap<Vec<u8>, Rgba>, usize)>,
+    what: &str,
+) -> Result<Vec<Rgba>, String> {
+    match img {
+        PxfImage::Packed(data) => {
+            let raw = b64()
+                .decode(data)
+                .map_err(|_| format!("{what}: bad pixel data"))?;
+            if raw.len() != (w * h * 4) as usize {
+                return Err(format!("{what}: wrong amount of pixel data"));
+            }
+            Ok(raw.as_chunks::<4>().0.to_vec())
+        }
+        PxfImage::Rows(rows) => {
+            let (map, width) = key.ok_or_else(|| format!("{what}: rows of pixels but no key"))?;
+            if rows.len() != h as usize {
+                return Err(format!("{what}: has {} rows, not {h}", rows.len()));
+            }
+            let mut out = Vec::with_capacity((w * h) as usize);
+            for (y, row) in rows.iter().enumerate() {
+                let bytes = row.as_bytes();
+                if bytes.len() != w as usize * width {
+                    return Err(format!(
+                        "{what}, row {}: {} characters, not {}",
+                        y + 1,
+                        bytes.len(),
+                        w as usize * width
+                    ));
+                }
+                for (x, c) in bytes.chunks(*width).enumerate() {
+                    out.push(*map.get(c).ok_or_else(|| {
+                        format!(
+                            "{what}, row {}, column {}: \"{}\" isn't in the key",
+                            y + 1,
+                            x + 1,
+                            String::from_utf8_lossy(c)
+                        )
+                    })?);
+                }
+            }
+            Ok(out)
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -88,7 +295,7 @@ struct PxfFrame {
     cels: Vec<PxfCel>,
     /// Version 1: one base64 image per layer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    layers: Vec<String>,
+    layers: Vec<PxfImage>,
 }
 
 fn b64() -> base64::engine::GeneralPurpose {
@@ -104,11 +311,31 @@ fn parse_hex_colour(s: &str) -> Option<Rgba> {
     Some([(v >> 16) as u8, (v >> 8) as u8, v as u8, 255])
 }
 
-/// Serialise a project to `.pxf` bytes.
-pub fn to_pxf(doc: &Document) -> Result<Vec<u8>, String> {
+/// Serialise a project to `.pxf` bytes in either layout.
+pub fn to_pxf_as(doc: &Document, layout: PxfLayout) -> Result<Vec<u8>, String> {
+    let key = (layout == PxfLayout::Text).then(|| {
+        let tiles = doc
+            .layers
+            .iter()
+            .filter_map(|l| l.tileset.as_ref())
+            .flat_map(|t| t.tiles.iter().skip(1));
+        ColourKey::build(
+            &doc.palette,
+            doc.images.iter().chain(tiles).map(|i| i.as_slice()),
+        )
+    });
+    let image = |pixels: &[Rgba], w: u32| match &key {
+        Some(k) => k.rows(pixels, w),
+        None => PxfImage::Packed(b64().encode(pixels.as_flattened())),
+    };
     let file = PxfFile {
         format: FORMAT.into(),
-        version: VERSION,
+        version: if key.is_some() {
+            VERSION
+        } else {
+            PACKED_VERSION
+        },
+        key: key.as_ref().map(ColourKey::json),
         width: doc.width,
         height: doc.height,
         layers: doc
@@ -122,12 +349,7 @@ pub fn to_pxf(doc: &Document) -> Result<Vec<u8>, String> {
                 tileset: l.tileset.as_ref().map(|t| PxfTileset {
                     tile_w: t.tile_w,
                     tile_h: t.tile_h,
-                    tiles: t
-                        .tiles
-                        .iter()
-                        .skip(1)
-                        .map(|p| b64().encode(p.as_flattened()))
-                        .collect(),
+                    tiles: t.tiles.iter().skip(1).map(|p| image(p, t.tile_w)).collect(),
                 }),
             })
             .collect(),
@@ -147,11 +369,7 @@ pub fn to_pxf(doc: &Document) -> Result<Vec<u8>, String> {
                 layers: Vec::new(),
             })
             .collect(),
-        images: doc
-            .images
-            .iter()
-            .map(|buf| b64().encode(buf.as_flattened()))
-            .collect(),
+        images: doc.images.iter().map(|buf| image(buf, doc.width)).collect(),
         tags: doc
             .tags
             .iter()
@@ -165,7 +383,13 @@ pub fn to_pxf(doc: &Document) -> Result<Vec<u8>, String> {
             .collect(),
         palette: doc.palette.iter().copied().map(hex).collect(),
         indexed: doc.indexed,
+        exports: doc.exports.clone(),
     };
+    if layout == PxfLayout::Text {
+        let mut json = serde_json::to_vec_pretty(&file).map_err(|e| e.to_string())?;
+        json.push(b'\n');
+        return Ok(json);
+    }
     let json = serde_json::to_vec(&file).map_err(|e| e.to_string())?;
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     gz.write_all(&json).map_err(|e| e.to_string())?;
@@ -203,16 +427,9 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
     if file.layers.is_empty() || file.frames.is_empty() {
         return Err("file has no layers or frames".into());
     }
-    let len = (file.width * file.height) as usize;
-    let decode = |data: &str, what: &str| -> Result<Vec<Rgba>, String> {
-        let raw = b64()
-            .decode(data)
-            .map_err(|_| format!("{what}: bad pixel data"))?;
-        if raw.len() != len * 4 {
-            return Err(format!("{what}: wrong amount of pixel data"));
-        }
-        Ok(raw.as_chunks::<4>().0.to_vec())
-    };
+    let key = file.key.as_ref().map(parse_key).transpose()?;
+    let (w, h) = (file.width, file.height);
+    let decode = |img: &PxfImage, what: &str| decode_image(img, w, h, key.as_ref(), what);
     let mut images = Vec::new();
     for (i, data) in file.images.iter().enumerate() {
         images.push(decode(data, &format!("image {}", i + 1))?);
@@ -278,16 +495,14 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
                     return Err(format!("layer {}: bad tile size", li + 1));
                 }
                 let mut set = crate::tilemap::Tileset::new(t.tile_w, t.tile_h);
-                let n = (t.tile_w * t.tile_h * 4) as usize;
-                for (k, data) in t.tiles.iter().enumerate() {
-                    let raw = b64()
-                        .decode(data)
-                        .ok()
-                        .filter(|r| r.len() == n)
-                        .ok_or_else(|| {
-                            format!("layer {}, tile {}: bad pixel data", li + 1, k + 1)
-                        })?;
-                    set.tiles.push(raw.as_chunks::<4>().0.to_vec());
+                for (k, img) in t.tiles.iter().enumerate() {
+                    set.tiles.push(decode_image(
+                        img,
+                        t.tile_w,
+                        t.tile_h,
+                        key.as_ref(),
+                        &format!("layer {}, tile {}", li + 1, k + 1),
+                    )?);
                 }
                 Some(set)
             }
@@ -313,6 +528,7 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
             .filter_map(|s| parse_hex_colour(s))
             .collect(),
         indexed: file.indexed,
+        exports: file.exports,
     };
     if doc.palette.is_empty() {
         doc.palette = crate::palette::default_palette();
@@ -334,8 +550,26 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     std::fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
+/// Save a project, keeping the layout of the file already at `path`
+/// (packed for a new file).
 pub fn save_pxf(path: &Path, doc: &Document) -> Result<(), String> {
-    write_atomic(path, &to_pxf(doc)?)
+    save_pxf_as(path, doc, layout_of(path).unwrap_or(PxfLayout::Packed))
+}
+
+pub fn save_pxf_as(path: &Path, doc: &Document, layout: PxfLayout) -> Result<(), String> {
+    write_atomic(path, &to_pxf_as(doc, layout)?)
+}
+
+/// The layout of the `.pxf` at `path`, if there is one.
+pub fn layout_of(path: &Path) -> Option<PxfLayout> {
+    let mut head = [0u8; 2];
+    let mut f = std::fs::File::open(path).ok()?;
+    f.read_exact(&mut head).ok()?;
+    Some(if head == [0x1f, 0x8b] {
+        PxfLayout::Packed
+    } else {
+        PxfLayout::Text
+    })
 }
 
 pub fn load_pxf(path: &Path) -> Result<Document, String> {
@@ -601,10 +835,77 @@ mod tests {
         let mut doc = sample();
         doc.palette = vec![[0x12, 0x34, 0x56, 255], [255, 255, 255, 255]];
         doc.indexed = true;
-        let bytes = to_pxf(&doc).unwrap();
+        let bytes = to_pxf_as(&doc, PxfLayout::Packed).unwrap();
         assert_eq!(&bytes[..2], &[0x1f, 0x8b], "gzipped");
         let back = from_pxf(&bytes).unwrap();
         assert_eq!(back, doc);
+    }
+
+    #[test]
+    fn text_layout_round_trips_and_diffs_by_row() {
+        let mut doc = sample();
+        doc.palette = vec![[0x12, 0x34, 0x56, 255], [255, 255, 255, 255]];
+        // an off-palette colour, a see-through one, and clear with colour
+        doc.buffer_mut(0, 0)[1] = [1, 2, 3, 128];
+        doc.buffer_mut(0, 0)[2] = [9, 9, 9, 0];
+        let text = to_pxf_as(&doc, PxfLayout::Text).unwrap();
+        assert_eq!(from_pxf(&text).unwrap(), doc);
+        let s = String::from_utf8(text.clone()).unwrap();
+        assert!(s.contains("\"version\": 3") && s.contains("\"key\""), "{s}");
+
+        // one changed pixel is one changed line
+        let mut other = doc.clone();
+        let w = other.width as usize;
+        other.buffer_mut(0, 0)[w + 1] = [1, 2, 3, 128]; // a colour already in the key
+        let t2 = String::from_utf8(to_pxf_as(&other, PxfLayout::Text).unwrap()).unwrap();
+        let changed = s.lines().zip(t2.lines()).filter(|(a, b)| a != b).count();
+        assert_eq!(changed, 1);
+        assert_eq!(s.lines().count(), t2.lines().count());
+    }
+
+    #[test]
+    fn text_codes_follow_the_palette_and_widen() {
+        assert_eq!(code(0, 1), b"0");
+        assert_eq!(code(90, 1), b"~");
+        assert_eq!(code(91, 2), b"10");
+        let mut doc = Document::new(20, 20);
+        // 400 different colours need two-character codes
+        for (i, px) in doc.buffer_mut(0, 0).iter_mut().enumerate() {
+            *px = [i as u8, (i >> 8) as u8, 7, 255];
+        }
+        doc.palette = vec![[0, 0, 7, 255]];
+        let text = to_pxf_as(&doc, PxfLayout::Text).unwrap();
+        let s = String::from_utf8(text.clone()).unwrap();
+        assert!(s.contains("\"00\": \"#000007ff\""), "palette colour first");
+        assert_eq!(from_pxf(&text).unwrap(), doc);
+    }
+
+    #[test]
+    fn text_layout_reports_bad_rows() {
+        let json = r##"{"format":"pixel-forge","version":3,"width":2,"height":1,
+            "layers":[{"name":"a","visible":true,"opacity":255,"locked":false}],
+            "frames":[{"delay_ms":100,"cels":[{"image":0,"opacity":255}]}],
+            "key":{"0":"#ff0000ff"},"images":[["0X"]]}"##;
+        let err = from_pxf(json.as_bytes()).unwrap_err();
+        assert!(err.contains("\"X\" isn't in the key"), "{err}");
+        let ok = json.replace("0X", "0.");
+        assert_eq!(
+            from_pxf(ok.as_bytes()).unwrap().buffer(0, 0),
+            &[[255, 0, 0, 255], [0; 4]]
+        );
+    }
+
+    #[test]
+    fn saving_keeps_the_layout() {
+        let path = temp("layout.pxf");
+        assert_eq!(layout_of(&path), None);
+        save_pxf_as(&path, &sample(), PxfLayout::Text).unwrap();
+        save_pxf(&path, &sample()).unwrap();
+        assert_eq!(layout_of(&path), Some(PxfLayout::Text));
+        save_pxf_as(&path, &sample(), PxfLayout::Packed).unwrap();
+        save_pxf(&path, &sample()).unwrap();
+        assert_eq!(layout_of(&path), Some(PxfLayout::Packed));
+        std::fs::remove_file(&path).ok();
     }
 
     #[test]
@@ -639,7 +940,7 @@ mod tests {
     fn pxf_rejects_bad_files() {
         assert!(from_pxf(b"hello").is_err());
         let doc = sample();
-        let mut bytes = to_pxf(&doc).unwrap();
+        let mut bytes = to_pxf_as(&doc, PxfLayout::Packed).unwrap();
         bytes.truncate(bytes.len() / 2);
         assert!(from_pxf(&bytes).is_err(), "truncated");
         let wrong =
@@ -784,7 +1085,7 @@ mod tests {
             direction: Direction::Reverse,
             colour: [1, 2, 3, 255],
         });
-        let back = from_pxf(&to_pxf(&d).unwrap()).unwrap();
+        let back = from_pxf(&to_pxf_as(&d, PxfLayout::Packed).unwrap()).unwrap();
         assert_eq!(back, d);
         assert!(back.linked_to_previous(1, 0));
     }

@@ -19,7 +19,7 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 39] = [
+pub const SCENES: [&str; 40] = [
     "workspace",
     "zoomed-out",
     "brushes",
@@ -59,6 +59,7 @@ pub const SCENES: [&str; 39] = [
     "tilemap",
     "tilemap-dialog",
     "script-output",
+    "sync",
 ];
 
 pub fn demo_requested() -> bool {
@@ -315,7 +316,7 @@ pub fn scene(name: &str) -> App {
         | "transform-dialog" | "outline" | "tabs" => App::with_document(demo_document()),
         "big-canvas" => App::with_document(big_document()),
         "tilemap" => App::with_document(tile_world()),
-        "tilemap-dialog" | "script-output" => App::with_document(demo_document()),
+        "tilemap-dialog" | "script-output" | "sync" => App::with_document(demo_document()),
         _ => App::with_document(Document::new(32, 32)),
     };
     match name {
@@ -504,6 +505,29 @@ pub fn scene(name: &str) -> App {
             app.opts.tile_mode = true;
             app.tile = 3;
             app.name = "meadow".into();
+        }
+        "sync" => {
+            // a game folder beside the art, so the Godot target checks out
+            let root = std::env::temp_dir().join("pixel-forge-sync-scene");
+            std::fs::create_dir_all(root.join("game")).ok();
+            std::fs::write(root.join("game/project.godot"), "").ok();
+            app.path = Some(root.join("art/potion.pxf"));
+            app.name = "potion".into();
+            use crate::sync::{Kind, Target};
+            app.doc.exports.live = true;
+            app.doc.exports.targets = vec![
+                Target {
+                    kind: Kind::Godot,
+                    path: "../game/sprites/potion.tres".into(),
+                    scale: 1,
+                },
+                Target {
+                    kind: Kind::Sheet,
+                    path: "../build/potion-sheet.png".into(),
+                    scale: 4,
+                },
+            ];
+            app.open_sync();
         }
         "tilemap-dialog" => {
             app.dialog = Some(Dialog::Tilemap {

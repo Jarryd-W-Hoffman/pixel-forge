@@ -102,6 +102,8 @@ pub struct Prefs {
     pub pressure: bool,
     /// The brush size at the lightest touch, as a percentage of its size.
     pub pressure_min: u32,
+    /// New projects are saved as text (readable diffs), not packed.
+    pub text_projects: bool,
 }
 
 impl Default for Prefs {
@@ -114,6 +116,7 @@ impl Default for Prefs {
             wheel_zooms: true,
             pressure: true,
             pressure_min: 25,
+            text_projects: false,
         }
     }
 }

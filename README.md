@@ -350,6 +350,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M10 | Tilemap layers, and a scripting and plugin API | ✅ Done |
 | M11 | Git and game engines: text projects with readable diffs, sync to Godot and other engines on save or live | ✅ Done |
 | M12 | Runs in the browser: a WebAssembly build with files through the browser, published with each release | ✅ Done |
+| Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different
 

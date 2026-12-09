@@ -268,7 +268,11 @@ mod tests {
         });
         // 0, then 1 2 3 2 twice, then 4
         assert_eq!(sequence(&d, None), vec![0, 1, 2, 3, 2, 1, 2, 3, 2, 4]);
-        assert_eq!(sequence(&d, Some(0)), vec![1, 2, 3, 2], "on its own: one loop");
+        assert_eq!(
+            sequence(&d, Some(0)),
+            vec![1, 2, 3, 2],
+            "on its own: one loop"
+        );
         d.tags[0].repeat = 0;
         assert_eq!(sequence(&d, None), vec![0, 1, 2, 3, 4]);
     }

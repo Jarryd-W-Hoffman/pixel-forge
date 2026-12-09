@@ -191,7 +191,14 @@
 </p>
 
 - **Linked cels:** draw a background once and link it through every frame. Each cel also has its own opacity.
-- **Tags** name parts of an animation (walk, jump, attack) and loop forward, in reverse or ping-pong.
+- **Tags** name parts of an animation (walk, jump, attack) and loop forward, in reverse or ping-pong, with repeat counts.
+- **Move blocks of cels** in time by dragging them along the timeline.
+- **Tweening:** fill the frames between two keys with the art moving and fading, with linear or eased timing.
+
+<p align="center">
+    <img src="docs/manual/images/tween.png" alt="A kite tweened across seven frames with ease in-out, shown with onion skin." width="700">
+</p>
+
 - **Playback** of any tag at real speed, a floating **preview window** that plays while you draw, and **onion skin** of the previous and next frames.
 
 <p align="center">
@@ -281,6 +288,7 @@ flowchart TD
     app --> canvas["canvas.rs<br/>view transform, rendering,<br/>pointer routing"]
     app --> panels["panels.rs<br/>timeline grid, preview window"]
     panels --> timeline["timeline.rs<br/>layer, frame, cel + tag ops"]
+    timeline --> cels["cels.rs + tween.rs<br/>moving cels, tweening"]
     timeline --> anim["anim.rs<br/>onion skin, tag loops, playback"]
     canvas --> anim
     anim --> document
@@ -379,8 +387,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M16 | Colour: hue/saturation, brightness/contrast and curves adjustments, and a palette ramp generator with hue shifting | ✅ Done |
 | M17 | Drawing aids: reference layers, a custom grid with snapping, rulers and guides, non-square pixels | ✅ Done |
 | M18 | Tilemaps 2: flipped and rotated tiles, and auto-tiling with terrain rules | ✅ Done |
-| M19 | Animation 2: moving several cels at once, tag repeat counts, and tweening cels with easing | 🔜 Next |
-| M20 | Scripting 2: dialogs for scripts, and plugins that react to events | 📋 Planned |
+| M19 | Animation 2: moving several cels at once, tag repeat counts, and tweening cels with easing | ✅ Done |
+| M20 | Scripting 2: dialogs for scripts, and plugins that react to events | 🔜 Next |
 | M21 | Game engines 2: a Unity importer, and normal maps with a lighting preview | 📋 Planned |
 | M22 | Comfort 2: an undo history panel, light and custom themes, rearrangeable panels, translations | 📋 Planned |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |

@@ -189,6 +189,53 @@ unlink(f, layer):
 
 Images that no cel uses any more are dropped, so deleting frames or relinking cels frees their memory.
 
+## Move cels
+
+Retiming one part of an animation, such as making an arm swing start two frames later, means moving its cels and not the whole frames.
+
+1. <kbd>Shift</kbd>-click a cel to select every cel between it and the current one: a block of frames × layers, shown highlighted. <kbd>Shift</kbd>-clicking frame numbers selects whole frames, every layer included.
+2. **Drag** the block (or any single cel) along the timeline. An outline shows where it will land, and it moves when you let go. Or press <kbd>Alt</kbd>+<kbd>,</kbd> / <kbd>Alt</kbd>+<kbd>.</kbd>, or right-click and choose **Move selected cels left/right**.
+
+The cels the block lands on are replaced, and the frames it leaves are blank on those layers. It stops at the first and last frame. Each move is one undo step, and the selection moves with the cels.
+
+```text
+move_cels(layers, from..=to, d):
+    for each layer:
+        block = cels[from..=to]
+        cels[from..=to] = blank
+        cels[from+d ..= to+d] = block
+```
+
+## Tweening
+
+Tweening fills the frames between two **key frames**: the art moves from where it is in the first to where it is in the last, and the cel opacity fades from one to the other.
+
+![A kite tweened across seven frames with ease in-out. Onion skin shows it speeding up and slowing down, its shadow sliding along the ground, and the Glide tag repeats twice.](images/tween.png)
+
+1. Draw the first and last key, on frames that are next to each other or with frames between them. Select the layers to tween by <kbd>Shift</kbd>-clicking cels, or just stay on one layer.
+2. Click **Tween** in the frame bar, or right-click a cel or frame number and choose **Tween…**.
+3. Check the key frames and choose:
+   - **Add frames**: blank frames to put between the keys first (3 when the keys are next to each other).
+   - **Easing**: **Linear**, **Ease in** (slow to start), **Ease out** (slow to stop) or **Ease in-out**. The little graph shows the curve.
+   - **Position** and **Cel opacity**: what to tween.
+   - **Switch to the last key halfway**: show the last key's art for the second half, so the art can change shape on the way.
+
+![The Tween cels dialog: key frames 1 to 2, 5 frames to add, ease in-out with its S-shaped curve, and position and cel opacity ticked.](images/tween-dialog.png)
+
+The in-between cels are replaced and the tweened frames are selected, all as one undo step. In added frames, layers you didn't tween are linked to the first key, so backgrounds carry on.
+
+```text
+tween(layer, a, b, easing):
+    move = centre(bounding box of art in b) − centre(... in a)
+    for frame k between a and b:
+        t = easing((k − a) / (b − a))
+        cel[k] = art of a, shifted by round(move × t)
+        cel[k].opacity = opacity(a) + (opacity(b) − opacity(a)) × t
+
+easings:  linear t · ease in t² · ease out 1 − (1 − t)²
+          ease in-out 2t² before halfway, 1 − (2 − 2t)²/2 after
+```
+
 ## Tags
 
 A tag names a run of frames, such as "walk" or "attack", and says how it loops:
@@ -205,6 +252,8 @@ A tag names a run of frames, such as "walk" or "attack", and says how it loops:
 2. Click **New tag**, or right-click a frame number and choose **New tag**.
 3. Name it, check its frames, and pick a loop direction and colour. Press **OK**.
 
+**Repeat** plays the tag that many times (in its loop direction) when the whole animation plays, and in every export of it, before going on. 0 plays it once, straight through. A tag that repeats shows its count on its bar, such as **Glide ×2**. When you loop just that tag, it loops forever. Repeat counts are saved in `.pxf`, Aseprite files and sprite sheet JSON, the same as Aseprite.
+
 Click a tag's bar to edit it again, or to delete it. Tags follow the frames when you add or delete frames: adding a frame inside a tag makes it longer, and a tag whose only frame is deleted goes with it.
 
 ```text
@@ -213,6 +262,11 @@ sequence(tag):
     forward:   frames
     reverse:   frames reversed
     ping-pong: frames, then frames reversed without its first and last
+
+all frames, when a tag repeats:
+    for each frame f, in order:
+        if a tag with repeat n starts at f: play sequence(tag) n times, carry on after it
+        else: play f
 ```
 
 ## Play it back

@@ -37,6 +37,7 @@ impl App {
                 Dialog::Unsaved(action) => unsaved_ui(self, ui, action.clone(), enter, esc),
                 Dialog::GridSettings(g) => crate::guides::grid_ui(self, ui, g, enter, esc),
                 Dialog::Ramp(o) => crate::ramp::ramp_ui(self, ui, o, enter, esc),
+                Dialog::Tween(o) => crate::tween::tween_ui(self, ui, o, enter, esc),
                 Dialog::Adjust {
                     adj,
                     target,

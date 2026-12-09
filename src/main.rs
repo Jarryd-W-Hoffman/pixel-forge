@@ -13,6 +13,7 @@ mod ase_write;
 mod blend;
 mod brushes;
 mod canvas;
+mod cels;
 mod cli;
 mod colour;
 mod devshot;
@@ -52,6 +53,7 @@ mod tilemap_ui;
 mod timeline;
 mod tools;
 mod transform;
+mod tween;
 mod web;
 
 const HELP: &str = "\

@@ -41,6 +41,9 @@ pub enum Action {
     TileFlipH,
     TileFlipV,
     TileTurn,
+    MoveCelsLeft,
+    MoveCelsRight,
+    Tween,
 }
 
 impl Action {
@@ -81,6 +84,9 @@ impl Action {
             TileFlipH,
             TileFlipV,
             TileTurn,
+            MoveCelsLeft,
+            MoveCelsRight,
+            Tween,
         ]);
         v
     }
@@ -96,7 +102,7 @@ impl Action {
             }
             Tool(_) => "Tools",
             SwapColours | BrushSmaller | BrushBigger => "Colour and brush",
-            PrevFrame | NextFrame | PlayPause => "Animation",
+            PrevFrame | NextFrame | PlayPause | MoveCelsLeft | MoveCelsRight | Tween => "Animation",
             FitWindow | ToggleGrid => "View",
             RepeatScript => "Scripts",
             TileFlipH | TileFlipV | TileTurn => "Tilemaps",
@@ -138,6 +144,9 @@ impl Action {
             TileFlipH => "tile-flip-h",
             TileFlipV => "tile-flip-v",
             TileTurn => "tile-turn",
+            MoveCelsLeft => "move-cels-left",
+            MoveCelsRight => "move-cels-right",
+            Tween => "tween",
         }
         .into()
     }
@@ -176,6 +185,9 @@ impl Action {
             TileFlipH => "Flip the tile to place left-right",
             TileFlipV => "Flip the tile to place top-bottom",
             TileTurn => "Turn the tile to place a quarter",
+            MoveCelsLeft => "Move the selected cels a frame left",
+            MoveCelsRight => "Move the selected cels a frame right",
+            Tween => "Tween cels…",
         }
         .into()
     }
@@ -217,6 +229,9 @@ impl Action {
             TileFlipH => vec![Binding::key(Key::H, false, true, false)],
             TileFlipV => vec![Binding::key(Key::V, false, true, false)],
             TileTurn => vec![Binding::key(Key::T, false, true, false)],
+            MoveCelsLeft => vec![Binding::key(Key::Comma, false, false, true)],
+            MoveCelsRight => vec![Binding::key(Key::Period, false, false, true)],
+            Tween => vec![],
         }
     }
 }

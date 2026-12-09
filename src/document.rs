@@ -202,7 +202,7 @@ impl Document {
         }
     }
 
-    fn blank_cel(&mut self) -> Cel {
+    pub(crate) fn blank_cel(&mut self) -> Cel {
         let len = self.len();
         self.new_image(vec![TRANSPARENT; len])
     }

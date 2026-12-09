@@ -74,6 +74,8 @@ Tools that share a button in the tool strip: right-click the button for the othe
 | --- | --- |
 | <kbd>P</kbd> | Play or pause |
 | <kbd>,</kbd> / <kbd>.</kbd> | Previous / next frame (wraps around) |
+| <kbd>Alt</kbd>+<kbd>,</kbd> / <kbd>Alt</kbd>+<kbd>.</kbd> | Move the selected cels a frame left / right |
+| <kbd>Shift</kbd>-click a cel | Select a block of cels |
 
 ## Tilemaps
 

@@ -8,7 +8,6 @@ license = "MIT"
 
 [dependencies]
 base64 = "0.23.1"
-directories = "6.0.0"
 eframe = { version = "0.38.0", default-features = false, features = ["clipboard", "default_fonts", "glow", "wayland", "x11"] }
 flate2 = "1.1.11"
 gif = "0.14.2"
@@ -16,11 +15,22 @@ image = { version = "0.25.10", default-features = false, features = ["png", "gif
 rfd = "0.18.0"
 # scripting: pure Rust, sandboxed (no file or network access)
 rhai = "1.27"
-# TLS for Lospec downloads: rustls with ring (no cmake/NASM needed on any platform)
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+directories = "6.0.0"
+# TLS for Lospec downloads: rustls with ring (no cmake/NASM needed on any platform)
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+
+# the browser build: files through the browser, settings in localStorage
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+rhai = { version = "1.27", features = ["wasm-bindgen"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Blob", "BlobPropertyBag", "Document", "Element", "HtmlAnchorElement", "HtmlCanvasElement", "Location", "Storage", "Url", "Window"] }
 
 [profile.dev.package."*"]
 opt-level = 2

@@ -36,6 +36,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 use base64::Engine;
+use image::ImageEncoder;
 use serde::{Deserialize, Serialize};
 
 use crate::document::{Cel, Direction, Document, Frame, LayerInfo, Rgba, Tag};
@@ -577,8 +578,16 @@ pub fn load_pxf(path: &Path) -> Result<Document, String> {
 }
 
 /// Open a PNG (or any image the `image` crate reads) as a new document.
+#[cfg(test)]
 pub fn import_png(path: &Path) -> Result<Document, String> {
-    let img = image::open(path).map_err(|e| e.to_string())?.to_rgba8();
+    png_from_bytes(path, &std::fs::read(path).map_err(|e| e.to_string())?)
+}
+
+/// [`import_png`] for an image's bytes; `path` names the layer.
+pub fn png_from_bytes(path: &Path, bytes: &[u8]) -> Result<Document, String> {
+    let img = image::load_from_memory(bytes)
+        .map_err(|e| e.to_string())?
+        .to_rgba8();
     let (w, h) = img.dimensions();
     if w > MAX_SIZE || h > MAX_SIZE {
         return Err(format!(
@@ -620,6 +629,22 @@ pub fn export_png(doc: &Document, frame: usize, scale: u32, path: &Path) -> Resu
         image::ExtendedColorType::Rgba8,
     )
     .map_err(|e| e.to_string())
+}
+
+/// RGBA bytes as a PNG file's bytes.
+pub fn encode_png(rgba: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut out)
+        .write_image(rgba, w, h, image::ExtendedColorType::Rgba8)
+        .map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
+/// One frame as PNG bytes, scaled.
+pub fn png_bytes(doc: &Document, frame: usize, scale: u32) -> Result<Vec<u8>, String> {
+    let s = scale.max(1);
+    let px = upscale(&doc.composite(frame), doc.width, doc.height, s);
+    encode_png(&px, doc.width * s, doc.height * s)
 }
 
 /// Columns and rows for `n` frames laid out with up to `columns` per row

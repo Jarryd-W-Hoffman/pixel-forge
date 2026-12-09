@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pixel Forge</title>
+    <meta name="description" content="A free, open source pixel art editor that runs in your browser.">
+    <!-- wasm-opt needs the WebAssembly features Rust uses by default -->
+    <link data-trunk rel="rust" data-bin="pixel-forge" data-wasm-opt="2"
+          data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue">
+    <link data-trunk rel="icon" href="web/favicon.png">
+    <link data-trunk rel="copy-file" href="web/icon-256.png">
+    <style>
+        html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1b1b; }
+        #pixel-forge { display: block; width: 100%; height: 100%; }
+        #loading {
+            position: absolute; inset: 0; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; gap: 16px;
+            color: #b8b8b8; font: 15px system-ui, sans-serif;
+        }
+        #loading img { width: 96px; height: 96px; image-rendering: pixelated; }
+        #loading pre { max-width: 80vw; white-space: pre-wrap; color: #e0543a; }
+    </style>
+</head>
+<body>
+    <canvas id="pixel-forge"></canvas>
+    <div id="loading">
+        <img src="icon-256.png" alt="">
+        <p>Loading Pixel Forge…</p>
+        <noscript><p>Pixel Forge needs JavaScript and WebAssembly.</p></noscript>
+    </div>
+</body>
+</html>

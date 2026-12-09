@@ -41,15 +41,30 @@ fn extension(path: &Path) -> String {
 
 /// Open any file Pixel Forge reads, choosing by its extension.
 pub fn open_any(path: &Path) -> Result<Loaded, String> {
+    if extension(path) == "json" {
+        return import_sheet_json(path).map(Loaded::imported);
+    }
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy())
+        .unwrap_or_default();
+    open_bytes(&name, &bytes)
+}
+
+/// Open a file's contents, by its name's extension. (A sheet's JSON needs
+/// its image, so it opens only from a path.)
+pub fn open_bytes(name: &str, bytes: &[u8]) -> Result<Loaded, String> {
+    let path = Path::new(name);
     match extension(path).as_str() {
         "pxf" => Ok(Loaded {
-            doc: io::load_pxf(path)?,
+            doc: io::from_pxf(bytes)?,
             own_palette: true,
             warnings: Vec::new(),
             project: true,
         }),
         "aseprite" | "ase" => {
-            let f = crate::ase::load_ase(path)?;
+            let f = crate::ase::from_ase(bytes)?;
             Ok(Loaded {
                 doc: f.doc,
                 own_palette: f.has_palette,
@@ -57,17 +72,25 @@ pub fn open_any(path: &Path) -> Result<Loaded, String> {
                 project: false,
             })
         }
-        "gif" => import_gif(path).map(Loaded::imported),
-        "json" => import_sheet_json(path).map(Loaded::imported),
-        _ => io::import_png(path).map(Loaded::imported),
+        "gif" => gif_from_bytes(path, bytes).map(Loaded::imported),
+        "json" => Err(
+            "a sprite sheet's JSON needs its image: open the image and use Import sprite sheet"
+                .into(),
+        ),
+        _ => io::png_from_bytes(path, bytes).map(Loaded::imported),
     }
 }
 
 /// Every frame of an animated GIF, with its timing. (A still GIF gives one
 /// frame.)
+#[cfg(test)]
 pub fn import_gif(path: &Path) -> Result<Document, String> {
-    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let decoder = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(file))
+    gif_from_bytes(path, &std::fs::read(path).map_err(|e| e.to_string())?)
+}
+
+/// [`import_gif`] for a GIF's bytes; `path` names the layer.
+pub fn gif_from_bytes(path: &Path, bytes: &[u8]) -> Result<Document, String> {
+    let decoder = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(bytes))
         .map_err(|e| e.to_string())?;
     let frames = decoder
         .into_frames()

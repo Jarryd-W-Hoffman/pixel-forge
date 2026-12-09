@@ -70,7 +70,10 @@ impl App {
 
     /// Pick a `.rhai` file and run it.
     fn run_script_file(&mut self) {
-        let mut pick = rfd::FileDialog::new().add_filter("Rhai script", &["rhai"]);
+        if crate::platform::WEB {
+            return self.web_run_script_file();
+        }
+        let mut pick = crate::platform::FileDialog::new().add_filter("Rhai script", &["rhai"]);
         if let Some(dir) = self.scripts_dir().filter(|d| d.exists()) {
             pick = pick.set_directory(dir);
         }
@@ -113,7 +116,7 @@ impl App {
             .scripts_dir()
             .map(|d| script::scan(&d))
             .unwrap_or_default();
-        if mine.is_empty() {
+        if mine.is_empty() && !crate::platform::WEB {
             ui.weak("Your scripts appear here");
         }
         for s in mine {
@@ -132,7 +135,7 @@ impl App {
         if ui.button("Run script file…").clicked() {
             self.run_script_file();
         }
-        if let Some(dir) = self.scripts_dir() {
+        if let Some(dir) = self.scripts_dir().filter(|_| !crate::platform::WEB) {
             if ui
                 .button("Open scripts folder")
                 .on_hover_text(dir.display().to_string())

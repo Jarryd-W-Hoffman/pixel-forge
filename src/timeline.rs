@@ -345,7 +345,11 @@ impl App {
         } else {
             format!("{tag_name}-sheet")
         };
-        let Some(mut path) = rfd::FileDialog::new()
+        if crate::platform::WEB {
+            let name = format!("{}{suffix}.{ext}", self.name);
+            return self.web_export_animation(&name, gif, scale, columns, tag, json);
+        }
+        let Some(mut path) = crate::platform::FileDialog::new()
             .add_filter(filter, &[ext])
             .set_file_name(format!("{}{suffix}.{ext}", self.name))
             .save_file()

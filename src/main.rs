@@ -1,5 +1,7 @@
 // No console window behind the app on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// The browser build has no command line, so the CLI goes unused there.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
 mod anim;
 mod app;
@@ -20,6 +22,7 @@ mod io;
 mod keymap;
 mod palette;
 mod panels;
+mod platform;
 mod prefs;
 mod raster;
 mod script;
@@ -34,6 +37,7 @@ mod tilemap_ui;
 mod timeline;
 mod tools;
 mod transform;
+mod web;
 
 const HELP: &str = "\
 Pixel Forge: a desktop pixel art editor
@@ -109,6 +113,37 @@ fn parse_args(args: &[std::ffi::OsString]) -> Command {
     }
 }
 
+/// The browser build: run in the page's canvas (see `index.html`).
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    use eframe::wasm_bindgen::JsCast;
+    wasm_bindgen_futures::spawn_local(async {
+        let document = web_sys::window()
+            .and_then(|w| w.document())
+            .expect("a web page");
+        let canvas = document
+            .get_element_by_id("pixel-forge")
+            .and_then(|c| c.dyn_into::<web_sys::HtmlCanvasElement>().ok())
+            .expect("a <canvas id=\"pixel-forge\"> on the page");
+        let started = eframe::WebRunner::new()
+            .start(
+                canvas,
+                eframe::WebOptions::default(),
+                Box::new(|cc| Ok(Box::new(app::App::new(cc)))),
+            )
+            .await;
+        if let Some(loading) = document.get_element_by_id("loading") {
+            match started {
+                Ok(()) => loading.remove(),
+                Err(e) => loading.set_inner_html(&format!(
+                    "<p>Pixel Forge couldn't start in this browser.</p><pre>{e:?}</pre>"
+                )),
+            }
+        }
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     match parse_args(&args) {

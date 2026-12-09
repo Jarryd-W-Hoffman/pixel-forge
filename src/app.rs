@@ -114,12 +114,14 @@ pub struct App {
     /// selection changes: (which selection, its edges).
     pub outline_cache: Option<(SelKey, Vec<(Point, Point)>)>,
     pub hover_px: Option<Point>,
-    toast: Option<(String, f64)>,
+    pub toast: Option<(String, f64)>,
     frame_no: u32,
 }
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        // dark always: the browser would otherwise follow the system theme
+        cc.egui_ctx.set_theme(egui::ThemePreference::Dark);
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
         if let Some(name) = devshot::scene_requested() {
             return devshot::scene(&name);
@@ -218,7 +220,7 @@ impl App {
 
     /// Pick a sheet image, then ask how to cut it.
     fn import_sheet_dialog(&mut self) {
-        let Some(path) = rfd::FileDialog::new()
+        let Some(path) = crate::platform::FileDialog::new()
             .add_filter("Sprite sheet image", &["png", "gif"])
             .pick_file()
         else {
@@ -278,7 +280,10 @@ impl App {
     fn export_png(&mut self, scale: u32) {
         self.commit_floating();
         self.export_scale = scale;
-        let Some(path) = rfd::FileDialog::new()
+        if crate::platform::WEB {
+            return self.web_export_png(scale);
+        }
+        let Some(path) = crate::platform::FileDialog::new()
             .add_filter("PNG image", &["png"])
             .set_file_name(format!("{}.png", self.name))
             .save_file()
@@ -434,33 +439,35 @@ impl App {
                 if ui.add(self.item("Open…", Action::Open)).clicked() {
                     self.request(Pending::Open(None));
                 }
-                ui.add_enabled_ui(!self.settings.recent.is_empty(), |ui| {
-                    ui.menu_button("Open recent", |ui| {
-                        for path in self.settings.recent.clone() {
-                            let label = format!(
-                                "{}  —  {}",
-                                crate::files::display_name(&path),
-                                path.parent()
-                                    .map(|p| p.display().to_string())
-                                    .unwrap_or_default()
-                            );
-                            if ui.button(label).clicked() {
-                                self.request(Pending::Open(Some(path)));
+                if !crate::platform::WEB {
+                    ui.add_enabled_ui(!self.settings.recent.is_empty(), |ui| {
+                        ui.menu_button("Open recent", |ui| {
+                            for path in self.settings.recent.clone() {
+                                let label = format!(
+                                    "{}  —  {}",
+                                    crate::files::display_name(&path),
+                                    path.parent()
+                                        .map(|p| p.display().to_string())
+                                        .unwrap_or_default()
+                                );
+                                if ui.button(label).clicked() {
+                                    self.request(Pending::Open(Some(path)));
+                                }
                             }
-                        }
-                        ui.separator();
-                        if ui.button("Clear recent").clicked() {
-                            self.settings.recent.clear();
-                            self.save_settings();
-                        }
+                            ui.separator();
+                            if ui.button("Clear recent").clicked() {
+                                self.settings.recent.clear();
+                                self.save_settings();
+                            }
+                        });
                     });
-                });
-                if ui
-                    .button("Import sprite sheet…")
-                    .on_hover_text("Cut a sheet image into frames, by a grid or by its JSON")
-                    .clicked()
-                {
-                    self.import_sheet_dialog();
+                    if ui
+                        .button("Import sprite sheet…")
+                        .on_hover_text("Cut a sheet image into frames, by a grid or by its JSON")
+                        .clicked()
+                    {
+                        self.import_sheet_dialog();
+                    }
                 }
                 ui.separator();
                 if ui.add(self.item("Save", Action::Save)).clicked() {
@@ -469,27 +476,29 @@ impl App {
                 if ui.add(self.item("Save as…", Action::SaveAs)).clicked() {
                     self.save_as();
                 }
-                let layout = self.layout();
-                let mut text = layout == Some(crate::io::PxfLayout::Text);
-                if ui
-                    .add_enabled(
-                        layout.is_some(),
-                        egui::Checkbox::new(&mut text, "Save as text"),
-                    )
-                    .on_hover_text(
-                        "Plain text with pixels as rows, so git shows which rows changed. \
-                         Off: smaller, packed files.",
-                    )
-                    .on_disabled_hover_text(
-                        "Save the file first (Preferences sets new files' layout)",
-                    )
-                    .changed()
-                {
-                    self.set_layout(if text {
-                        crate::io::PxfLayout::Text
-                    } else {
-                        crate::io::PxfLayout::Packed
-                    });
+                if !crate::platform::WEB {
+                    let layout = self.layout();
+                    let mut text = layout == Some(crate::io::PxfLayout::Text);
+                    if ui
+                        .add_enabled(
+                            layout.is_some(),
+                            egui::Checkbox::new(&mut text, "Save as text"),
+                        )
+                        .on_hover_text(
+                            "Plain text with pixels as rows, so git shows which rows changed. \
+                             Off: smaller, packed files.",
+                        )
+                        .on_disabled_hover_text(
+                            "Save the file first (Preferences sets new files' layout)",
+                        )
+                        .changed()
+                    {
+                        self.set_layout(if text {
+                            crate::io::PxfLayout::Text
+                        } else {
+                            crate::io::PxfLayout::Packed
+                        });
+                    }
                 }
                 if ui.add(self.item("Close tab", Action::CloseTab)).clicked() {
                     self.request(Pending::CloseTab);
@@ -508,26 +517,30 @@ impl App {
                 {
                     self.dialog = Some(self.export_dialog());
                 }
-                let n = self.doc.exports.targets.len();
-                let label = if n == 0 {
-                    "Sync to game…".to_string()
-                } else {
-                    format!("Sync to game… ({n})")
-                };
-                if ui
-                    .button(label)
-                    .on_hover_text("Export into a Godot or other game project every time you save")
-                    .clicked()
-                {
-                    self.open_sync();
-                }
-                let has_tiles = self.doc.layers.iter().any(|l| l.tileset.is_some());
-                if ui
-                    .add_enabled(has_tiles, egui::Button::new("Export tilemap (Tiled)…"))
-                    .on_disabled_hover_text("Needs a tilemap layer (Image → Tilemap)")
-                    .clicked()
-                {
-                    self.export_tilemap();
+                if !crate::platform::WEB {
+                    let n = self.doc.exports.targets.len();
+                    let label = if n == 0 {
+                        "Sync to game…".to_string()
+                    } else {
+                        format!("Sync to game… ({n})")
+                    };
+                    if ui
+                        .button(label)
+                        .on_hover_text(
+                            "Export into a Godot or other game project every time you save",
+                        )
+                        .clicked()
+                    {
+                        self.open_sync();
+                    }
+                    let has_tiles = self.doc.layers.iter().any(|l| l.tileset.is_some());
+                    if ui
+                        .add_enabled(has_tiles, egui::Button::new("Export tilemap (Tiled)…"))
+                        .on_disabled_hover_text("Needs a tilemap layer (Image → Tilemap)")
+                        .clicked()
+                    {
+                        self.export_tilemap();
+                    }
                 }
                 ui.separator();
                 if ui
@@ -536,9 +549,11 @@ impl App {
                 {
                     self.open_preferences();
                 }
-                ui.separator();
-                if ui.button("Quit").clicked() {
-                    self.request(Pending::Quit);
+                if !crate::platform::WEB {
+                    ui.separator();
+                    if ui.button("Quit").clicked() {
+                        self.request(Pending::Quit);
+                    }
                 }
             });
             ui.menu_button("Edit", |ui| {
@@ -693,7 +708,7 @@ impl App {
                     if ui.button("Load palette…").clicked() {
                         self.load_palette();
                     }
-                    if ui.button("Download from Lospec…").clicked() {
+                    if !crate::platform::WEB && ui.button("Download from Lospec…").clicked() {
                         self.dialog = Some(Dialog::Lospec {
                             input: String::new(),
                             error: None,
@@ -1098,6 +1113,11 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        crate::platform::set_context(&ctx);
+        self.take_picked();
+        if crate::platform::WEB {
+            crate::platform::set_unsaved(self.first_modified_tab().is_some());
+        }
         self.handle_window(&ctx);
         if self.dialog.is_none() {
             self.shortcuts(&ctx);

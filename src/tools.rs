@@ -18,6 +18,9 @@ pub enum Tool {
     Pan,
 }
 
+/// The biggest brush, in pixels.
+pub const MAX_BRUSH: u32 = 32;
+
 impl Tool {
     pub const ALL: [Tool; 12] = [
         Tool::Pencil,

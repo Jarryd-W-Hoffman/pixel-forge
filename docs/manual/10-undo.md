@@ -20,7 +20,7 @@ Both are also in the **Edit** menu, greyed out when there's nothing to undo or r
 | Delete a selection, flip, paste and commit | 1 each |
 | Change the canvas size | 1 |
 
-The last **200** steps are kept. Doing something new after undoing clears the redo steps.
+The last **200** steps are kept, as long as they fit in the undo memory (256 MB by default, set in [Preferences](14-preferences.md)); past that, the oldest go first. Each [tab](02-projects-and-files.md#tabs) has its own history. Doing something new after undoing clears the redo steps.
 
 ## How it works
 

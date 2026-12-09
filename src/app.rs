@@ -8,13 +8,27 @@ use crate::document::{Document, Rgba};
 use crate::edit::Gesture;
 use crate::files::{Dialog, Pending};
 use crate::history::History;
+use crate::keymap::{Action, Keymap};
 use crate::raster::Point;
-use crate::selection::{Clip, Floating, Sel};
+use crate::selection::{Clip, Floating, Sel, SelKey};
 use crate::settings::{self, Settings, Storage};
 use crate::tools::{Ink, Mirror, Tool, ToolOptions};
 use crate::{devshot, icons, io, palette};
 
 pub struct App {
+    /// Every open tab; the one you're in (`active`) is `None` here because
+    /// its state is in the fields below. See `tabs.rs`.
+    pub tabs: Vec<Option<crate::tabs::Tab>>,
+    pub active: usize,
+    /// The current tab's id (names its autosave).
+    pub tab_id: u64,
+    /// The shortcuts in use (defaults plus the user's changes).
+    pub keymap: Keymap,
+    /// How hard the pen is pressing (0–1), while a pen that reports it
+    /// is down.
+    pub pressure: Option<f32>,
+    /// The preview window shows another tab's document: rebuild it.
+    pub preview_stale: bool,
     pub doc: Document,
     pub frame: usize,
     pub layer: usize,
@@ -81,8 +95,15 @@ pub struct App {
     pub renaming: Option<(usize, String)>,
 
     pub texture: Option<TextureHandle>,
-    pub checker: Option<TextureHandle>,
+    pub checker: Option<(settings::Checker, TextureHandle)>,
+    /// The whole canvas texture needs rebuilding.
     pub dirty: bool,
+    /// Just these pixels changed (min x, min y, max x, max y): painting
+    /// re-uploads only this part of the texture.
+    pub damage: Option<[u32; 4]>,
+    /// The marching-ants outline of a shaped selection, kept until the
+    /// selection changes: (which selection, its edges).
+    pub outline_cache: Option<(SelKey, Vec<(Point, Point)>)>,
     pub hover_px: Option<Point>,
     toast: Option<(String, f64)>,
     frame_no: u32,
@@ -103,12 +124,15 @@ impl App {
         app.storage = Storage::platform();
         if let Some(st) = &app.storage {
             app.settings = Settings::load(st);
-            if let Some(r) = settings::read_autosave(st) {
-                app.dialog = Some(Dialog::Recover(Box::new(r)));
+            app.keymap = Keymap::with_overrides(&app.settings.keys);
+            app.history.set_budget(app.settings.prefs.undo_bytes());
+            let found = settings::read_autosaves(st);
+            if !found.is_empty() {
+                app.dialog = Some(Dialog::Recover(found));
             }
         }
-        // `pixel-forge some.pxf` opens a file
-        if let Some(path) = std::env::args_os().nth(1) {
+        // `pixel-forge a.pxf b.png` opens each file in a tab
+        for path in std::env::args_os().skip(1) {
             app.open_path(std::path::Path::new(&path));
         }
         app
@@ -117,6 +141,12 @@ impl App {
     pub fn with_document(doc: Document) -> Self {
         let primary = doc.palette.first().copied().unwrap_or([0, 0, 0, 255]);
         Self {
+            tabs: vec![None],
+            active: 0,
+            tab_id: crate::tabs::fresh_id(),
+            keymap: Keymap::default(),
+            pressure: None,
+            preview_stale: false,
             doc,
             frame: 0,
             layer: 0,
@@ -160,6 +190,8 @@ impl App {
             texture: None,
             checker: None,
             dirty: true,
+            damage: None,
+            outline_cache: None,
             hover_px: None,
             toast: None,
             frame_no: 0,
@@ -213,7 +245,7 @@ impl App {
         }
     }
 
-    fn redo(&mut self) {
+    pub fn redo(&mut self) {
         self.cancel_gesture();
         self.commit_floating();
         if self.history.redo(&mut self.doc) {
@@ -222,7 +254,7 @@ impl App {
         }
     }
 
-    fn set_tool(&mut self, tool: Tool) {
+    pub fn set_tool(&mut self, tool: Tool) {
         if !tool.selects() {
             self.commit_floating();
         }
@@ -291,95 +323,19 @@ impl App {
                 egui::Event::Cut if !typing => self.copy_out(ctx, true),
                 egui::Event::Paste(_) if !typing => self.paste(),
                 egui::Event::PasteImage(img) if !typing => self.paste_image(img),
-                egui::Event::Text(t) if t == "#" && !typing => self.show_grid = !self.show_grid,
                 _ => {}
             }
         }
         if typing {
             return;
         }
+        for action in ctx.input(|i| self.keymap.triggered(i)) {
+            self.perform(action, ctx);
+        }
+        // arrow keys always nudge (8 pixels with Shift)
         let (cmd, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
         let pressed = |k: Key| ctx.input(|i| i.key_pressed(k));
-        if cmd {
-            if pressed(Key::Z) {
-                if shift {
-                    self.redo();
-                } else {
-                    self.undo();
-                }
-            }
-            if pressed(Key::Y) {
-                self.redo();
-            }
-            if pressed(Key::E) {
-                if shift {
-                    self.dialog = Some(self.export_dialog());
-                } else {
-                    self.export_png(self.export_scale);
-                }
-            }
-            if pressed(Key::N) {
-                self.request(Pending::New);
-            }
-            if pressed(Key::O) {
-                self.request(Pending::Open(None));
-            }
-            if pressed(Key::S) {
-                if shift {
-                    self.save_as();
-                } else {
-                    self.save();
-                }
-            }
-            if pressed(Key::A) {
-                self.select_all();
-            }
-            if pressed(Key::D) {
-                self.deselect();
-            }
-            return;
-        }
-        for t in Tool::ALL {
-            if pressed(t.key()) {
-                self.set_tool(t);
-            }
-        }
-        if pressed(Key::X) {
-            std::mem::swap(&mut self.primary, &mut self.secondary);
-        }
-        if pressed(Key::Comma) {
-            self.step_frame(-1);
-        }
-        if pressed(Key::Period) {
-            self.step_frame(1);
-        }
-        if pressed(Key::P) {
-            let now = ctx.input(|i| i.time);
-            self.toggle_playback(now);
-        }
-        if pressed(Key::OpenBracket) {
-            self.opts.brush = self.opts.brush.saturating_sub(1).max(1);
-        }
-        if pressed(Key::CloseBracket) {
-            self.opts.brush = (self.opts.brush + 1).min(8);
-        }
-        if pressed(Key::Num0) {
-            self.view.fit_pending = true;
-        }
-        if pressed(Key::Delete) || pressed(Key::Backspace) {
-            self.delete_selection();
-        }
-        if pressed(Key::Enter) {
-            self.commit_floating();
-        }
-        if pressed(Key::Escape) {
-            if self.gesture.is_some() {
-                self.cancel_gesture();
-            } else {
-                self.deselect();
-            }
-        }
-        if self.selection.is_some() {
+        if self.selection.is_some() && !cmd {
             let step = if shift { 8 } else { 1 };
             for (k, d) in [
                 (Key::ArrowLeft, (-step, 0)),
@@ -394,19 +350,73 @@ impl App {
         }
     }
 
+    /// Do what a shortcut asks.
+    pub fn perform(&mut self, action: Action, ctx: &egui::Context) {
+        match action {
+            Action::New => self.request(Pending::New),
+            Action::Open => self.request(Pending::Open(None)),
+            Action::Save => {
+                self.save();
+            }
+            Action::SaveAs => {
+                self.save_as();
+            }
+            Action::CloseTab => self.request(Pending::CloseTab),
+            Action::NextTab => self.cycle_tab(1),
+            Action::PrevTab => self.cycle_tab(-1),
+            Action::ExportPng => self.export_png(self.export_scale),
+            Action::ExportAnimation => self.dialog = Some(self.export_dialog()),
+            Action::Preferences => self.open_preferences(),
+            Action::Undo => self.undo(),
+            Action::Redo => self.redo(),
+            Action::SelectAll => self.select_all(),
+            Action::Deselect => self.deselect(),
+            Action::DeleteSelection => self.delete_selection(),
+            Action::Commit => self.commit_floating(),
+            Action::Cancel => {
+                if self.gesture.is_some() {
+                    self.cancel_gesture();
+                } else {
+                    self.deselect();
+                }
+            }
+            Action::Tool(t) => self.set_tool(t),
+            Action::SwapColours => std::mem::swap(&mut self.primary, &mut self.secondary),
+            Action::BrushSmaller => self.opts.brush = self.opts.brush.saturating_sub(1).max(1),
+            Action::BrushBigger => {
+                self.opts.brush = (self.opts.brush + 1).min(crate::tools::MAX_BRUSH)
+            }
+            Action::PrevFrame => self.step_frame(-1),
+            Action::NextFrame => self.step_frame(1),
+            Action::PlayPause => {
+                let now = ctx.input(|i| i.time);
+                self.toggle_playback(now);
+            }
+            Action::FitWindow => self.view.fit_pending = true,
+            Action::ToggleGrid => self.show_grid = !self.show_grid,
+        }
+    }
+
+    pub fn open_preferences(&mut self) {
+        self.dialog = Some(Dialog::Preferences {
+            page: crate::files::PrefsPage::General,
+            recording: None,
+            filter: String::new(),
+        });
+    }
+
+    /// A menu button showing `action`'s shortcut.
+    fn item(&self, text: &str, action: Action) -> egui::Button<'static> {
+        egui::Button::new(text.to_string()).shortcut_text(self.keymap.label(action))
+    }
+
     fn menu_bar(&mut self, ui: &mut Ui) {
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("File", |ui| {
-                if ui
-                    .add(egui::Button::new("New…").shortcut_text("Ctrl+N"))
-                    .clicked()
-                {
+                if ui.add(self.item("New…", Action::New)).clicked() {
                     self.request(Pending::New);
                 }
-                if ui
-                    .add(egui::Button::new("Open…").shortcut_text("Ctrl+O"))
-                    .clicked()
-                {
+                if ui.add(self.item("Open…", Action::Open)).clicked() {
                     self.request(Pending::Open(None));
                 }
                 ui.add_enabled_ui(!self.settings.recent.is_empty(), |ui| {
@@ -438,17 +448,14 @@ impl App {
                     self.import_sheet_dialog();
                 }
                 ui.separator();
-                if ui
-                    .add(egui::Button::new("Save").shortcut_text("Ctrl+S"))
-                    .clicked()
-                {
+                if ui.add(self.item("Save", Action::Save)).clicked() {
                     self.save();
                 }
-                if ui
-                    .add(egui::Button::new("Save as…").shortcut_text("Ctrl+Shift+S"))
-                    .clicked()
-                {
+                if ui.add(self.item("Save as…", Action::SaveAs)).clicked() {
                     self.save_as();
+                }
+                if ui.add(self.item("Close tab", Action::CloseTab)).clicked() {
+                    self.request(Pending::CloseTab);
                 }
                 ui.separator();
                 ui.menu_button("Export PNG (this frame)", |ui| {
@@ -459,10 +466,17 @@ impl App {
                     }
                 });
                 if ui
-                    .add(egui::Button::new("Export animation…").shortcut_text("Ctrl+Shift+E"))
+                    .add(self.item("Export animation…", Action::ExportAnimation))
                     .clicked()
                 {
                     self.dialog = Some(self.export_dialog());
+                }
+                ui.separator();
+                if ui
+                    .add(self.item("Preferences…", Action::Preferences))
+                    .clicked()
+                {
+                    self.open_preferences();
                 }
                 ui.separator();
                 if ui.button("Quit").clicked() {
@@ -472,16 +486,13 @@ impl App {
             ui.menu_button("Edit", |ui| {
                 let can_undo = self.history.can_undo() || self.floating.is_some();
                 if ui
-                    .add_enabled(can_undo, egui::Button::new("Undo").shortcut_text("Ctrl+Z"))
+                    .add_enabled(can_undo, self.item("Undo", Action::Undo))
                     .clicked()
                 {
                     self.undo();
                 }
                 if ui
-                    .add_enabled(
-                        self.history.can_redo(),
-                        egui::Button::new("Redo").shortcut_text("Ctrl+Shift+Z"),
-                    )
+                    .add_enabled(self.history.can_redo(), self.item("Redo", Action::Redo))
                     .clicked()
                 {
                     self.redo();
@@ -511,23 +522,17 @@ impl App {
                     self.paste();
                 }
                 if ui
-                    .add_enabled(has_sel, egui::Button::new("Delete").shortcut_text("Del"))
+                    .add_enabled(has_sel, self.item("Delete", Action::DeleteSelection))
                     .clicked()
                 {
                     self.delete_selection();
                 }
                 ui.separator();
-                if ui
-                    .add(egui::Button::new("Select all").shortcut_text("Ctrl+A"))
-                    .clicked()
-                {
+                if ui.add(self.item("Select all", Action::SelectAll)).clicked() {
                     self.select_all();
                 }
                 if ui
-                    .add_enabled(
-                        has_sel,
-                        egui::Button::new("Deselect").shortcut_text("Ctrl+D"),
-                    )
+                    .add_enabled(has_sel, self.item("Deselect", Action::Deselect))
                     .clicked()
                 {
                     self.deselect();
@@ -645,8 +650,12 @@ impl App {
                 });
             });
             ui.menu_button("View", |ui| {
-                ui.checkbox(&mut self.show_grid, "Pixel grid  (#)");
-                if ui.button("Fit to window  (0)").clicked() {
+                let grid = format!("Pixel grid  ({})", self.keymap.label(Action::ToggleGrid));
+                ui.checkbox(&mut self.show_grid, grid);
+                if ui
+                    .add(self.item("Fit to window", Action::FitWindow))
+                    .clicked()
+                {
                     self.view.fit_pending = true;
                 }
                 ui.menu_button("Tiled preview", |ui| {
@@ -688,7 +697,10 @@ impl App {
                 };
                 icons::paint(ui.painter(), rect.shrink(7.0), t, fg);
                 if resp
-                    .on_hover_text(format!("{}  ({:?})", t.label(), t.key()))
+                    .on_hover_text(match self.keymap.label(Action::Tool(t)) {
+                        k if k.is_empty() => t.label().to_string(),
+                        k => format!("{}  ({k})", t.label()),
+                    })
                     .clicked()
                 {
                     self.set_tool(t);
@@ -803,7 +815,10 @@ impl App {
         let t = self.tool;
         let filled_shape = matches!(t, Tool::Rect | Tool::Ellipse) && self.opts.shape_filled;
         if t.uses_brush() && !filled_shape {
-            ui.add(egui::Slider::new(&mut self.opts.brush, 1..=8).text("size  [ ]"));
+            ui.add(
+                egui::Slider::new(&mut self.opts.brush, 1..=crate::tools::MAX_BRUSH)
+                    .text("size  [ ]"),
+            );
         }
         if t == Tool::Pencil {
             ui.horizontal(|ui| {
@@ -898,7 +913,7 @@ impl App {
                 Some((x, y)) => {
                     ui.monospace(format!("{x:>4}, {y:<4}"));
                     let i = (y as u32 * self.doc.width + x as u32) as usize;
-                    let c = self.doc.composite(self.frame)[i];
+                    let c = self.doc.composite_at(self.frame, i);
                     ui.monospace(format!("#{:02x}{:02x}{:02x}{:02x}", c[0], c[1], c[2], c[3]));
                     if let Some(k) = self.doc.palette.iter().position(|p| *p == c) {
                         ui.monospace(format!("index {k}"));
@@ -911,7 +926,7 @@ impl App {
             ui.separator();
             ui.monospace(format!("{}×{}", self.doc.width, self.doc.height));
             ui.separator();
-            ui.monospace(format!("{:.0}%", self.view.zoom * 100.0));
+            ui.monospace(canvas::zoom_label(self.view.zoom));
             ui.separator();
             ui.label(self.tool.label());
             ui.separator();
@@ -937,11 +952,11 @@ impl App {
     /// Close requests, dropped files and the window title.
     fn handle_window(&mut self, ctx: &egui::Context) {
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
-            if self.modified {
+            if self.first_modified_tab().is_some() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.request(Pending::Quit);
             } else if let Some(st) = &self.storage {
-                settings::clear_autosave(st);
+                settings::clear_all_autosaves(st);
             }
         }
         if self.close_now {
@@ -949,14 +964,15 @@ impl App {
             self.allow_close = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        let dropped = ctx.input(|i| {
+        let dropped: Vec<_> = ctx.input(|i| {
             i.raw
                 .dropped_files
-                .first()
+                .iter()
                 .map(|f| f.path().to_path_buf())
                 .filter(|p| !p.as_os_str().is_empty())
+                .collect()
         });
-        if let Some(path) = dropped {
+        for path in dropped {
             self.request(Pending::Open(Some(path)));
         }
         let title = format!(
@@ -1001,6 +1017,18 @@ impl eframe::App for App {
         devshot::tick(&ctx, &mut self.frame_no);
 
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));
+        egui::Panel::top("tab-bar")
+            .frame(
+                egui::Frame::new()
+                    .fill(ui.visuals().panel_fill)
+                    .inner_margin(egui::Margin {
+                        left: 6,
+                        right: 6,
+                        top: 4,
+                        bottom: 0,
+                    }),
+            )
+            .show(ui, |ui| self.tab_bar(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         egui::Panel::bottom("timeline")
             .resizable(true)

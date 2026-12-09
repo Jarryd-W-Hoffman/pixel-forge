@@ -86,7 +86,7 @@ impl App {
     /// Paint `colour` at `p` with the current brush, mirror and mask.
     /// `brush` = false paints exactly one pixel (filled shapes).
     fn plot(&mut self, p: Point, colour: Rgba, brush: bool) {
-        let size = if brush { self.opts.brush } else { 1 };
+        let size = if brush { self.brush_size() } else { 1 };
         let mask = self.mask();
         let (w, h) = (self.doc.width, self.doc.height);
         let (frame, layer) = (self.frame, self.layer);
@@ -101,7 +101,7 @@ impl App {
                     let buf = self.doc.buffer_mut(frame, layer);
                     if buf[i] != colour {
                         buf[i] = colour;
-                        self.dirty = true;
+                        self.damage_px(q);
                     }
                 }
             }
@@ -114,7 +114,7 @@ impl App {
     fn plot_shade(&mut self, p: Point, step: i32, ramp: &[Rgba], before: &[Rgba]) {
         let mask = self.mask();
         let (w, h) = (self.doc.width, self.doc.height);
-        let (frame, layer, size) = (self.frame, self.layer, self.opts.brush);
+        let (frame, layer, size) = (self.frame, self.layer, self.brush_size());
         let p = self.tiled.wrap(p, w, h);
         for m in self.opts.mirror.points(p, w, h) {
             for q in raster::stamp(m, size) {
@@ -129,7 +129,7 @@ impl App {
                     let buf = self.doc.buffer_mut(frame, layer);
                     if buf[i] != c {
                         buf[i] = c;
-                        self.dirty = true;
+                        self.damage_px(q);
                     }
                 }
             }
@@ -185,9 +185,28 @@ impl App {
         for m in self.opts.mirror.points(p, w, h) {
             if let Some(i) = self.doc.index(m.0, m.1) {
                 self.doc.buffer_mut(frame, layer)[i] = before[i];
-                self.dirty = true;
+                self.damage_px(m);
             }
         }
+    }
+
+    /// The brush size right now: the set size, scaled by pen pressure
+    /// when the pen reports it.
+    pub fn brush_size(&self) -> u32 {
+        let p = &self.settings.prefs;
+        match self.pressure.filter(|_| p.pressure) {
+            Some(force) => pressure_size(self.opts.brush, p.pressure_min, force),
+            None => self.opts.brush,
+        }
+    }
+
+    /// Note that pixel `p` (on the canvas) changed, for a partial redraw.
+    pub fn damage_px(&mut self, p: Point) {
+        let (x, y) = (p.0 as u32, p.1 as u32);
+        self.damage = Some(match self.damage {
+            Some([x0, y0, x1, y1]) => [x0.min(x), y0.min(y), x1.max(x), y1.max(y)],
+            None => [x, y, x, y],
+        });
     }
 
     /// Diff the current layer against `before` and record it.
@@ -202,7 +221,7 @@ impl App {
     fn sample(&self, p: Point) -> Option<Rgba> {
         let p = self.tiled.wrap(p, self.doc.width, self.doc.height);
         let i = self.doc.index(p.0, p.1)?;
-        Some(self.doc.composite(self.frame)[i])
+        Some(self.doc.composite_at(self.frame, i))
     }
 
     fn pick(&mut self, p: Point, secondary: bool) {
@@ -782,6 +801,14 @@ impl App {
     }
 }
 
+/// Brush size for a pen pressing with `force` (0–1): from `min_percent`
+/// of `size` at the lightest touch up to `size` at full pressure.
+pub fn pressure_size(size: u32, min_percent: u32, force: f32) -> u32 {
+    let lightest = size as f32 * min_percent.min(100) as f32 / 100.0;
+    let s = lightest + (size as f32 - lightest) * force.clamp(0.0, 1.0);
+    (s.round() as u32).clamp(1, size.max(1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1152,5 +1179,21 @@ mod tests {
             assert_eq!(a.doc.buffer(0, 0)[i], RED, "pixel {i}");
         }
         assert_eq!(crate::canvas::Tiled::X.wrap((-1, -1), 4, 4), (3, -1));
+    }
+
+    #[test]
+    fn pressure_scales_the_brush() {
+        assert_eq!(pressure_size(8, 25, 1.0), 8);
+        assert_eq!(pressure_size(8, 25, 0.0), 2);
+        assert_eq!(pressure_size(8, 25, 0.5), 5);
+        assert_eq!(pressure_size(1, 25, 0.0), 1, "never below one pixel");
+        assert_eq!(pressure_size(8, 100, 0.1), 8, "100%: pressure does nothing");
+        let mut a = app(9, 9);
+        a.opts.brush = 8;
+        assert_eq!(a.brush_size(), 8, "a mouse: full size");
+        a.pressure = Some(0.0);
+        assert_eq!(a.brush_size(), 2);
+        a.settings.prefs.pressure = false;
+        assert_eq!(a.brush_size(), 8);
     }
 }

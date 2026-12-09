@@ -1,6 +1,6 @@
 # Projects and files
 
-Save your work as a Pixel Forge project (`.pxf`) to keep everything: pixels, layers, animation frames and your palette. Open it again later, start new canvases of any size, resize the canvas, and never lose work to a crash.
+Save your work as a Pixel Forge project (`.pxf`) to keep everything: pixels, layers, animation frames and your palette. Open it again later, work on several files at once in tabs, start new canvases of any size, resize the canvas, and never lose work to a crash.
 
 ![The New canvas dialog, with size presets and width and height fields.](images/new-dialog.png)
 
@@ -8,8 +8,9 @@ Save your work as a Pixel Forge project (`.pxf`) to keep everything: pixels, lay
 
 ```mermaid
 flowchart LR
-    N["New…<br/>Ctrl+N"] --> G{"unsaved<br/>changes?"}
-    O["Open…<br/>Ctrl+O, recent,<br/>drag and drop"] --> G
+    N["New…<br/>Ctrl+N"] --> T["a new tab<br/>(or the empty<br/>Untitled one)"]
+    O["Open…<br/>Ctrl+O, recent,<br/>drag and drop"] --> T
+    C["Close tab<br/>Ctrl+W"] --> G{"unsaved<br/>changes?"}
     Q["Quit /<br/>close window"] --> G
     G -- no --> R["do it"]
     G -- yes --> P["Save changes?"]
@@ -18,19 +19,48 @@ flowchart LR
     P -- Cancel --> X["nothing happens"]
 ```
 
-Anything that would replace or close your canvas goes through the same check. If there are unsaved changes, you're asked first.
+New and opened files get their own [tab](#tabs), so nothing you're working on is ever replaced. Closing a tab or quitting checks for unsaved changes first. Quitting asks about each tab that has them, one after another.
 
 ![Asking to save changes before quitting.](images/unsaved-dialog.png)
 
-The title bar shows the project's name, with a dot (`potion •`) while there are unsaved changes.
+The title bar and the tab show the project's name, with a dot (`potion •`) while there are unsaved changes.
+
+## Tabs
+
+![Three files open in tabs: potion in front, slime with unsaved changes (a dot) and tileset behind.](images/tabs.png)
+
+Every file you open or create gets a tab under the menu bar. Each tab keeps its own canvas, [undo history](10-undo.md), selection, zoom and position, current layer and frame, and tiled preview. Your colours, tool and brush stay the same as you move between tabs, so you can pick a colour in one file and paint with it in another.
+
+| Do | How |
+| --- | --- |
+| Switch tab | Click it, or <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> for the next / previous |
+| Close a tab | Its **×**, a middle-click on it, **File → Close tab**, or <kbd>Ctrl</kbd>+<kbd>W</kbd> |
+| New tab | **+** at the end of the tabs, **File → New…**, or <kbd>Ctrl</kbd>+<kbd>N</kbd> |
+
+- **The empty canvas is reused.** Pixel Forge starts with an untouched, empty *Untitled* canvas. The first file you open takes its place, rather than leaving an empty tab behind.
+- **A file opens once.** Opening a file that's already in a tab switches to that tab.
+- **Closing the last tab** leaves an empty canvas of the same size, so there's always something to draw on.
+- **Several at once:** drop several files on the window, or pass several on the command line (`pixel-forge a.pxf b.png`), and each opens in its own tab.
+
+Behind the scenes, the tab you're working in is the editor's ordinary state. The others are parked:
+
+```text
+switch_tab(i):
+    finish any stroke; put down a floating selection
+    autosave the current tab if it has changes not yet autosaved
+    tabs[current] = take the current tab's document, history, view…
+    load tabs[i] into the editor
+```
 
 ## Start a new canvas
 
 1. Choose **File → New…** or press <kbd>Ctrl</kbd>+<kbd>N</kbd>.
-2. Pick a preset (16×16 up to 256×256), or type any width and height from 1 to 1024 pixels.
+2. Pick a preset (16×16 up to 256×256), or type any width and height from 1 to 4096 pixels.
 3. Press **Create** (or <kbd>Enter</kbd>).
 
-Pixel Forge starts with a 32×32 canvas when you open it.
+The new canvas opens in a new tab. Pixel Forge starts with a 32×32 canvas when you open it.
+
+Big canvases (say, a 2048×2048 tileset or a background) work like small ones. Zoom goes [down to 6.25%](03-canvas.md#zoom) so you can see all of one, and painting redraws only the pixels it changes. Keep an eye on memory, though: each layer of each frame of a 4096×4096 canvas is 64 MB.
 
 ## Save
 
@@ -45,9 +75,9 @@ Saving is **atomic**: the new file is written alongside the old one and only swa
 - **File → Import sprite sheet…** cuts a sheet image into frames.
 - **File → Open recent** lists the last 10 files you opened or saved. A file that has gone missing drops off the list when you try it. **Clear recent** empties it.
 - **Drag and drop** a file onto the window.
-- **From a terminal:** `pixel-forge path/to/sprite.pxf`.
+- **From a terminal:** `pixel-forge path/to/sprite.pxf` (several files open in several tabs).
 
-**Opening anything but a `.pxf`** imports it the same way as a PNG: an unsaved canvas named after the file. **Opening a PNG** imports it as a new, unsaved canvas the same size as the image (up to 1024×1024), named after the file. **Save** then asks where to save it as a project, so the original PNG is never overwritten. To update the PNG itself, [export](11-exporting.md) over it.
+**Opening anything but a `.pxf`** imports it the same way as a PNG: an unsaved canvas named after the file. **Opening a PNG** imports it as a new, unsaved canvas the same size as the image (up to 4096×4096), named after the file. **Save** then asks where to save it as a project, so the original PNG is never overwritten. To update the PNG itself, [export](11-exporting.md) over it.
 
 ## Change the canvas size
 
@@ -74,19 +104,19 @@ resize(new_w, new_h, anchor):           # anchor.x, anchor.y ∈ {0 left/top, 1 
 
 ![After a crash, Pixel Forge offers to recover the unsaved work.](images/recover-dialog.png)
 
-A minute after your first unsaved change, Pixel Forge quietly saves a copy to its own folder. It does this again a minute after each later change, waiting until you finish any stroke in progress. The copy is deleted when you save, or when you quit normally.
+A minute after your first unsaved change, Pixel Forge quietly saves a copy to its own folder. It does this again a minute after each later change, waiting until you finish any stroke in progress. Each tab has its own copy, and switching away from a tab with fresh changes saves its copy straight away. A copy is deleted when you save that file or close its tab, and they're all deleted when you quit normally. (The minute can be changed, or autosave turned off, in [Preferences](14-preferences.md).)
 
-If Pixel Forge closes without quitting properly (a crash or a power cut), the copy is still there next time, and you're asked:
+If Pixel Forge closes without quitting properly (a crash or a power cut), the copies are still there next time, and you're asked:
 
-- **Recover** opens it. It's still marked unsaved, so save it somewhere safe.
-- **Discard** deletes it.
+- **Recover** opens each in its own tab. They're still marked unsaved, so save them somewhere safe.
+- **Discard** deletes them.
 - **Decide later** keeps it, and you'll be asked again next launch.
 
 ```mermaid
 sequenceDiagram
     participant You
     participant App as Pixel Forge
-    participant Disk as autosave.pxf
+    participant Disk as autosave-<tab>.pxf
     You->>App: draw (first unsaved change)
     Note over App: wait 60 s
     App->>Disk: write copy + original file path
@@ -101,8 +131,8 @@ sequenceDiagram
 
 | What | Where (Linux) |
 | --- | --- |
-| Settings (recent files) | `~/.config/pixel-forge/settings.json` |
-| Autosave | `~/.local/share/pixel-forge/autosave.pxf` and `autosave.json` |
+| Settings (recent files, [preferences and shortcuts](14-preferences.md)) | `~/.config/pixel-forge/settings.json` |
+| Autosaves, one per tab | `~/.local/share/pixel-forge/autosave-<tab>.pxf` and `.json` |
 
 On Windows these are under `%APPDATA%`, and on macOS under `~/Library/Application Support`.
 
@@ -140,13 +170,13 @@ A `.pxf` file is gzip-compressed JSON, so it's small on disk and easy for other 
 - **Palette** is the document's palette, and **indexed** says whether it's in [indexed mode](07-colour.md#indexed-mode). Files without them open with the default palette, in RGB mode.
 - Pixel Forge reads **plain (uncompressed) JSON** as well, which is handy for generating or hand-editing files.
 - **Version 1 files** (from Pixel Forge 0.1, with each frame's pixels under `"layers"` instead of cels) still open. They're saved as version 2.
-- Opening a file checks the format name, the version, sizes from 1 to 1024, that every image has exactly `width × height × 4` bytes, and that every cel points at an image that exists. A damaged file is refused with a message rather than opened half-broken.
+- Opening a file checks the format name, the version, sizes from 1 to 4096, that every image has exactly `width × height × 4` bytes, and that every cel points at an image that exists. A damaged file is refused with a message rather than opened half-broken.
 
 ```text
 load(bytes):
     json = gunzip(bytes) if bytes start with 1f 8b, else bytes
     check format == "pixel-forge" and version ≤ 2
-    check 1 ≤ width, height ≤ 1024, at least one layer and one frame
+    check 1 ≤ width, height ≤ 4096, at least one layer and one frame
     for each image:
         raw = base64_decode(data)
         check len(raw) == width × height × 4

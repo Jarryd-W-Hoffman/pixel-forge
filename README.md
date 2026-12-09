@@ -92,19 +92,21 @@
 ### 🔍 Canvas
 
 - **Tiled preview** for seamless textures: the canvas repeats around itself, and painting wraps across the edges.
-- **Crisp zoom** from 1× to 128×, centred on the pointer. You can pan with the middle button, <kbd>Space</kbd>+drag or the hand tool.
+- **Crisp zoom** from 6.25% to 128×, centred on the pointer. You can pan with the middle button, <kbd>Space</kbd>+drag or the hand tool.
 - **A pixel grid** that appears once pixels are big enough to need it, plus a checkerboard that shows transparency.
 - **A status bar** with the pixel under the pointer, its exact colour, the canvas size, the zoom and the selection.
 
 ### 💾 Projects
 
 - **Save and open projects** (`.pxf`): a small, documented format that keeps pixels, layers, frames and your palette. Saves are atomic, so a crash mid-save can't corrupt a file.
-- **Any canvas size** up to 1024×1024, with presets, and **resize** later with an anchor for which edge stays put.
+- **Tabs:** work on several files at once, each with its own undo history and view.
+- **Any canvas size** up to 4096×4096, with presets, and **resize** later with an anchor for which edge stays put. Painting redraws only what changed, so big canvases stay quick.
 - **Open PNGs** to edit them. You can drag and drop files onto the window or pass them on the command line, and **Open recent** remembers your last 10 files.
-- **Never lose work:** you're asked before unsaved changes are discarded, and an autosave brings your work back after a crash.
+- **Never lose work:** you're asked before unsaved changes are discarded, and an autosave for every tab brings your work back after a crash.
+- **Preferences:** rebind any shortcut, set autosave, undo memory, the grid, the checkerboard and the mouse wheel, and use **pen pressure** for brush size.
 
 <p align="center">
-    <img src="docs/manual/images/resize-dialog.png" alt="The Canvas size dialog growing a 32×32 canvas to 48×40, anchored at the bottom centre." width="700">
+    <img src="docs/manual/images/tabs.png" alt="Three files open in tabs: potion in front, slime with unsaved changes, and tileset." width="700">
 </p>
 
 ### 🌈 Colour and palettes
@@ -226,7 +228,9 @@ flowchart TD
     import --> io["io.rs<br/>.pxf, PNG import/export,<br/>GIF, sprite sheet + JSON"]
     main --> cli["cli.rs<br/>--export batch export"]
     cli --> import
-    files --> settings["settings.rs<br/>recent files, autosave"]
+    files --> settings["settings.rs<br/>recent files, prefs,<br/>autosaves"]
+    app --> tabs["tabs.rs<br/>open files, switching"]
+    app --> keymap["keymap.rs + prefs.rs<br/>shortcuts, Preferences"]
     canvas --> edit["edit.rs<br/>tool gestures, selection,<br/>clipboard, flips"]
     edit --> raster["raster.rs<br/>lines, shapes, stamps,<br/>flood fill"]
     edit --> selection["selection.rs<br/>masks, lasso, wand,<br/>floating pixels"]
@@ -294,8 +298,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M6 | Switching made painless: open `.aseprite` / `.ase` files, import GIFs and sprite sheets, batch export from the command line | ✅ Done |
 | M7 | Colour: indexed (palette) mode, a shading brush that walks palette ramps, replace colour, dithered gradients, Lospec palettes | ✅ Done |
 | M8 | Selection and transform: lasso, magic wand, RotSprite rotate and scale, outline, tiled preview for seamless textures | ✅ Done |
-| M9 | Comfort: tabs for several files, preferences and rebindable shortcuts, pen pressure, canvases beyond 1024 px | 🔜 Next |
-| M10 | Tilemap layers, and a scripting and plugin API | Planned |
+| M9 | Comfort: tabs for several files, preferences and rebindable shortcuts, pen pressure, canvases beyond 1024 px | ✅ Done |
+| M10 | Tilemap layers, and a scripting and plugin API | 🔜 Next |
 
 ### Where Pixel Forge aims to be different
 

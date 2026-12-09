@@ -28,11 +28,15 @@ pixel_under(pointer):
 
 ## Zoom
 
-Zoom steps through fixed levels so pixels always land on whole screen points:
+Zoom steps through fixed levels. From 1× up, pixels always land on whole screen points. Below 1× (6.25%, 12.5%, 25%, 50%), each screen point shows several pixels, for seeing all of a big canvas at once:
 
-`1× 2× 3× 4× 6× 8× 12× 16× 24× 32× 48× 64× 96× 128×`
+`1/16× 1/8× 1/4× 1/2× 1× 2× 3× 4× 6× 8× 12× 16× 24× 32× 48× 64× 96× 128×`
 
-- **Scroll the wheel** over the canvas to zoom in or out one level. The pixel under the pointer stays put, so you zoom *into* what you're looking at.
+Zoomed in, pixels are drawn with hard edges. Zoomed out below 100%, they're smoothed together, so a big canvas looks like a small picture instead of shimmering as you pan.
+
+![A 1536×1024 canvas covered in potions, shown whole at 25%.](images/big-canvas.png)
+
+- **Scroll the wheel** over the canvas to zoom in or out one level. (If you've set the [mouse wheel](14-preferences.md#general) to scroll, it pans instead, and <kbd>Ctrl</kbd>+wheel zooms.) The pixel under the pointer stays put, so you zoom *into* what you're looking at.
 - On a **touchpad**, small scroll movements add up until they make one full notch, so two-finger scrolling doesn't race through the levels.
 
 Keeping the pointer fixed works like this:
@@ -44,7 +48,21 @@ zoom_step(anchor, direction):
     pan   = anchor − local × zoom − viewport_centre # put that pixel back under the anchor
 ```
 
-The status bar shows the current zoom as a percentage: 1600% is 16×.
+The status bar shows the current zoom as a percentage: 1600% is 16×, and 12.5% is 1/8×.
+
+### Painting on big canvases
+
+Redrawing a whole 4096×4096 canvas for every brush dab would be slow, so painting redraws only what changed:
+
+```text
+plot(pixel):
+    layer[pixel] = colour
+    damage = damage ∪ pixel                  # grow a box around everything changed
+
+each frame:
+    if the whole canvas changed (undo, new layer, …): rebuild it all
+    else if damage: recomposite just the damage box and upload only that part
+```
 
 ## Pan
 
@@ -60,7 +78,7 @@ Press <kbd>0</kbd>, or choose **View → Fit to window**. Pixel Forge picks the 
 
 ## The pixel grid
 
-Thin lines between pixels appear from **6×** upward, when they help you count pixels rather than cluttering the view. Press <kbd>#</kbd>, or use **View → Pixel grid**, to turn them off and on. Only the lines inside the visible part of the canvas are drawn, so the grid stays cheap even on big canvases.
+Thin lines between pixels appear from **6×** upward (you can change this in [Preferences](14-preferences.md)), when they help you count pixels rather than cluttering the view. Press <kbd>#</kbd>, or use **View → Pixel grid**, to turn them off and on. Only the lines inside the visible part of the canvas are drawn, so the grid stays cheap even on big canvases.
 
 ## Tiled preview
 

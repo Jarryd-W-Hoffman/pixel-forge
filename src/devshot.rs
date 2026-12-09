@@ -19,7 +19,7 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 32] = [
+pub const SCENES: [&str; 36] = [
     "workspace",
     "zoomed-out",
     "brushes",
@@ -52,6 +52,10 @@ pub const SCENES: [&str; 32] = [
     "transform-dialog",
     "outline",
     "tiled",
+    "tabs",
+    "preferences",
+    "shortcuts",
+    "big-canvas",
 ];
 
 pub fn demo_requested() -> bool {
@@ -130,6 +134,27 @@ fn blit_centred(app: &mut App, (px, w, h): crate::transform::Block, cx: i32, cy:
             }
         }
     }
+}
+
+/// A 1536×1024 canvas covered in potions, for the zoomed-out view.
+fn big_document() -> Document {
+    let potion = demo_document();
+    let (w, h) = (1536u32, 1024u32);
+    let mut doc = Document::new(w, h);
+    doc.palette = potion.palette.clone();
+    let src = potion.buffer(0, 0);
+    let buf = doc.buffer_mut(0, 0);
+    for y in 0..h {
+        for x in 0..w {
+            // potions in a brick pattern, every other row shifted
+            let shift = if (y / 40) % 2 == 1 { 20 } else { 0 };
+            let (cx, cy) = ((x + shift) % 40, y % 40);
+            if cx < 32 && cy < 32 {
+                buf[(y * w + x) as usize] = src[(cy * 32 + cx) as usize];
+            }
+        }
+    }
+    doc
 }
 
 fn use_tool(app: &mut App, tool: Tool, colour: Rgba) {
@@ -254,7 +279,8 @@ pub fn scene(name: &str) -> App {
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
         | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "gradient"
         | "replace-dialog" | "edit-colour" | "lospec-dialog" | "lasso" | "magic-wand"
-        | "transform-dialog" | "outline" => App::with_document(demo_document()),
+        | "transform-dialog" | "outline" | "tabs" => App::with_document(demo_document()),
+        "big-canvas" => App::with_document(big_document()),
         _ => App::with_document(Document::new(32, 32)),
     };
     match name {
@@ -370,10 +396,11 @@ pub fn scene(name: &str) -> App {
             app.dialog = Some(Dialog::Unsaved(Pending::Quit));
         }
         "recover-dialog" => {
-            app.dialog = Some(Dialog::Recover(Box::new(Recovery {
+            app.dialog = Some(Dialog::Recover(vec![Recovery {
                 doc: demo_document(),
                 path: None,
-            })));
+                slot: String::new(),
+            }]));
         }
         "about" => app.dialog = Some(Dialog::About),
         "lasso" => {
@@ -410,6 +437,34 @@ pub fn scene(name: &str) -> App {
         "outline" => {
             use crate::transform::{OutlinePlace, OutlineShape};
             app.outline(rgb(0xf6c060), OutlinePlace::Outside, OutlineShape::Round);
+        }
+        "tabs" => {
+            // three files open; the potion's tab in front
+            app.path = Some("potion.pxf".into());
+            app.name = "potion".into();
+            let mut slime = Document::new(32, 32);
+            slime.palette = app.doc.palette.clone();
+            app.open_tab(slime, Some("slime.pxf".into()), "slime".into());
+            use_tool(&mut app, Tool::Pencil, rgb(0x5ac54f));
+            gesture(&mut app, &[(4, 4), (20, 20)]);
+            app.open_tab(
+                Document::new(16, 16),
+                Some("tileset.pxf".into()),
+                "tileset".into(),
+            );
+            app.switch_tab(0);
+            app.tool = Tool::Pencil;
+        }
+        "preferences" => app.open_preferences(),
+        "shortcuts" => {
+            app.dialog = Some(Dialog::Preferences {
+                page: crate::files::PrefsPage::Shortcuts,
+                recording: Some(crate::keymap::Action::ExportPng),
+                filter: String::new(),
+            });
+        }
+        "big-canvas" => {
+            app.name = "big".into();
         }
         "tiled" => {
             // a brick tile drawn across its own edges, repeated around itself

@@ -109,7 +109,7 @@ impl App {
 
     fn edit_tileset(&mut self, change: impl FnOnce(&mut Tileset)) {
         let l = self.layer;
-        self.structural(|d| {
+        self.structural_named(Some("Tileset"), |d| {
             if let Some(ts) = d.layers[l].tileset.as_mut() {
                 change(ts);
             }

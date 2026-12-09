@@ -93,6 +93,8 @@ Tools that share a button in the tool strip: right-click the button for the othe
 | Middle-drag, or <kbd>Space</kbd>+drag | Pan |
 | <kbd>0</kbd> | Fit the canvas to the window |
 | <kbd>#</kbd> | Show / hide the pixel grid |
+| <kbd>Tab</kbd> | Hide / show the panels |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | Undo history window |
 
 ## Fixed
 

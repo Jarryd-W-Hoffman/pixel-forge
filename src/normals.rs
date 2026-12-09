@@ -273,7 +273,7 @@ impl App {
             .collect();
         let at = self.layer + 1;
         let depth = self.doc.layers[self.layer].depth;
-        self.structural(|d| {
+        self.structural_named(Some("Normal map"), |d| {
             d.add_layer(at, "Normals");
             d.layers[at].normal = true;
             d.layers[at].depth = depth;

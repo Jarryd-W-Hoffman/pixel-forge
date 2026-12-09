@@ -360,7 +360,7 @@ impl App {
     pub fn adjust(&mut self, adj: &Adjustment, target: Target) {
         let doc = self.adjusted(&self.doc, adj, target);
         if doc.images != self.doc.images || doc.palette != self.doc.palette {
-            self.structural(move |d| *d = doc);
+            self.structural_named(Some(adj.title()), move |d| *d = doc);
         }
     }
 

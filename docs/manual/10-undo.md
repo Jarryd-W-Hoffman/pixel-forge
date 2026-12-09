@@ -22,6 +22,32 @@ Both are also in the **Edit** menu, greyed out when there's nothing to undo or r
 
 The last **200** steps are kept, as long as they fit in the undo memory (256 MB by default, set in [Preferences](14-preferences.md)); past that, the oldest go first. Each [tab](02-projects-and-files.md#tabs) has its own history. Doing something new after undoing clears the redo steps.
 
+## The history panel
+
+**View → Undo history** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>) opens a floating window listing every step, oldest first, with the current one highlighted. Click any step to undo or redo straight to it. **Start** is the file as it was before the first step. Steps you've undone are greyed out below the current one until you do something new.
+
+![The History window: Start, then Pencil, Add layer “Layer 2”, Pencil and Pencil (the current step, highlighted), with Add frame and Tween greyed out below as undone steps.](images/history.png)
+
+Each step is named after what made it:
+
+| Step | Named |
+| --- | --- |
+| A stroke, fill or shape | After the tool: **Pencil**, **Fill**, **Rectangle** … (**Pencil (tiles)** in tile mode) |
+| A script or plugin | **Script: Drop shadow**, **Plugin: Count colours on save** |
+| Tween, moving cels, an adjustment, a normal map, a tileset change | **Tween**, **Move cels**, **Hue / saturation**, **Normal map**, **Tileset** |
+| Anything else | By what changed: **Add 2 frames**, **Add layer “Shading”**, **Delete layer**, **Canvas size 64×64**, **Tags**, **Palette**, **Layers**, **Frame timing**, **Edit pixels** |
+
+```text
+name(step):
+    if the code that made it gave a name: that name
+    else compare the document before and after:
+        size changed      → "Canvas size W×H"
+        frames added/gone → "Add N frames" / "Delete N frames"
+        layers added/gone → "Add layer “name”" / "Delete N layers"
+        then tags, palette, layer settings, slices, grid, sync targets, timing
+        otherwise         → "Edit pixels"
+```
+
 ## How it works
 
 Storing a full copy of the image for every step would waste memory on big canvases. Instead, each step stores a **patch**: the smallest rectangle that contains every changed pixel, with its contents from before and after.

@@ -115,6 +115,11 @@ pub struct Prefs {
     pub pressure_min: u32,
     /// New projects are saved as text (readable diffs), not packed.
     pub text_projects: bool,
+    pub theme: crate::look::Theme,
+    pub custom_theme: crate::look::CustomTheme,
+    pub layout: crate::look::Layout,
+    /// The interface language's code (`en`, `de` …).
+    pub language: String,
 }
 
 impl Default for Prefs {
@@ -128,6 +133,10 @@ impl Default for Prefs {
             pressure: true,
             pressure_min: 25,
             text_projects: false,
+            theme: Default::default(),
+            custom_theme: Default::default(),
+            layout: Default::default(),
+            language: "en".into(),
         }
     }
 }

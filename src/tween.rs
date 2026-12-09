@@ -184,7 +184,7 @@ impl App {
             return;
         }
         let layer_range = self.layer_range;
-        self.structural(|d| d.tween(&layers, &o));
+        self.structural_named(Some("Tween"), |d| d.tween(&layers, &o));
         self.range = Some((o.from, o.to + o.insert));
         self.layer_range = layer_range;
         self.notify(format!(

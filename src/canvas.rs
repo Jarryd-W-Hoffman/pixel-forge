@@ -316,7 +316,12 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         (style, tex)
     });
 
-    painter.rect_filled(viewport, 0.0, Color32::from_gray(28));
+    let p = &app.settings.prefs;
+    painter.rect_filled(
+        viewport,
+        0.0,
+        crate::look::backdrop(p.theme, &p.custom_theme),
+    );
     // checker cells are 8 screen points regardless of zoom
     let cells = canvas.size() / 16.0;
     painter.image(

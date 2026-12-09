@@ -112,7 +112,7 @@ impl App {
                     for l in 0..doc.layers.len() {
                         doc.absorb_tiles(l);
                     }
-                    self.structural(|d| *d = doc);
+                    self.structural_named(Some(format!("Plugin: {}", info.name)), |d| *d = doc);
                 }
                 if let Some(last) = out.log.last() {
                     self.notify(format!("{}: {last}", info.name));

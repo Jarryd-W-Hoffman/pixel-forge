@@ -139,6 +139,7 @@ pub enum Dialog {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PrefsPage {
     General,
+    Look,
     Shortcuts,
 }
 

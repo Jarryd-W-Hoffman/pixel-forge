@@ -28,6 +28,14 @@ pub enum Pending {
 
 pub enum Dialog {
     Unsaved(Pending),
+    Ramp(crate::ramp::RampOptions),
+    /// A colour adjustment, previewed on `original`'s copy as it changes.
+    Adjust {
+        adj: crate::adjust::Adjustment,
+        target: crate::adjust::Target,
+        original: Box<crate::document::Document>,
+        shown: Option<(crate::adjust::Adjustment, crate::adjust::Target)>,
+    },
     NewDocument {
         width: u32,
         height: u32,

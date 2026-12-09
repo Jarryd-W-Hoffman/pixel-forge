@@ -724,6 +724,20 @@ impl App {
                     });
                 }
                 ui.menu_button("Tilemap", |ui| self.tilemap_menu(ui));
+                ui.menu_button("Adjustments", |ui| {
+                    use crate::adjust::Adjustment;
+                    for (label, adj) in [
+                        ("Hue / saturation…", Adjustment::hue_sat()),
+                        ("Brightness / contrast…", Adjustment::bright_contrast()),
+                        ("Curves…", Adjustment::curves()),
+                        ("Invert colours", Adjustment::Invert),
+                    ] {
+                        if ui.button(label).clicked() {
+                            self.open_adjust(adj);
+                            ui.close();
+                        }
+                    }
+                });
                 if ui.button("Outline…").clicked() {
                     self.dialog = Some(Dialog::Outline {
                         colour: self.primary,
@@ -769,6 +783,9 @@ impl App {
                         .clicked()
                     {
                         self.remove_palette_colour(at.unwrap_or(0));
+                    }
+                    if ui.button("New ramp…").clicked() {
+                        self.dialog = Some(Dialog::Ramp(crate::ramp::RampOptions::new(primary)));
                     }
                     ui.separator();
                     if ui.button("Load palette…").clicked() {

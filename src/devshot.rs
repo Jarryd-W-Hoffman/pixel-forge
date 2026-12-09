@@ -19,8 +19,10 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 44] = [
+pub const SCENES: [&str; 46] = [
     "workspace",
+    "curves-dialog",
+    "ramp-dialog",
     "brush-shapes",
     "more-tools",
     "zoomed-out",
@@ -393,7 +395,9 @@ pub fn scene(name: &str) -> App {
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
         | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "gradient"
         | "replace-dialog" | "edit-colour" | "lospec-dialog" | "lasso" | "magic-wand"
-        | "transform-dialog" | "outline" | "tabs" => App::with_document(demo_document()),
+        | "transform-dialog" | "outline" | "tabs" | "curves-dialog" | "ramp-dialog" => {
+            App::with_document(demo_document())
+        }
         "big-canvas" => App::with_document(big_document()),
         "tilemap" => App::with_document(tile_world()),
         "tilemap-dialog" | "script-output" | "sync" => App::with_document(demo_document()),
@@ -738,6 +742,18 @@ pub fn scene(name: &str) -> App {
             app.tool = Tool::Gradient;
             app.opts.gradient_ramp = true;
             gesture(&mut app, &[(16, 0), (16, 31)]);
+        }
+        "curves-dialog" => {
+            app.open_adjust(crate::adjust::Adjustment::Curves {
+                channel: crate::adjust::Channel::Rgb,
+                points: vec![(0, 0), (70, 40), (180, 220), (255, 255)],
+            });
+            if let Some(Dialog::Adjust { target, .. }) = &mut app.dialog {
+                *target = crate::adjust::Target::Pixels(crate::colour::Scope::All);
+            }
+        }
+        "ramp-dialog" => {
+            app.dialog = Some(Dialog::Ramp(crate::ramp::RampOptions::new(rgb(0x4a9e5c))));
         }
         "replace-dialog" => {
             app.dialog = Some(Dialog::ReplaceColour {

@@ -3,6 +3,7 @@
 // The browser build has no command line, so the CLI goes unused there.
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
+mod adjust;
 mod anim;
 mod app;
 mod appicon;
@@ -29,6 +30,7 @@ mod panels;
 mod paths;
 mod platform;
 mod prefs;
+mod ramp;
 mod raster;
 mod script;
 mod script_ui;

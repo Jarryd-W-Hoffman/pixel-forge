@@ -19,6 +19,8 @@ pub enum Format {
     Gif,
     /// All frames in one PNG, optionally with Aseprite-format JSON.
     Sheet,
+    /// The whole document as an Aseprite file.
+    Aseprite,
 }
 
 #[derive(Debug, PartialEq, Default)]
@@ -49,7 +51,8 @@ Export without opening a window:
   pixel-forge --export [OPTIONS] FILE...
 
   FILE                 .pxf, .aseprite/.ase, .gif, .png or sheet .json files
-  --as png|gif|sheet   what to write (default: from -o's extension, else png)
+  --as png|gif|sheet|aseprite
+                       what to write (default: from -o's extension, else png)
   -o, --out PATH       output file (one input) or folder (default: beside
                        each input)
   --scale N            scale each pixel up 1 to 16 times (default 1)
@@ -101,7 +104,8 @@ pub fn parse(args: &[std::ffi::OsString]) -> Result<Export, String> {
                     "png" => Format::Png,
                     "gif" => Format::Gif,
                     "sheet" => Format::Sheet,
-                    f => return Err(format!("--as must be png, gif or sheet, not {f}")),
+                    "aseprite" | "ase" => Format::Aseprite,
+                    f => return Err(format!("--as must be png, gif, sheet or aseprite, not {f}")),
                 })
             }
             "-o" | "--out" => e.out = Some(value(s)?.into()),
@@ -133,12 +137,16 @@ pub fn parse(args: &[std::ffi::OsString]) -> Result<Export, String> {
             .map(|x| x.to_string_lossy().to_lowercase());
         e.format = Some(match ext.as_deref() {
             Some("gif") => Format::Gif,
+            Some("aseprite" | "ase") => Format::Aseprite,
             Some("png") if e.json || e.columns > 0 => Format::Sheet,
             _ => Format::Png,
         });
     }
     if e.split_slices && (e.format != Some(Format::Png) || e.split_tags) {
         return Err("--split-slices writes PNGs, one frame (it goes with --frame or --tag)".into());
+    }
+    if e.format == Some(Format::Aseprite) && (e.tag.is_some() || e.split_tags) {
+        return Err("an Aseprite file holds every frame: leave out --tag and --split-tags".into());
     }
     if e.json && e.format != Some(Format::Sheet) {
         return Err("--json only goes with --as sheet".into());
@@ -176,6 +184,7 @@ impl Export {
         let ext = match self.format() {
             Format::Gif => "gif",
             Format::Png => "png",
+            Format::Aseprite => "aseprite",
             Format::Sheet => {
                 name.push_str("-sheet");
                 "png"
@@ -218,6 +227,15 @@ fn write(e: &Export, doc: &Document, tag: Option<usize>, path: &Path) -> Result<
             io::export_png(doc, frame, e.scale, path)
         }
         Format::Gif => io::export_gif(doc, &anim::sequence(doc, tag), e.scale, path),
+        Format::Aseprite => {
+            if e.scale != 1 {
+                return Err("an Aseprite file is saved at 1× (leave out --scale)".into());
+            }
+            for n in crate::ase_write::save_ase(path, doc)? {
+                eprintln!("pixel-forge: {}: note: {n}", path.display());
+            }
+            Ok(())
+        }
         Format::Sheet => io::export_sheet(
             doc,
             &anim::frames_of(doc, tag),
@@ -509,6 +527,28 @@ mod tests {
             });
         }
         d
+    }
+
+    #[test]
+    fn converts_to_aseprite() {
+        let d = dir("to-ase");
+        let input = d.join("walker.pxf");
+        io::save_pxf(&input, &walker()).unwrap();
+        let e = parse_str(&[
+            "-o",
+            d.join("out").to_str().unwrap(),
+            "--as",
+            "aseprite",
+            input.to_str().unwrap(),
+        ])
+        .unwrap();
+        assert_eq!(run(&e), 0);
+        let back =
+            crate::ase::from_ase(&std::fs::read(d.join("out/walker.aseprite")).unwrap()).unwrap();
+        assert_eq!(back.doc.tags, walker().tags);
+        let guessed = parse_str(&["-o", "x.ase", "a.pxf"]).unwrap();
+        assert_eq!(guessed.format, Some(Format::Aseprite));
+        assert!(parse_str(&["--as", "aseprite", "--tag", "Idle", "a.pxf"]).is_err());
     }
 
     #[test]

@@ -485,6 +485,14 @@ impl App {
                 if ui.add(self.item("Save as…", Action::SaveAs)).clicked() {
                     self.save_as();
                 }
+                if crate::platform::WEB
+                    && ui
+                        .button("Download as .aseprite")
+                        .on_hover_text("An Aseprite file of this document")
+                        .clicked()
+                {
+                    self.web_save_ase();
+                }
                 if !crate::platform::WEB {
                     let layout = self.layout();
                     let mut text = layout == Some(crate::io::PxfLayout::Text);

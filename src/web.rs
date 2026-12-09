@@ -83,6 +83,15 @@ impl App {
     }
 
     /// Save: download the project (a text project, if Preferences says so).
+    /// Download the document as an Aseprite file.
+    pub fn web_save_ase(&mut self) {
+        self.commit_floating();
+        let name = format!("{}.aseprite", self.name);
+        let result =
+            crate::ase_write::to_ase(&self.doc).and_then(|(b, _)| platform::download(&name, &b));
+        self.report_download(&name, result);
+    }
+
     pub fn web_save(&mut self) -> bool {
         self.commit_floating();
         let layout = if self.settings.prefs.text_projects {

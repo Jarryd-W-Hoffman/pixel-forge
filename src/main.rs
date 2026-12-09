@@ -7,6 +7,7 @@ mod anim;
 mod app;
 mod appicon;
 mod ase;
+mod ase_write;
 mod blend;
 mod canvas;
 mod cli;

@@ -611,6 +611,13 @@ pub fn save_pxf_as(path: &Path, doc: &Document, layout: PxfLayout) -> Result<(),
 }
 
 /// The layout of the `.pxf` at `path`, if there is one.
+/// Is this an Aseprite file's name (`.aseprite` or `.ase`)?
+pub fn is_ase(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("aseprite") || e.eq_ignore_ascii_case("ase"))
+}
+
 pub fn layout_of(path: &Path) -> Option<PxfLayout> {
     let mut head = [0u8; 2];
     let mut f = std::fs::File::open(path).ok()?;

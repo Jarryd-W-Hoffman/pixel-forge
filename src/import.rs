@@ -68,8 +68,9 @@ pub fn open_bytes(name: &str, bytes: &[u8]) -> Result<Loaded, String> {
             Ok(Loaded {
                 doc: f.doc,
                 own_palette: f.has_palette,
+                // saving writes it back, unless something didn't come across
+                project: f.warnings.is_empty(),
                 warnings: f.warnings,
-                project: false,
             })
         }
         "gif" => gif_from_bytes(path, bytes).map(Loaded::imported),
@@ -539,7 +540,7 @@ mod tests {
         let ase = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/aseprite/layers_and_tags.aseprite");
         let l = open_any(&ase).unwrap();
-        assert!(!l.project);
+        assert!(l.project, "it came across whole, so Save writes it back");
         assert!(!l.doc.tags.is_empty());
         let pxf = temp("p.pxf");
         io::save_pxf(&pxf, &animated()).unwrap();

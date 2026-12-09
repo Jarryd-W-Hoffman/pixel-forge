@@ -56,6 +56,9 @@ impl App {
             event: event.to_string(),
         };
         let out = script::run_with(&text, &self.doc, (self.frame, self.layer), sel, &vars)?;
+        if let Some(sel) = out.selection {
+            self.selection = sel;
+        }
         let changed = out.doc.is_some();
         if let Some(mut doc) = out.doc {
             for l in 0..doc.layers.len() {
@@ -275,6 +278,7 @@ impl App {
             path,
             saved: text.clone(),
             text,
+            origin: None,
         }));
     }
 }

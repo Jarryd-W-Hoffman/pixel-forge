@@ -19,8 +19,11 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 61] = [
+pub const SCENES: [&str; 64] = [
     "workspace",
+    "script-preview",
+    "script-complete",
+    "script-install",
     "script-editor",
     "script-error",
     "history",
@@ -471,7 +474,9 @@ pub fn scene(name: &str) -> App {
         "big-canvas" => App::with_document(big_document()),
         "tilemap" => App::with_document(tile_world()),
         "history" | "light-theme" | "custom-theme" | "prefs-look" | "script-editor"
-        | "script-error" => App::with_document(demo_document()),
+        | "script-error" | "script-preview" | "script-complete" | "script-install" => {
+            App::with_document(demo_document())
+        }
         "tilemap-dialog" | "script-output" | "script-params" | "sync" | "lighting"
         | "normal-map" | "normal-dialog" => App::with_document(demo_document()),
         _ => App::with_document(Document::new(32, 32)),
@@ -763,11 +768,54 @@ pub fn scene(name: &str) -> App {
                 path: None,
                 saved: text.clone(),
                 text,
+                origin: None,
             };
             app.script_editor.open = true;
             app.script_editor.loaded_draft = true;
             app.run_editor_script();
             app.script_editor.last_run = None;
+            app.script_editor.preview.hold = true;
+        }
+        "script-preview" => {
+            app.view.zoom = 8.0;
+            app.view.pan = eframe::egui::vec2(-330.0, -60.0);
+            app.view.fit_pending = false;
+            let text = crate::script_editor::TEMPLATES[2]
+                .1
+                .replace("width int 1..16 = 2", "width int 1..16 = 3")
+                .replace("ink colour = #3a78d0", "ink colour = #7cc4f0a0");
+            app.script_editor.doc = crate::script_editor::Draft::new("stripes", &text);
+            app.script_editor.open = true;
+            app.script_editor.loaded_draft = true;
+        }
+        "script-complete" => {
+            app.view.zoom = 8.0;
+            app.view.pan = eframe::egui::vec2(-330.0, -60.0);
+            app.view.fit_pending = false;
+            let text = "// name: Frame it\n// about: A border round the canvas\n// param: ink colour = #1c1c24 ; Colour\n\nsprite.layer = sprite.add_layer(\"Border\");\nsprite.fi";
+            let ed = &mut app.script_editor;
+            ed.doc = crate::script_editor::Draft::new("frame-it", text);
+            ed.open = true;
+            ed.loaded_draft = true;
+            ed.preview.off = true;
+            let end = text.chars().count();
+            ed.cursor = end;
+            ed.move_cursor = Some(end);
+            ed.suggest = crate::script_complete::suggest(text, end, &["ink".into()]);
+        }
+        "script-install" => {
+            app.view.zoom = 8.0;
+            app.view.pan = eframe::egui::vec2(-330.0, -60.0);
+            app.view.fit_pending = false;
+            let text = crate::script_editor::TEMPLATES[4].1.to_string();
+            app.script_editor.doc = crate::script_share::incoming(
+                text,
+                "palette-check",
+                "https://gist.github.com/someone/4f1c9e".into(),
+            );
+            app.script_editor.open = true;
+            app.script_editor.loaded_draft = true;
+            app.script_editor.preview.hold = true;
         }
         "script-error" => {
             app.view.zoom = 8.0;
@@ -779,10 +827,12 @@ pub fn scene(name: &str) -> App {
                 path: None,
                 saved: String::new(),
                 text: text.into(),
+                origin: None,
             };
             app.script_editor.open = true;
             app.script_editor.loaded_draft = true;
             app.run_editor_script();
+            app.script_editor.preview.hold = true;
         }
         "light-theme" => {
             app.settings.prefs.theme = crate::look::Theme::Light;

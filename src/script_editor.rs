@@ -47,6 +47,19 @@ pub struct ScriptEditor {
     /// The draft last written to storage, and when.
     pub draft_saved: Option<(String, f64)>,
     pub loaded_draft: bool,
+    pub preview: crate::script_preview::Preview,
+    /// Suggestions for the word being typed.
+    pub suggest: Option<crate::script_complete::Suggest>,
+    /// Take this suggestion (clicked last frame).
+    pub accept: Option<usize>,
+    /// The script's param names, for suggestions.
+    pub param_names: Vec<String>,
+    /// The document as it was before our last run.
+    pub run_base: Option<crate::document::Document>,
+    /// Typing a link to install a script from.
+    pub link: Option<String>,
+    pub link_job: Option<crate::script_share::Download>,
+    pub link_error: Option<String>,
 }
 
 /// The script being edited.
@@ -59,6 +72,10 @@ pub struct Draft {
     pub text: String,
     /// The text as last saved or opened, to tell whether it's changed.
     pub saved: String,
+    /// Where a script being installed came from (a link or a file),
+    /// until it's saved.
+    #[serde(default)]
+    pub origin: Option<String>,
 }
 
 impl Draft {
@@ -66,12 +83,13 @@ impl Draft {
         self.text != self.saved
     }
 
-    fn new(name: &str, text: &str) -> Self {
+    pub(crate) fn new(name: &str, text: &str) -> Self {
         Self {
             name: name.into(),
             path: None,
             text: text.into(),
             saved: text.into(),
+            origin: None,
         }
     }
 }
@@ -175,6 +193,19 @@ pub const API: &[(&str, &str, &str, &str)] = &[
     ("Pixels", "sprite.pixel(x, y)", "sprite.pixel(x, y)", "The colour you see: the visible layers blended"),
     ("Pixels", "sprite.fill(colour)", "sprite.fill(colour);", "Fill the current cel"),
     ("Pixels", "sprite.selected(x, y)", "sprite.selected(x, y)", "Whether a pixel is selected (always, with no selection)"),
+    ("Drawing", "sprite.line(x0, y0, x1, y1, colour)", "sprite.line(0, 0, 7, 7, colour);", "A line, on the current layer and frame"),
+    ("Drawing", "sprite.rect(x, y, w, h, colour)", "sprite.rect(0, 0, 8, 8, colour);", "A box's outline"),
+    ("Drawing", "sprite.fill_rect(x, y, w, h, colour)", "sprite.fill_rect(0, 0, 8, 8, colour);", "A filled box"),
+    ("Drawing", "sprite.ellipse(x, y, w, h, colour)", "sprite.ellipse(0, 0, 8, 8, colour);", "An ellipse's outline, in the box"),
+    ("Drawing", "sprite.fill_ellipse(x, y, w, h, colour)", "sprite.fill_ellipse(0, 0, 8, 8, colour);", "A filled ellipse"),
+    ("Drawing", "sprite.flood(x, y, colour)", "sprite.flood(x, y, colour);", "Fill the area of one colour around a pixel, like the fill tool"),
+    ("Selection", "sprite.selection", "sprite.selection", "The selection's box, #{x, y, w, h}, or () with none"),
+    ("Selection", "sprite.select(x, y, w, h)", "sprite.select(0, 0, 8, 8);", "Select a box (it stays selected after the script)"),
+    ("Selection", "sprite.select_all(), sprite.deselect()", "sprite.deselect();", "Select everything, or nothing"),
+    ("Layers and frames", "sprite.copy_cel(from_frame, from_layer, to_frame, to_layer)", "sprite.copy_cel(0, sprite.layer, 1, sprite.layer);", "Copy a cel's pixels to another"),
+    ("Layers and frames", "sprite.delete_frame(frame)", "sprite.delete_frame(frame);", "Delete a frame (not the only one)"),
+    ("Layers and frames", "sprite.visible(layer), sprite.set_visible(layer, on)", "sprite.set_visible(layer, true);", "Whether a layer shows"),
+    ("Layers and frames", "sprite.opacity(layer), sprite.set_opacity(layer, 0–255)", "sprite.set_opacity(layer, 255);", "A layer's opacity"),
     ("Layers and frames", "sprite.add_layer(name)", "sprite.add_layer(\"Layer\")", "Add a layer on top; gives its number"),
     ("Layers and frames", "sprite.add_frame()", "sprite.add_frame()", "Add an empty frame at the end; gives its number"),
     ("Layers and frames", "sprite.duration(frame)", "sprite.duration(frame)", "How long a frame shows, in ms"),
@@ -182,6 +213,14 @@ pub const API: &[(&str, &str, &str, &str)] = &[
     ("Layers and frames", "sprite.layer_name(layer)", "sprite.layer_name(layer)", "A layer's name"),
     ("Layers and frames", "sprite.is_group(layer)", "sprite.is_group(layer)", "Whether a layer is a group"),
     ("Layers and frames", "sprite.rename_layer(layer, name)", "sprite.rename_layer(layer, \"Name\");", "Rename a layer"),
+    ("Tags and slices", "sprite.tags", "sprite.tags", "The tags, as #{name, from, to}"),
+    ("Tags and slices", "sprite.add_tag(name, from, to)", "sprite.add_tag(\"walk\", 0, 3);", "Tag frames from…to; gives its number"),
+    ("Tags and slices", "sprite.slices", "sprite.slices", "The slices, as #{name, x, y, w, h}"),
+    ("Tags and slices", "sprite.add_slice(name, x, y, w, h)", "sprite.add_slice(\"hitbox\", 0, 0, 8, 8);", "Add a slice; gives its number"),
+    ("Tilemaps", "sprite.is_tilemap(layer)", "sprite.is_tilemap(sprite.layer)", "Whether a layer is a tilemap"),
+    ("Tilemaps", "sprite.tile_width, sprite.tile_height, sprite.tile_count", "sprite.tile_width", "On a tilemap layer: its tile size, and how many tiles its tileset has (0 is the empty one)"),
+    ("Tilemaps", "sprite.tile(col, row)", "sprite.tile(col, row)", "The tile a cell shows, or -1"),
+    ("Tilemaps", "sprite.set_tile(col, row, tile)", "sprite.set_tile(col, row, 1);", "Show a tile in a cell"),
     ("Colours", "rgb(r, g, b)", "rgb(255, 255, 255)", "An opaque colour, each 0–255"),
     ("Colours", "rgba(r, g, b, a)", "rgba(255, 255, 255, 255)", "A colour with transparency"),
     ("Colours", "colour(\"#rrggbb\")", "colour(\"#ff8800\")", "A colour from hex"),
@@ -219,33 +258,6 @@ const KEYWORDS: [&str; 22] = [
     "let", "const", "fn", "if", "else", "while", "loop", "for", "in", "return", "break",
     "continue", "true", "false", "switch", "do", "until", "throw", "try", "catch", "private",
     "this",
-];
-const GLOBALS: [&str; 4] = ["sprite", "params", "event", "CLEAR"];
-const FUNCTIONS: [&str; 24] = [
-    "get",
-    "set",
-    "pixel",
-    "fill",
-    "selected",
-    "add_layer",
-    "add_frame",
-    "duration",
-    "set_duration",
-    "layer_name",
-    "is_group",
-    "rename_layer",
-    "rgb",
-    "rgba",
-    "colour",
-    "red",
-    "green",
-    "blue",
-    "alpha",
-    "hex",
-    "mix",
-    "print",
-    "debug",
-    "len",
 ];
 
 /// Split `text` into highlighted runs (byte ranges, in order, covering it).
@@ -299,7 +311,11 @@ pub fn tokens(text: &str) -> Vec<(std::ops::Range<usize>, Tok)> {
             let word = &text[start..i];
             let t = if KEYWORDS.contains(&word) {
                 Tok::Keyword
-            } else if GLOBALS.contains(&word) || FUNCTIONS.contains(&word) {
+            } else if ["debug", "len"].contains(&word)
+                || crate::script_complete::vocabulary()
+                    .iter()
+                    .any(|c| c.name == word && c.about != "Rhai")
+            {
                 Tok::Api
             } else {
                 Tok::Plain
@@ -395,6 +411,9 @@ enum Do {
     Discard,
     Insert(&'static str),
     OpenFile,
+    Link(String),
+    Export,
+    Copy,
 }
 
 impl App {
@@ -413,12 +432,13 @@ impl App {
         }
     }
 
-    fn load_script(&mut self, d: Draft) {
+    pub(crate) fn load_script(&mut self, d: Draft) {
         let ed = &mut self.script_editor;
         ed.doc = d;
         ed.console.clear();
         ed.error_line = None;
         ed.last_run = None;
+        ed.run_base = None;
         ed.naming = None;
         ed.confirm = None;
         ed.cursor = 0;
@@ -462,7 +482,7 @@ impl App {
     }
 
     /// The param values the editor will run with, in the params' order.
-    fn editor_values(&self, info: &ScriptInfo) -> Vec<Value> {
+    pub(crate) fn editor_values(&self, info: &ScriptInfo) -> Vec<Value> {
         info.params
             .iter()
             .map(|p| {
@@ -478,7 +498,7 @@ impl App {
             .collect()
     }
 
-    fn editor_info(&self) -> ScriptInfo {
+    pub(crate) fn editor_info(&self) -> ScriptInfo {
         let d = &self.script_editor.doc;
         ScriptInfo::parse(&d.text, &d.name, ScriptSource::Text(d.text.clone()))
     }
@@ -487,17 +507,15 @@ impl App {
     pub fn run_editor_script(&mut self) {
         let info = self.editor_info();
         let label = format!("Script: {}", info.name);
-        if !self.script_editor.keep_runs {
-            if let Some((depth, last)) = self.script_editor.last_run.take() {
-                let (done, _) = self.history.labels();
-                if done.len() == depth && done.last() == Some(&last.as_str()) {
-                    self.undo();
-                }
-            }
+        if self.rerun_base().is_some() {
+            self.undo();
         }
+        self.script_editor.last_run = None;
+        let base = self.doc.clone();
         let values = self.editor_values(&info);
         let event = self.script_editor.event.clone();
         let result = self.execute_script(&info, values, &event);
+        self.script_editor.run_base = Some(base);
         let ed = &mut self.script_editor;
         ed.console.clear();
         ed.error_line = None;
@@ -532,8 +550,23 @@ impl App {
         self.script_editor.last_run = ran.then_some((depth, label));
     }
 
+    /// What running again starts from, when it isn't the document as it
+    /// is: with Keep each run off and our last run the latest step, the
+    /// document from before that run (which running again undoes).
+    pub fn rerun_base(&self) -> Option<&crate::document::Document> {
+        let ed = &self.script_editor;
+        if ed.keep_runs {
+            return None;
+        }
+        let (depth, label) = ed.last_run.as_ref()?;
+        let (done, _) = self.history.labels();
+        (done.len() == *depth && done.last() == Some(&label.as_str()))
+            .then_some(ed.run_base.as_ref())
+            .flatten()
+    }
+
     /// Save to the script's file, or ask for a name if it has none.
-    fn save_editor_script(&mut self) {
+    pub(crate) fn save_editor_script(&mut self) {
         match self.script_editor.doc.path.clone() {
             Some(p) => self.write_editor_script(p),
             None => {
@@ -543,7 +576,7 @@ impl App {
         }
     }
 
-    fn save_editor_script_as(&mut self, stem: &str) {
+    pub(crate) fn save_editor_script_as(&mut self, stem: &str) {
         let Some(dir) = self.scripts_dir() else {
             return;
         };
@@ -568,6 +601,7 @@ impl App {
         match crate::platform::write(&path, text.as_bytes()) {
             Ok(()) => {
                 ed.doc.saved = text;
+                ed.doc.origin = None;
                 ed.console
                     .push((LineKind::Note, format!("Saved {}", path.display())));
                 ed.doc.path = Some(path);
@@ -580,27 +614,38 @@ impl App {
         }
     }
 
-    fn open_script_file(&mut self) -> Option<Draft> {
+    /// Pick a `.rhai` file to open in the editor.
+    fn open_script_file(&mut self) {
+        if crate::platform::WEB {
+            return crate::platform::pick(
+                crate::platform::Purpose::ScriptEdit,
+                "Rhai script",
+                &["rhai"],
+            );
+        }
         let mut pick = crate::platform::FileDialog::new().add_filter("Rhai script", &["rhai"]);
         if let Some(dir) = self.scripts_dir().filter(|d| d.exists()) {
             pick = pick.set_directory(dir);
         }
-        let path = pick.pick_file()?;
-        let text = std::fs::read_to_string(&path).ok()?;
-        Some(Draft {
-            name: crate::files::display_name(&path),
-            path: Some(path),
-            saved: text.clone(),
-            text,
-        })
+        if let Some(path) = pick.pick_file() {
+            self.open_script_path(&path);
+        }
     }
 
     /// The editor's window, when it's open.
     pub fn script_editor_window(&mut self, ctx: &egui::Context) {
+        self.tick_script_preview(ctx);
         if !self.script_editor.open {
             return;
         }
+        self.poll_script_download(ctx);
         self.keep_script_draft(ctx.input(|i| i.time));
+        self.script_editor.param_names = self
+            .editor_info()
+            .params
+            .into_iter()
+            .map(|p| p.name)
+            .collect();
         let code_id = egui::Id::unique("script-code");
         let mut todo = Vec::new();
         if ctx.memory(|m| m.has_focus(code_id)) {
@@ -680,10 +725,12 @@ impl App {
                     ed.doc.text.insert_str(at, snippet);
                     ed.move_cursor = Some(ed.cursor + snippet.chars().count());
                 }
-                Do::OpenFile => {
-                    if let Some(d) = self.open_script_file() {
-                        self.open_script_editor(Some(d));
-                    }
+                Do::OpenFile => self.open_script_file(),
+                Do::Link(link) => self.install_from_link(&link),
+                Do::Export => self.export_editor_script(),
+                Do::Copy => {
+                    ctx.copy_text(self.script_editor.doc.text.clone());
+                    self.notify("Copied the script: paste it anywhere to share it");
                 }
             }
         }
@@ -721,6 +768,7 @@ fn toolbar(
                             path: Some(p.clone()),
                             saved: text.clone(),
                             text,
+                            origin: None,
                         }));
                     }
                     ui.close();
@@ -737,8 +785,36 @@ fn toolbar(
                     }
                 }
             });
-            if !crate::platform::WEB && ui.button(tr("Open file…")).clicked() {
+            if ui
+                .button(tr("Open file…"))
+                .on_hover_text("One of yours opens where it is; any other opens as a copy to install")
+                .clicked()
+            {
                 todo.push(Do::OpenFile);
+                ui.close();
+            }
+            if !crate::platform::WEB
+                && ui
+                    .button(tr("Install from a link…"))
+                    .on_hover_text("A raw link, a GitHub file or a gist")
+                    .clicked()
+            {
+                ed.link = Some(String::new());
+                ed.link_error = None;
+                ui.close();
+            }
+        });
+        ui.menu_button(tr("Share"), |ui| {
+            if ui
+                .button(tr("Copy script"))
+                .on_hover_text("Paste it in a chat, an issue or a gist")
+                .clicked()
+            {
+                todo.push(Do::Copy);
+                ui.close();
+            }
+            if ui.button(tr("Export…")).clicked() {
+                todo.push(Do::Export);
                 ui.close();
             }
         });
@@ -760,6 +836,14 @@ fn toolbar(
             .on_hover_text("Ctrl+Enter: run on the sprite, as one undo step");
         if run.clicked() {
             todo.push(Do::Run);
+        }
+        let mut preview = !ed.preview.off;
+        let tip = "Show what the script would do on the canvas as you edit it.\nNothing changes until you press Run";
+        if ui.checkbox(&mut preview, tr("Preview")).on_hover_text(tip).changed() {
+            ed.preview.off = !preview;
+        }
+        if ed.preview.running() {
+            ui.spinner();
         }
         ui.checkbox(&mut ed.keep_runs, tr("Keep each run"))
             .on_hover_text(
@@ -805,6 +889,49 @@ fn toolbar(
             None => {}
         }
     }
+    if let Some(link) = &mut ed.link {
+        let busy = ed.link_job.is_some();
+        let mut done = None;
+        ui.horizontal(|ui| {
+            ui.label(tr("Link"));
+            let r = ui.add_enabled(
+                !busy,
+                egui::TextEdit::singleline(link)
+                    .hint_text("https://gist.github.com/…")
+                    .desired_width(360.0),
+            );
+            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+            if busy {
+                ui.spinner();
+            } else if ui.button(tr("Get")).clicked() || (enter && !link.trim().is_empty()) {
+                done = Some(true);
+            }
+            if ui.button(tr("Cancel")).clicked() {
+                done = Some(false);
+            }
+        });
+        if let Some(e) = &ed.link_error {
+            ui.colored_label(ui.visuals().error_fg_color, e);
+        }
+        match done {
+            Some(true) => todo.push(Do::Link(link.clone())),
+            Some(false) => {
+                ed.link = None;
+                ed.link_job = None;
+                ed.link_error = None;
+            }
+            None => {}
+        }
+    }
+    if let Some(from) = &ed.doc.origin {
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            format!(
+                "From {from}. Read it through first: it only runs when you press Run (or Preview). \
+                 Save installs it, and a plugin then runs by itself."
+            ),
+        );
+    }
     if let Some(d) = &ed.confirm {
         let name = d.name.clone();
         ui.horizontal(|ui| {
@@ -844,7 +971,10 @@ fn console(ui: &mut Ui, ed: &ScriptEditor) {
                     RichText::new(format!("⚠ {at}{}", p.message)).monospace(),
                 );
             }
-            if ed.console.is_empty() && ed.problems.is_empty() {
+            if let Some(e) = &ed.preview.error {
+                ui.colored_label(warn, RichText::new(format!("Preview: {e}")).monospace());
+            }
+            if ed.console.is_empty() && ed.problems.is_empty() && ed.preview.error.is_none() {
                 ui.weak("Run the script to see what it prints here.");
             }
             for (kind, line) in &ed.console {
@@ -931,22 +1061,62 @@ fn side(
 }
 
 fn code(ui: &mut Ui, ed: &mut ScriptEditor, id: egui::Id) {
-    if let Some(at) = ed.move_cursor.take() {
+    // the suggestion list takes the keys it uses
+    if ed.suggest.is_some() && ui.memory(|m| m.has_focus(id)) {
+        let take = |k| ui.input_mut(|i| i.consume_key(Modifiers::NONE, k));
+        let s = ed.suggest.as_mut().unwrap();
+        if take(Key::ArrowDown) {
+            s.selected = (s.selected + 1) % s.items.len();
+        }
+        if take(Key::ArrowUp) {
+            s.selected = (s.selected + s.items.len() - 1) % s.items.len();
+        }
+        if take(Key::Enter) || take(Key::Tab) {
+            ed.accept = Some(s.selected);
+        }
+        if take(Key::Escape) {
+            ed.suggest = None;
+        }
+    }
+    if let Some(i) = ed.accept.take() {
+        if let Some(s) = ed.suggest.take() {
+            let (text, at) = crate::script_complete::accept(&ed.doc.text, ed.cursor, &s, i);
+            ed.doc.text = text;
+            ed.cursor = at;
+            ed.move_cursor = Some(at);
+        }
+    }
+    // focus asked for this frame arrives next frame: count it as had
+    // put the cursor where it's wanted, once the box exists, and keep
+    // asking for focus until it's had (a new window's first frame is
+    // only for measuring)
+    let focusing = ed.move_cursor.is_some();
+    if let Some(at) = ed.move_cursor {
         if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), id) {
             let c = egui::text::CCursor::new(at);
             state
                 .cursor
                 .set_char_range(Some(egui::text::CCursorRange::one(c)));
             state.store(ui.ctx(), id);
+            if ui.memory(|m| m.has_focus(id)) {
+                ed.move_cursor = None;
+            }
         }
         ui.memory_mut(|m| m.request_focus(id));
+        ui.ctx().request_repaint();
     }
     let dark = ui.visuals().dark_mode;
     let plain = ui.visuals().text_color();
     let lines = ed.doc.text.split('\n').count().max(1);
     let error = ui.visuals().error_fg_color;
     let weak = ui.visuals().weak_text_color();
-    let mark = ed.error_line.map(|n| (n, error.gamma_multiply(0.25)));
+    let marked = ed.error_line.or_else(|| {
+        ed.preview
+            .error
+            .as_deref()
+            .and_then(crate::script::error_line)
+    });
+    let mark = marked.map(|n| (n, error.gamma_multiply(0.25)));
     // no wrapping: the numbers stay beside their lines, and it scrolls
     let mut layouter = |ui: &Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
         let mut job = layout(text.as_str(), dark, plain, mark);
@@ -961,11 +1131,7 @@ fn code(ui: &mut Ui, ed: &mut ScriptEditor, id: egui::Id) {
                 // line numbers, the error's in red
                 let mut job = LayoutJob::default();
                 for n in 1..=lines {
-                    let c = if ed.error_line == Some(n) {
-                        error
-                    } else {
-                        weak
-                    };
+                    let c = if marked == Some(n) { error } else { weak };
                     let end = if n < lines { "\n" } else { "" };
                     job.append(
                         &format!("{n:>3}{end}"),
@@ -987,14 +1153,73 @@ fn code(ui: &mut Ui, ed: &mut ScriptEditor, id: egui::Id) {
                     .frame(egui::Frame::NONE)
                     .layouter(&mut layouter)
                     .show(ui);
+                let before = ed.cursor;
                 if let Some(r) = out.cursor_range {
                     ed.cursor = r.primary.index.into();
                 }
                 if out.response.changed() {
                     ed.error_line = None;
+                    ed.suggest =
+                        crate::script_complete::suggest(&ed.doc.text, ed.cursor, &ed.param_names);
+                } else if ed.cursor != before || !(ui.memory(|m| m.has_focus(id)) || focusing) {
+                    ed.suggest = None;
+                }
+                if let Some(s) = &ed.suggest {
+                    let at = egui::text::CCursor::new(ed.cursor);
+                    let pos =
+                        out.galley_pos + out.galley.pos_from_cursor(at).left_bottom().to_vec2();
+                    if let Some(i) = suggestions(ui.ctx(), pos, s) {
+                        ed.accept = Some(i);
+                        ui.memory_mut(|m| m.request_focus(id));
+                    }
                 }
             });
         });
+}
+
+/// The suggestion list under the cursor; the one clicked, if any.
+fn suggestions(
+    ctx: &egui::Context,
+    pos: egui::Pos2,
+    s: &crate::script_complete::Suggest,
+) -> Option<usize> {
+    let mut picked = None;
+    egui::Area::new(egui::Id::unique("script-suggest"))
+        .fixed_pos(pos + egui::vec2(0.0, 2.0))
+        .order(egui::Order::Foreground)
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.set_max_width(420.0);
+                egui::ScrollArea::vertical()
+                    .max_height(240.0)
+                    .show(ui, |ui| {
+                        for (i, c) in s.items.iter().enumerate() {
+                            let r = ui
+                                .horizontal(|ui| {
+                                    let r = ui.selectable_label(
+                                        i == s.selected,
+                                        RichText::new(&c.label).monospace().size(12.5),
+                                    );
+                                    ui.weak(RichText::new(&c.about).small());
+                                    r
+                                })
+                                .inner;
+                            if i == s.selected {
+                                r.scroll_to_me(None);
+                            }
+                            if r.clicked() {
+                                picked = Some(i);
+                            }
+                        }
+                    });
+                ui.weak(
+                    RichText::new("Up and Down to choose, Enter or Tab to take, Esc to close")
+                        .small(),
+                );
+            });
+        });
+    ctx.request_repaint();
+    picked
 }
 
 #[cfg(test)]
@@ -1075,7 +1300,7 @@ mod tests {
     /// Every function and property scripts can use is in the reference.
     #[test]
     fn reference_covers_the_api() {
-        let src = include_str!("script.rs");
+        let src = [include_str!("script.rs"), include_str!("script_api.rs")].concat();
         let mut names = Vec::new();
         for call in ["register_fn(", "register_get(", "register_set("] {
             for part in src.split(call).skip(1) {

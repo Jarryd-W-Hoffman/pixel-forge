@@ -280,12 +280,12 @@ impl App {
             ui.separator();
             let (a, b) = self.selected_frames();
             let tip = if a == b {
-                format!(
-                    "Tag frame {} (shift-click frame numbers to tag a range)",
-                    a + 1
+                crate::i18n::trf(
+                    "Tag frame {frame} (shift-click frame numbers to tag a range)",
+                    &[("frame", &(a + 1))],
                 )
             } else {
-                format!("Tag frames {}–{}", a + 1, b + 1)
+                crate::i18n::trf("Tag frames {from}–{to}", &[("from", &(a + 1)), ("to", &(b + 1))])
             };
             if ui.small_button(tr("New tag")).on_hover_text(tip).clicked() {
                 self.new_tag_dialog();
@@ -649,30 +649,34 @@ impl App {
             let tip = if on_tags {
                 tag_here.map(|t| {
                     let t = &self.doc.tags[t];
-                    format!(
-                        "{}: frames {}–{}, {} · click to edit",
-                        t.name,
-                        t.from + 1,
-                        t.to + 1,
-                        t.direction.label()
+                    crate::i18n::trf(
+                        "{name}: frames {from}–{to}, {direction} · click to edit",
+                        &[
+                            ("name", &t.name),
+                            ("from", &(t.from + 1)),
+                            ("to", &(t.to + 1)),
+                            ("direction", &t.direction.label()),
+                        ],
                     )
                 })
             } else if let Some(l) = layer {
                 let cel = self.doc.cel(f, l);
                 let links = self.doc.link_count(f, l);
-                let mut s = format!("{}, frame {}", self.doc.layers[l].name, f + 1);
+                let mut s = crate::i18n::trf(
+                    "{name}, frame {frame}",
+                    &[("name", &self.doc.layers[l].name), ("frame", &(f + 1))],
+                );
                 if cel.opacity < 255 {
                     s += &format!(" · {:.0}%", cel.opacity as f32 / 2.55);
                 }
                 if links > 1 {
-                    s += &format!(" · linked ×{links}");
+                    s += &crate::i18n::trf(" · linked ×{links}", &[("links", &links)]);
                 }
-                Some(s + " · right-click for more")
+                Some(s + tr(" · right-click for more"))
             } else {
-                Some(format!(
-                    "Frame {} · {} ms · shift-click to select a range",
-                    f + 1,
-                    self.doc.frames[f].delay_ms
+                Some(crate::i18n::trf(
+                    "Frame {frame} · {ms} ms · shift-click to select a range",
+                    &[("frame", &(f + 1)), ("ms", &self.doc.frames[f].delay_ms)],
                 ))
             };
             if let Some(tip) = tip {

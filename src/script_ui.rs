@@ -190,7 +190,7 @@ impl App {
                 }
                 for p in &plugins {
                     let mut on = self.plugin_on(&p.name);
-                    let mut tip = format!("Runs on: {}", p.events.join(", "));
+                    let mut tip = crate::i18n::trf("Runs on: {events}", &[("events", &p.events.join(", "))]);
                     if !p.about.is_empty() {
                         tip = format!("{}\n{tip}", p.about);
                     }

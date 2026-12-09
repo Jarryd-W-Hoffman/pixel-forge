@@ -99,10 +99,10 @@ pub fn sync_ui(
 ) -> Choice {
     ui.set_width(560.0);
     ui.heading(tr("Sync to game"));
-    ui.label(
+    ui.label(tr(
         "Every time you save, these files are exported again, so your game \
          sees the new art straight away.",
-    );
+    ));
     ui.add_space(6.0);
     let saved = app.path.is_some();
     if !saved {
@@ -161,9 +161,9 @@ pub fn sync_ui(
         if sync::godot_root(&at).is_none() {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                format!(
-                    "{} isn't inside a Godot project: there's no project.godot above it.",
-                    t.path
+                crate::i18n::trf(
+                    "{path} isn't inside a Godot project: there's no project.godot above it.",
+                    &[("path", &t.path)],
                 ),
             );
         }
@@ -176,9 +176,9 @@ pub fn sync_ui(
         if sync::unity_root(&at).is_none() {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                format!(
-                    "{} isn't in a Unity project's Assets folder: there's no Assets and ProjectSettings above it.",
-                    t.path
+                crate::i18n::trf(
+                    "{path} isn't in a Unity project's Assets folder: there's no Assets and ProjectSettings above it.",
+                    &[("path", &t.path)],
                 ),
             );
         }
@@ -191,10 +191,11 @@ pub fn sync_ui(
     .on_hover_text(tr(
         "Without saving. The game editor picks up the change when you switch to it.",
     ));
-    ui.weak(
+    ui.weak(tr(
         "Godot targets write a sprite sheet and a SpriteFrames resource with an \
          animation for each tag, for an AnimatedSprite2D.",
-    );
+    ));
+    crate::live_ui::live_ui(app, ui, exports);
     ui.add_space(8.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {

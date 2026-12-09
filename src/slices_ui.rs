@@ -170,11 +170,9 @@ impl App {
 
     /// The slice tool's options: every slice, and the picked one's details.
     pub fn slice_panel(&mut self, ui: &mut Ui) {
-        ui.weak(
-            "Drag to make a slice. Drag one to\n\
+        ui.weak(tr("Drag to make a slice. Drag one to\n\
              move it, from its bottom-right\n\
-             pixel to resize it. Del removes it.",
-        );
+             pixel to resize it. Del removes it."));
         if self.doc.slices.is_empty() {
             return;
         }

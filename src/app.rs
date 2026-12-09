@@ -38,6 +38,8 @@ pub struct App {
     /// The interface size last asked of egui, to tell a change made by
     /// Ctrl+Plus/Minus from one made in Preferences.
     pub applied_scale: f32,
+    /// The live link to running games.
+    pub live: crate::live_ui::Live,
     /// The undo history window is open.
     pub show_history: bool,
     /// Only the canvas, menus and status bar show (Tab).
@@ -225,6 +227,7 @@ impl App {
             light: Default::default(),
             applied_look: None,
             applied_scale: 1.0,
+            live: Default::default(),
             show_history: false,
             hide_panels: false,
             script_params: Default::default(),
@@ -620,8 +623,8 @@ impl App {
                             egui::Checkbox::new(&mut text, "Save as text"),
                         )
                         .on_hover_text(
-                            "Plain text with pixels as rows, so git shows which rows changed. \
-                             Off: smaller, packed files.",
+                            tr("Plain text with pixels as rows, so git shows which rows changed. \
+                             Off: smaller, packed files."),
                         )
                         .on_disabled_hover_text(
                             tr("Save the file first (Preferences sets new files' layout)"),
@@ -664,9 +667,9 @@ impl App {
                 if !crate::platform::WEB {
                     let n = self.doc.exports.targets.len();
                     let label = if n == 0 {
-                        "Sync to game…".to_string()
+                        tr("Sync to game…").to_string()
                     } else {
-                        format!("Sync to game… ({n})")
+                        crate::i18n::trf("Sync to game… ({n})", &[("n", &n)])
                     };
                     if ui
                         .button(label)
@@ -898,15 +901,16 @@ impl App {
                 });
             });
             ui.menu_button(tr("View"), |ui| {
-                let grid = format!("Pixel grid  ({})", self.keymap.label(Action::ToggleGrid));
+                let grid = format!("{}  ({})", tr("Pixel grid"), self.keymap.label(Action::ToggleGrid));
                 ui.checkbox(&mut self.show_grid, grid);
                 let history = format!(
-                    "Undo history  ({})",
+                    "{}  ({})",
+                    tr("Undo history"),
                     self.keymap.label(Action::ToggleHistory)
                 );
                 ui.checkbox(&mut self.show_history, history)
                     .on_hover_text(tr("Every step, by name: click one to go back to it"));
-                let hide = format!("Hide panels  ({})", self.keymap.label(Action::TogglePanels));
+                let hide = format!("{}  ({})", tr("Hide panels"), self.keymap.label(Action::TogglePanels));
                 ui.checkbox(&mut self.hide_panels, hide)
                     .on_hover_text(tr("Only the canvas: more room to draw"));
                 ui.checkbox(&mut self.show_slices, tr("Slices"))
@@ -1253,11 +1257,9 @@ impl App {
                 .on_hover_text(tr(
                     "Step through every ramp colour instead of primary → secondary",
                 ));
-            ui.weak(
-                "Drag across the area to fill:\n\
+            ui.weak(tr("Drag across the area to fill:\n\
                  the selection, or the region you\n\
-                 start in (as Fill would). Shift: 45°.",
-            );
+                 start in (as Fill would). Shift: 45°."));
         }
         if matches!(t, Tool::Rect | Tool::Ellipse | Tool::Polygon) {
             ui.checkbox(&mut self.opts.shape_filled, tr("Filled"));
@@ -1266,16 +1268,16 @@ impl App {
             ui.weak(tr("Shift: square / circle"));
         }
         if t == Tool::Polygon {
-            ui.weak(
+            ui.weak(tr(
                 "Click each corner. Click the first corner again, or press Enter, \
                  to finish; Escape abandons it. Shift: snap the edge to 45°.",
-            );
+            ));
         }
         if t == Tool::Curve {
-            ui.weak(
+            ui.weak(tr(
                 "Drag from start to end, then click or drag twice to bend it. \
                  Enter keeps it as it is; Escape abandons it.",
-            );
+            ));
         }
         if t == Tool::Spray {
             ui.add(egui::Slider::new(&mut self.opts.spray_radius, 1..=48).text("radius"));
@@ -1308,12 +1310,10 @@ impl App {
                 Tool::Wand => "Click a colour to select it\n(the same pixels Fill would fill).",
                 _ => "Drag a rectangle.",
             });
-            ui.weak(
-                "Shift: add, Alt: subtract.\n\
+            ui.weak(tr("Shift: add, Alt: subtract.\n\
                  Drag inside to move.\n\
                  Arrows nudge, Enter commits,\n\
-                 Del clears, Esc deselects.",
-            );
+                 Del clears, Esc deselects."));
         }
         if t == Tool::Slice {
             self.slice_panel(ui);
@@ -1369,6 +1369,10 @@ impl App {
             if let Some(s) = &self.selection {
                 ui.separator();
                 ui.monospace(format!("sel {}×{} @ {},{}", s.w, s.h, s.x, s.y));
+            }
+            if let Some(live) = self.live_status() {
+                ui.separator();
+                ui.label(RichText::new(live).color(ui.visuals().selection.bg_fill));
             }
             if let Some((msg, _)) = &self.toast {
                 ui.separator();
@@ -1449,6 +1453,7 @@ impl eframe::App for App {
         self.tick_toast(&ctx);
         self.tick_autosave(&ctx);
         self.tick_sync(&ctx);
+        self.tick_live(&ctx);
         let now = ctx.input(|i| i.time);
         self.run_queued_events();
         if let Some(wait) = self.tick_playback(now) {

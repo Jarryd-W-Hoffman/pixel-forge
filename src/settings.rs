@@ -122,6 +122,8 @@ pub struct Prefs {
     pub language: String,
     /// How big the whole interface is drawn: 1 is normal.
     pub ui_scale: f32,
+    /// Send each change to games running on this computer.
+    pub live_link: bool,
 }
 
 impl Default for Prefs {
@@ -140,6 +142,7 @@ impl Default for Prefs {
             layout: Default::default(),
             language: "en".into(),
             ui_scale: 1.0,
+            live_link: false,
         }
     }
 }

@@ -470,14 +470,18 @@ impl App {
             .to_string();
         let files = if kind.plays() {
             kind.encode(&self.doc, &anim::sequence(&self.doc, tag), sheet.scale)
-                .map(|b| (b, None))
+                .map(|b| (b, None, None))
         } else {
             let frames = anim::frames_of(&self.doc, tag);
             crate::sheet::sheet_files(&self.doc, &frames, &sheet, json, &stem, &name)
+                .map(|f| (f.png, f.json, f.normals))
         };
-        let result = files.and_then(|(bytes, data)| match &path {
+        let result = files.and_then(|(bytes, data, normals)| match &path {
             Some(p) => {
                 io::write_atomic(p, &bytes)?;
+                if let Some(n) = normals {
+                    io::write_atomic(&crate::sheet::normal_path(p), &n)?;
+                }
                 match data {
                     Some(d) => io::write_atomic(&p.with_extension("json"), &d),
                     None => Ok(()),
@@ -485,6 +489,9 @@ impl App {
             }
             None => {
                 crate::platform::download(&name, &bytes)?;
+                if let Some(n) = normals {
+                    crate::platform::download(&format!("{stem}_n.png"), &n)?;
+                }
                 match data {
                     Some(d) => crate::platform::download(&format!("{stem}.json"), &d),
                     None => Ok(()),

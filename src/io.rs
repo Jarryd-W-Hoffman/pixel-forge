@@ -133,6 +133,8 @@ struct PxfLayer {
     collapsed: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     reference: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    normal: bool,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -412,6 +414,7 @@ pub fn to_pxf_as(doc: &Document, layout: PxfLayout) -> Result<Vec<u8>, String> {
                 depth: l.depth,
                 collapsed: l.collapsed,
                 reference: l.reference,
+                normal: l.normal,
             })
             .collect(),
         frames: doc
@@ -607,6 +610,7 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
             depth: l.depth,
             collapsed: l.collapsed,
             reference: l.reference,
+            normal: l.normal,
             ..LayerInfo::new(l.name)
         });
     }

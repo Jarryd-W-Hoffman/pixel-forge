@@ -38,6 +38,7 @@ impl App {
                 Dialog::GridSettings(g) => crate::guides::grid_ui(self, ui, g, enter, esc),
                 Dialog::Ramp(o) => crate::ramp::ramp_ui(self, ui, o, enter, esc),
                 Dialog::Tween(o) => crate::tween::tween_ui(self, ui, o, enter, esc),
+                Dialog::Normals(o) => crate::normals::normals_ui(self, ui, o, enter, esc),
                 Dialog::Adjust {
                     adj,
                     target,

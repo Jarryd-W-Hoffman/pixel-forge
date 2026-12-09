@@ -347,6 +347,16 @@ pub fn sheet_json(
     })
 }
 
+/// A sheet's files, as bytes.
+pub struct SheetFiles {
+    pub png: Vec<u8>,
+    /// Its data, when asked for.
+    pub json: Option<Vec<u8>>,
+    /// The normal maps laid out the same (`name_n.png`), when the art has
+    /// any.
+    pub normals: Option<Vec<u8>>,
+}
+
 /// The sheet PNG's bytes and, with `json`, its data (`stem` names the
 /// frames, `image` is the PNG's file name).
 pub fn sheet_files(
@@ -356,7 +366,7 @@ pub fn sheet_files(
     json: bool,
     stem: &str,
     image: &str,
-) -> Result<(Vec<u8>, Option<Vec<u8>>), String> {
+) -> Result<SheetFiles, String> {
     let plan = plan(doc, frames, o);
     let (w, h, rgba) = render(&plan, o);
     let png = crate::io::encode_png(&rgba, w, h)?;
@@ -366,7 +376,34 @@ pub fn sheet_files(
     } else {
         None
     };
-    Ok((png, data))
+    let normals = if doc.has_normals() {
+        // the art's places (trimmed to the art), the normals' pixels
+        let n = doc.normals_as_art();
+        let s = o.scale.max(1);
+        let mut p = plan.clone();
+        p.pixels = frames
+            .iter()
+            .map(|&f| scaled(&n.composite(f), n.width, n.height, s))
+            .collect();
+        let (w, h, rgba) = render(&p, o);
+        Some(crate::io::encode_png(&rgba, w, h)?)
+    } else {
+        None
+    };
+    Ok(SheetFiles {
+        png,
+        json: data,
+        normals,
+    })
+}
+
+/// Where a sheet's normal map goes: `hero.png` → `hero_n.png`.
+pub fn normal_path(art: &Path) -> std::path::PathBuf {
+    let stem = art
+        .file_stem()
+        .map(|s| s.to_string_lossy())
+        .unwrap_or_default();
+    art.with_file_name(format!("{stem}_n.png"))
 }
 
 /// Write the sheet PNG, and with `json` its data file alongside
@@ -377,7 +414,7 @@ pub fn export_sheet(
     o: &SheetOptions,
     json: bool,
     path: &Path,
-) -> Result<(), String> {
+) -> Result<Vec<std::path::PathBuf>, String> {
     let stem = path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -386,17 +423,49 @@ pub fn export_sheet(
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let (png, data) = sheet_files(doc, frames, o, json, &stem, &image)?;
-    crate::io::write_atomic(path, &png)?;
-    if let Some(d) = data {
-        crate::io::write_atomic(&path.with_extension("json"), &d)?;
+    let files = sheet_files(doc, frames, o, json, &stem, &image)?;
+    crate::io::write_atomic(path, &files.png)?;
+    let mut written = vec![path.to_path_buf()];
+    if let Some(d) = files.json {
+        let p = path.with_extension("json");
+        crate::io::write_atomic(&p, &d)?;
+        written.push(p);
     }
-    Ok(())
+    if let Some(n) = files.normals {
+        let p = normal_path(path);
+        crate::io::write_atomic(&p, &n)?;
+        written.push(p);
+    }
+    Ok(written)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn normal_maps_follow_the_trimmed_art() {
+        let mut d = Document::new(6, 6);
+        d.buffer_mut(0, 0)[3 * 6 + 4] = [200, 0, 0, 255];
+        d.add_layer(1, "Normals");
+        d.layers[1].normal = true;
+        // a normal under the art, and a stray one the art trims away
+        d.buffer_mut(0, 1)[3 * 6 + 4] = crate::normals::FLAT;
+        d.buffer_mut(0, 1)[0] = [255, 128, 128, 255];
+        let o = SheetOptions {
+            trim: true,
+            ..SheetOptions::grid(1, 1)
+        };
+        let files = sheet_files(&d, &[0], &o, false, "s", "s.png").unwrap();
+        let art = image::load_from_memory(&files.png).unwrap().to_rgba8();
+        let n = image::load_from_memory(&files.normals.unwrap())
+            .unwrap()
+            .to_rgba8();
+        assert_eq!(art.dimensions(), (1, 1), "trimmed to the art");
+        assert_eq!(n.dimensions(), (1, 1));
+        assert_eq!(n.get_pixel(0, 0).0, crate::normals::FLAT);
+        assert_eq!(art.get_pixel(0, 0).0, [200, 0, 0, 255]);
+    }
 
     /// Three 4×2 frames: a dot at (1, 0), the same dot, and a bar.
     fn frames() -> Document {

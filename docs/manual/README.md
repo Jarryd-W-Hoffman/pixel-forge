@@ -28,6 +28,7 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | 🌐 | [In the browser](18-in-the-browser.md) | The WebAssembly build: opening, saving and autosave in a browser, what's desktop only, building it |
 | ✂️ | [Slices](19-slices.md) | Named regions, 9-slice centres and pivots, in the sheet JSON and as their own PNGs |
 | 📐 | [Drawing aids](20-drawing-aids.md) | Reference layers, a custom grid with snapping, rulers and guides, non-square pixels |
+| 💡 | [Normal maps and lighting](21-normal-maps-and-lighting.md) | Normal layers, generating and painting normal maps, the lighting preview, exporting `_n.png` |
 
 ## Conventions
 

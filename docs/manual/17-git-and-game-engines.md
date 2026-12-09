@@ -105,6 +105,7 @@ Choose **Add** and pick where the file goes. Each target has:
 | Kind | Writes |
 | --- | --- |
 | **Godot SpriteFrames** | A sprite sheet `name.png` and `name.tres`, a Godot 4 `SpriteFrames` with one animation per tag |
+| **Unity sprites + animations** | A sprite sheet `name.png` and its JSON in a Unity project's `Assets`, plus Pixel Forge's importer, which slices it and makes an animation clip per tag |
 | **Sprite sheet + JSON** | Every frame on one sheet, with [Aseprite-format JSON](11-exporting.md#json-data-for-game-engines) beside it, for Unity, Phaser, GameMaker and others |
 | **PNG (first frame)** | A still image |
 | **Animated GIF** | The whole animation |
@@ -138,9 +139,42 @@ In Godot:
 
 Frame timing matches Pixel Forge: a 250 ms frame lasts 2.5 times as long as a 100 ms one. To speed the whole animation up or down, change the node's **Speed Scale**, not the resource. The next sync overwrites the resource.
 
-### Unity and other engines
+Art with [normal maps](21-normal-maps-and-lighting.md) also gets `name_n.png` beside every sheet and PNG target, laid out the same.
 
-Use a **Sprite sheet + JSON** target. The JSON is in Aseprite's format, so any Aseprite sheet importer reads its frames, durations and tags. In Unity, the sheet also works as a plain texture: set **Sprite Mode** to **Multiple**, **Filter Mode** to **Point**, and slice it by cell size. The cell size is the canvas size times the scale.
+### Unity
+
+A **Unity sprites + animations** target writes into a Unity project: pick a `.png` somewhere in its `Assets` folder. Pixel Forge looks above it for the folder holding `Assets` and `ProjectSettings`, and the dialog warns if there isn't one.
+
+Each sync writes the sheet and its JSON, and makes sure **`Assets/Editor/PixelForge/PixelForgeImporter.cs`** is there and up to date. That's a small editor script (its source is in [`integrations/unity`](../../integrations/unity)). When Unity imports the sheet, it:
+
+1. sets the texture up for pixel art: **Sprite** (Multiple), **Point** filter, no compression, no mipmaps, and on the first import 16 pixels per unit (times the scale). Change pixels per unit in the Inspector and it stays;
+2. slices it into one sprite per frame, `hero_0`, `hero_1` …;
+3. gives the sprites `hero_n.png`, if there is one, as their **`_NormalMap`** secondary texture, for URP 2D lights;
+4. makes an **animation clip** per tag, `hero_walk.anim` and so on, that changes a SpriteRenderer's sprite, with each frame's own duration, in the tag's direction, looping;
+5. makes **`hero.controller`**, an animator controller with a state per clip, if there isn't one yet.
+
+```text
+on import of hero.png, with a Pixel Forge hero.json beside it:
+    texture: Sprite, Multiple, Point, uncompressed
+    sprites: one per JSON frame, its rectangle flipped (Unity counts from the bottom)
+    for each tag (or "default", every frame):
+        keys: each frame of the tag's sequence at the sum of the durations before it,
+              then the last frame again at the end, so it lasts its time
+        update hero_<tag>.anim in place (references to it keep working)
+    if there's no hero.controller: make one, a state per clip
+```
+
+In Unity:
+
+1. Add a **Sprite Renderer** and an **Animator** to a GameObject.
+2. Drag `hero.controller` onto the Animator's **Controller**. The first tag's clip plays; switch states from your scripts or with transitions in the Animator window.
+3. Edit the art in Pixel Forge and save: Unity reimports when its window comes back into focus, and the clips update.
+
+Clips are updated, not replaced, and the controller is only made once, so transitions and parameters you add to it are kept. The importer works in Unity 2021.3 and later.
+
+### Other engines
+
+Use a **Sprite sheet + JSON** target. The JSON is in Aseprite's format, so any Aseprite sheet importer reads its frames, durations and tags. The sheet also works as a plain texture, sliced by cell size: the cell size is the canvas size times the scale.
 
 ### From the command line
 

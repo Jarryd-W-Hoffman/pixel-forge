@@ -28,6 +28,7 @@ mod icons;
 mod import;
 mod io;
 mod keymap;
+mod normals;
 mod palette;
 mod panels;
 mod paths;

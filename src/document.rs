@@ -27,6 +27,9 @@ pub struct LayerInfo {
     /// A reference layer: shown under the art for tracing, but never
     /// exported or drawn on.
     pub reference: bool,
+    /// A normal map for the art (see [`crate::normals`]): lights it in the
+    /// lighting preview and game engines, but isn't part of the art.
+    pub normal: bool,
 }
 
 impl LayerInfo {
@@ -42,6 +45,7 @@ impl LayerInfo {
             depth: 0,
             collapsed: false,
             reference: false,
+            normal: false,
         }
     }
 }
@@ -423,7 +427,7 @@ impl Document {
         let mut out = TRANSPARENT;
         for (info, cel) in self.layers.iter().zip(&self.frames[frame].cels) {
             let a = mul(info.opacity, cel.opacity);
-            if info.visible && !info.reference && a > 0 {
+            if info.visible && !info.reference && !info.normal && a > 0 {
                 out = blend(out, self.images[cel.image][i], a);
             }
         }
@@ -443,7 +447,7 @@ impl Document {
         let mut out = vec![TRANSPARENT; self.len()];
         for (info, cel) in self.layers.iter().zip(&self.frames[frame].cels) {
             let a = mul(info.opacity, cel.opacity);
-            if !info.visible || info.reference || a == 0 {
+            if !info.visible || info.reference || info.normal || a == 0 {
                 continue;
             }
             for (dst, src) in out.iter_mut().zip(&self.images[cel.image]) {

@@ -263,6 +263,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     // --- rendering ------------------------------------------------------
     let ctx = ui.ctx().clone();
     let onion = app.onion && !app.playback.playing;
+    app.move_light(app.hover_px.map(|p| (p.0 as f32 + 0.5, p.1 as f32 + 0.5)));
+    if app.damage.is_some() && app.view_needs_full_redraw() {
+        app.dirty = true;
+    }
     if app.dirty || app.texture.is_none() {
         app.ref_texture = app.doc.reference_image(app.frame).map(|px| {
             let bytes: Vec<u8> = px.iter().flatten().copied().collect();
@@ -274,7 +278,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             };
             ctx.load_texture("reference", img, opts)
         });
-        let px = crate::anim::onion_composite(&app.doc, app.frame, onion, true);
+        let px = app.view_image(crate::anim::onion_composite(
+            &app.doc, app.frame, onion, true,
+        ));
         app.image_filled.clear();
         let bytes: Vec<u8> = px.iter().flatten().copied().collect();
         let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &bytes);

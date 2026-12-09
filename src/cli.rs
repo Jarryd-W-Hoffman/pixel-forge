@@ -303,7 +303,8 @@ fn write(e: &Export, doc: &Document, tag: Option<usize>, path: &Path) -> Result<
             },
             e.json,
             path,
-        ),
+        )
+        .map(|_| ()),
     }
 }
 

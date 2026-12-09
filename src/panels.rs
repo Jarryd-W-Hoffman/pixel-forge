@@ -418,6 +418,9 @@ impl App {
             if info.reference && !info.name.starts_with("Reference") {
                 label += "  (reference)";
             }
+            if info.normal && !info.name.starts_with("Normal") {
+                label += "  (normal map)";
+            }
             let colour = if shown {
                 ui.visuals().text_color()
             } else {
@@ -878,6 +881,23 @@ impl App {
                     {
                         self.layer = l;
                         self.toggle_reference();
+                        ui.close();
+                    }
+                    let label = if self.doc.layers[l].normal {
+                        "Make an ordinary layer"
+                    } else {
+                        "Make a normal map layer"
+                    };
+                    if !self.doc.layers[l].reference
+                        && ui
+                            .button(label)
+                            .on_hover_text(
+                                "A normal map lights the art in the lighting preview and in game engines; it isn't part of the art",
+                            )
+                            .clicked()
+                    {
+                        self.layer = l;
+                        self.toggle_normal_layer();
                         ui.close();
                     }
                 }

@@ -31,6 +31,8 @@ pub struct App {
     pub preview_stale: bool,
     /// The script run last, for Scripts → Repeat.
     pub last_script: Option<crate::script::ScriptInfo>,
+    /// The lighting preview's light.
+    pub light: crate::normals::Light,
     /// The param values each script (by name) last ran with.
     pub script_params: std::collections::HashMap<String, Vec<crate::script_params::Value>>,
     /// Plugins in the scripts folder; `None`: not read yet.
@@ -207,6 +209,7 @@ impl App {
             tile: 1,
             tiles_tex: None,
             last_script: None,
+            light: Default::default(),
             script_params: Default::default(),
             plugins: None,
             plugins_failed: Default::default(),
@@ -796,6 +799,13 @@ impl App {
                         }
                     }
                 });
+                if ui
+                    .button("Normal map…")
+                    .on_hover_text("Make a normal map of the art, for lighting")
+                    .clicked()
+                {
+                    self.dialog = Some(Dialog::Normals(Default::default()));
+                }
                 if ui.button("Outline…").clicked() {
                     self.dialog = Some(Dialog::Outline {
                         colour: self.primary,
@@ -879,6 +889,13 @@ impl App {
                 if ui.button("Grid settings…").clicked() {
                     self.dialog = Some(Dialog::GridSettings(self.doc.aids.grid));
                     ui.close();
+                }
+                if ui
+                    .checkbox(&mut self.light.on, "Lighting preview")
+                    .on_hover_text("Light the art with a light that follows the pointer, using its normal maps")
+                    .changed()
+                {
+                    self.dirty = true;
                 }
                 ui.checkbox(&mut self.show_rulers, "Rulers and guides")
                     .on_hover_text("Drag from a ruler to make a guide; drag it back to remove it");
@@ -1078,6 +1095,7 @@ impl App {
         });
 
         self.tileset_panel(ui);
+        self.normals_panel(ui);
         ui.add_space(10.0);
         ui.heading(self.tool.label());
         self.tool_options(ui);

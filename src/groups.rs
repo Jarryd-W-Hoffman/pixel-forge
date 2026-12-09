@@ -291,7 +291,7 @@ impl Document {
         let mut l = lo;
         while l < hi {
             let info: &LayerInfo = &self.layers[l];
-            if info.visible && !info.reference {
+            if info.visible && !info.reference && !info.normal {
                 if info.group {
                     if info.opacity > 0 {
                         let inside = self.pixel(frame, i, l + 1, ends[l], ends);

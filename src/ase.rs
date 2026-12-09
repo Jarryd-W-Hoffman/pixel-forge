@@ -38,6 +38,9 @@ const CHUNK_CEL: u16 = 0x2005;
 const CHUNK_TAGS: u16 = 0x2018;
 const CHUNK_PALETTE: u16 = 0x2019;
 const CHUNK_USER_DATA: u16 = 0x2020;
+
+/// The user-data text that marks a layer as a normal map.
+pub const NORMAL_MARK: &str = "pixel-forge:normal";
 const CHUNK_SLICE: u16 = 0x2022;
 
 /// A little-endian reader over a byte slice that fails instead of panicking.
@@ -206,6 +209,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
         // user data chunks after a tags chunk belong to each tag in turn
         let mut tag_user_data: Option<usize> = None;
         let mut slice_user_data: Option<usize> = None;
+        let mut layer_user_data: Option<usize> = None;
 
         for _ in 0..chunks {
             let start = r.pos;
@@ -253,6 +257,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                         group: ltype == 1,
                         background: lflags & 8 != 0,
                     });
+                    layer_user_data = Some(layers.len() - 1);
                 }
                 CHUNK_CEL => {
                     let layer = c.word()? as usize;
@@ -365,6 +370,12 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                     slice_user_data = slice.as_ref().map(|_| slices.len());
                     slices.extend(slice);
                 }
+                CHUNK_USER_DATA if layer_user_data.is_some() => {
+                    let i = layer_user_data.take().expect("checked");
+                    if c.dword()? & 1 != 0 && c.string()? == NORMAL_MARK {
+                        layers[i].info.normal = true;
+                    }
+                }
                 CHUNK_USER_DATA if slice_user_data.is_some() => {
                     let i = slice_user_data.take().expect("checked");
                     let uflags = c.dword()?;
@@ -445,6 +456,9 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
             }
             if kind != CHUNK_SLICE && kind != CHUNK_USER_DATA {
                 slice_user_data = None;
+            }
+            if kind != CHUNK_LAYER {
+                layer_user_data = None;
             }
             r.pos = start + size;
         }

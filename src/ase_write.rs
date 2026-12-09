@@ -132,6 +132,13 @@ pub fn to_ase(doc: &Document) -> Result<(Vec<u8>, Vec<String>), String> {
                     .zeros(3)
                     .string(&l.name);
                 chunks.push((CHUNK_LAYER, d.0));
+                if l.normal {
+                    // Aseprite has no normal maps: say so in the layer's
+                    // user data, which it keeps
+                    let mut u = Out::default();
+                    u.dword(1).string(crate::ase::NORMAL_MARK);
+                    chunks.push((CHUNK_USER_DATA, u.0));
+                }
             }
             if !doc.tags.is_empty() {
                 chunks.push(tags_chunk(doc));
@@ -303,6 +310,7 @@ mod tests {
         d.add_layer(3, "Top");
         d.layers[3].locked = true;
         d.layers[3].visible = false;
+        d.layers[3].normal = true;
         d.add_frame(1);
         d.frames[1].delay_ms = 250;
         d.link_to_previous(1, 0); // the back linked through

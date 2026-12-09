@@ -31,6 +31,7 @@ pub enum Dialog {
     GridSettings(crate::aids::Grid),
     Ramp(crate::ramp::RampOptions),
     Tween(crate::tween::TweenOptions),
+    Normals(crate::normals::NormalOptions),
     /// A colour adjustment, previewed on `original`'s copy as it changes.
     Adjust {
         adj: crate::adjust::Adjustment,

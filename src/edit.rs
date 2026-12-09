@@ -270,6 +270,7 @@ impl App {
 
     /// Diff the current layer against `before` and record it.
     pub fn push_patch(&mut self, before: &[Rgba]) {
+        self.queue_event("draw");
         if self.tileset().is_some() {
             self.push_tile_change(before);
             return;

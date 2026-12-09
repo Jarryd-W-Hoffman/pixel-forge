@@ -51,6 +51,78 @@ The comment lines at the top of a script give the name and description the menu 
 
 Without them, the menu uses the file name.
 
+## Ask for settings: params
+
+A script can ask for settings before it runs. List them under the name, one `param:` line each:
+
+```rhai
+// name: Drop shadow
+// about: Adds a "Shadow" layer with a copy of the art, moved and tinted.
+// param: dx int -8..8 = 1 ; Across
+// param: dy int -8..8 = 1 ; Down
+// param: shade colour = #00000060 ; Colour
+// param: frames choice this|all = all ; Frames
+```
+
+Running it opens a dialog with a control for each one, filled in with the values you chose last time:
+
+![The Drop shadow script's dialog: Across and Down sliders, a colour button and a Frames list, with Run, Defaults and Cancel.](images/script-params.png)
+
+The script reads them from `params`, by name: `params.dx`, `params.shade`. Each line is `name kind [range or choices] = default ; label`:
+
+| Kind | Control | In the script | Example |
+| --- | --- | --- | --- |
+| `int` | A slider (or a number box for a wide range) | A whole number | `size int 1..16 = 4` |
+| `number` | A slider | A decimal | `strength number 0..1 = 0.5` |
+| `bool` | A checkbox | `true` or `false` | `outline bool = yes` |
+| `colour` | A colour button | A colour (`#rrggbb`, `#rrggbbaa` or `0xRRGGBBAA`) | `ink colour = #3a78d0` |
+| `choice` | A list | The chosen word, as a string | `side choice left\|right = left` |
+| `text` | A text box | A string | `title text = "Hero"` |
+
+The range, default and label are all optional. A default outside the range is pulled inside it, and a missing default is 0, false, black, the first choice or empty. A line Pixel Forge can't read is shown in the dialog with the reason, and the script runs without that param.
+
+**Repeat last script** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>) runs it again with the same values, without asking.
+
+## Plugins: scripts that run by themselves
+
+Add an `on:` line and a script in your scripts folder becomes a **plugin**: instead of waiting in the menu, it runs whenever one of its events happens.
+
+```rhai
+// name: Hold new frames
+// about: Gives each new frame twice the duration of the one before it.
+// on: new-frame
+
+let f = sprite.frame;
+if f > 0 {
+    sprite.set_duration(f, sprite.duration(f - 1) * 2);
+}
+```
+
+| Event | Runs |
+| --- | --- |
+| `open` | After a file is opened |
+| `save` | Just before a file is saved, so what the plugin changes is saved too |
+| `draw` | After each change made with a drawing tool |
+| `new-frame` | After a frame is added or duplicated |
+| `new-layer` | After a layer is added |
+
+List several with commas: `// on: open, save`. The script can check which one it's running for in `event` (an empty string when you run it from the menu). Plugins run with their params' defaults, or the values you last chose for them.
+
+- **Scripts → Plugins** lists your plugins. Untick one to switch it off (remembered between sessions). Plugins aren't listed with the other scripts.
+- What a plugin changes is its own undo step. The last line it prints shows in the status bar.
+- A plugin that fails shows its error once and is switched off until you tick it again, so a broken `draw` plugin can't interrupt every stroke.
+- Plugins' own changes don't set off more events.
+
+```text
+on an event:
+    for each plugin listed for it, and switched on:
+        run it on a copy, with event = the event's name
+        if it failed:    show the error, switch it off
+        else if changed: document = copy, as one undo step
+```
+
+Two plugins to start from are in [`scripts/examples/plugins`](../../scripts/examples/plugins): **Count colours on save** (warns when the sprite uses more colours than you allow) and **Hold new frames**. Copy them into your scripts folder.
+
 ## The `sprite`
 
 Everything a script does goes through one value, `sprite`: the document, as it is when the script starts.
@@ -74,6 +146,8 @@ Everything a script does goes through one value, `sprite`: the document, as it i
 | `sprite.selected(x, y)` | Is this pixel selected? (Always true with no selection.) |
 | `sprite.add_layer(name)` | Add a layer on top; returns its number |
 | `sprite.add_frame()` | Add an empty frame at the end; returns its number |
+| `sprite.duration(frame)` | How long a frame shows, in milliseconds |
+| `sprite.set_duration(frame, ms)` | Set it (10 to 10,000) |
 | `sprite.layer_name(layer)` | A layer's name |
 | `sprite.is_group(layer)` | Whether it's a group. Groups have no pixels of their own, so `get`, `set` and `fill` stop with an error on one |
 | `sprite.rename_layer(layer, name)` | Rename a layer |
@@ -98,10 +172,11 @@ A colour is a number, `0xRRGGBBAA`: `0xff0000ff` is opaque red, and `CLEAR` (0) 
 | Example | Does |
 | --- | --- |
 | **Invert colours** | Swaps each colour for its opposite on the current layer, in the selection if any |
-| **Drop shadow** | Adds a Shadow layer with a soft copy of the art, one pixel down and right, in every frame |
+| **Drop shadow** | Adds a Shadow layer with a tinted copy of the art, moved as far as you choose, in this frame or all of them |
 | **Grayscale** | Turns every layer of the current frame grey, keeping how light each colour looks |
 | **Checkerboard** | Fills the empty pixels with an 8×8 checkerboard of the first two palette colours |
 | **Palette report** | Prints the colours the current frame uses, most used first |
+| **Noise** | Nudges pixels' brightness up and down at random, as strongly and as often as you choose, with a seed so it's repeatable |
 
 Their source is in [`scripts/examples`](../../scripts/examples).
 
@@ -113,6 +188,14 @@ Run a script on a file without opening a window, for build scripts and asset pip
 pixel-forge --script outline.rhai hero.pxf                 # saves back into hero.pxf
 pixel-forge --script grayscale.rhai hero.aseprite -o grey.png
 ```
+
+Give params with `--param NAME=VALUE` (as many as you need), in the same form as the defaults. The rest take their defaults:
+
+```sh
+pixel-forge --script drop-shadow.rhai hero.pxf --param dx=2 --param shade=#20104080
+```
+
+A param the script doesn't have, or a value that doesn't fit, stops with an error before anything runs.
 
 What the script prints goes to the terminal. If it fails, the error goes to the terminal, nothing is written, and Pixel Forge exits with status 1. The output can be a `.pxf` project, or a `.png` of the first frame. Without `-o`, only `.pxf` files are saved back in place.
 

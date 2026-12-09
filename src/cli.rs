@@ -431,6 +431,8 @@ pub struct ScriptJob {
     /// Where to write: a `.pxf` project or a `.png` of the first frame.
     /// Default: back over the input, when it's a `.pxf`.
     pub out: Option<PathBuf>,
+    /// `--param name=value`, for the script's params.
+    pub params: Vec<(String, String)>,
 }
 
 pub const SCRIPT_HELP: &str = "\
@@ -441,17 +443,28 @@ Run a script without opening a window:
   FILE                 any file Pixel Forge opens
   -o, --out PATH       write a .pxf project or a .png of the first frame
                        (default: save back over FILE, if it's a .pxf)
+  --param NAME=VALUE   set one of the script's params (repeatable); the
+                       rest take their defaults
 ";
 
 /// Parse the arguments after `--script`.
 pub fn parse_script(args: &[std::ffi::OsString]) -> Result<ScriptJob, String> {
     let mut plain = Vec::new();
     let mut out = None;
+    let mut params = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.to_str() {
             Some("-o" | "--out") => {
                 out = Some(PathBuf::from(it.next().ok_or("-o needs a path")?));
+            }
+            Some("--param") => {
+                let p = it
+                    .next()
+                    .and_then(|p| p.to_str())
+                    .ok_or("--param needs NAME=VALUE")?;
+                let (k, v) = p.split_once('=').ok_or("--param needs NAME=VALUE")?;
+                params.push((k.to_string(), v.to_string()));
             }
             Some(s) if s.starts_with('-') && s.len() > 1 => {
                 return Err(format!("unknown option {s} for --script"));
@@ -464,6 +477,7 @@ pub fn parse_script(args: &[std::ffi::OsString]) -> Result<ScriptJob, String> {
             script: script.clone(),
             input: input.clone(),
             out,
+            params,
         }),
         _ => Err("--script needs a script and one file: --script SCRIPT.rhai FILE".into()),
     }
@@ -481,7 +495,23 @@ pub fn run_script(job: &ScriptJob) -> Result<(), String> {
         None if loaded.project => job.input.clone(),
         None => return Err("give -o OUT: only .pxf files are saved back in place".into()),
     };
-    let result = crate::script::run(&source, &loaded.doc, 0, 0, None);
+    let info = crate::script::ScriptInfo::parse(
+        &source,
+        "",
+        crate::script::ScriptSource::File(job.script.clone()),
+    );
+    let mut vars = crate::script::Vars::default();
+    for (k, v) in &job.params {
+        let p = info
+            .params
+            .iter()
+            .find(|p| p.name == *k)
+            .ok_or(format!("the script has no param “{k}”"))?;
+        let value = crate::script_params::Value::parse(&p.kind, v)
+            .map_err(|e| format!("--param {k}: {e}"))?;
+        vars.params.push((k.clone(), value));
+    }
+    let result = crate::script::run_with(&source, &loaded.doc, (0, 0), None, &vars);
     let (outcome, log) = match result {
         Ok(o) => {
             let log = o.log.clone();
@@ -736,6 +766,9 @@ mod tests {
         assert_eq!(job.out, Some(PathBuf::from("b.png")));
         assert!(parse_script(&args(&["s.rhai"])).is_err());
         assert!(parse_script(&args(&["s.rhai", "a.pxf", "--frame", "2"])).is_err());
+        let job = parse_script(&args(&["s.rhai", "--param", "n=3", "a.pxf"])).unwrap();
+        assert_eq!(job.params, vec![("n".to_string(), "3".to_string())]);
+        assert!(parse_script(&args(&["s.rhai", "a.pxf", "--param", "n"])).is_err());
 
         let dir = std::env::temp_dir().join(format!("pf-cli-script-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -746,6 +779,7 @@ mod tests {
             script: script.clone(),
             input: art.clone(),
             out: None,
+            params: Vec::new(),
         };
         run_script(&job).unwrap();
         assert_eq!(
@@ -756,5 +790,22 @@ mod tests {
         std::fs::write(&script, "sprite.layer = 5;").unwrap();
         let err = run_script(&job).unwrap_err();
         assert!(err.contains("no layer 5"), "{err}");
+        // params from the command line, checked against the script's
+        std::fs::write(
+            &script,
+            "// param: g int 0..255 = 0\nsprite.fill(rgb(0, params.g, 0));",
+        )
+        .unwrap();
+        let mut job = job;
+        job.params = vec![("g".into(), "300".into())];
+        run_script(&job).unwrap();
+        assert_eq!(
+            io::load_pxf(&art).unwrap().buffer(0, 0)[0],
+            [0, 255, 0, 255]
+        );
+        job.params = vec![("nope".into(), "1".into())];
+        assert!(run_script(&job).unwrap_err().contains("no param"));
+        job.params = vec![("g".into(), "lots".into())];
+        assert!(run_script(&job).unwrap_err().contains("whole number"));
     }
 }

@@ -31,6 +31,16 @@ pub struct App {
     pub preview_stale: bool,
     /// The script run last, for Scripts → Repeat.
     pub last_script: Option<crate::script::ScriptInfo>,
+    /// The param values each script (by name) last ran with.
+    pub script_params: std::collections::HashMap<String, Vec<crate::script_params::Value>>,
+    /// Plugins in the scripts folder; `None`: not read yet.
+    pub plugins: Option<Vec<crate::script::ScriptInfo>>,
+    /// Plugins that failed this session (switched off until turned on).
+    pub plugins_failed: std::collections::HashSet<String>,
+    /// Events waiting for their plugins to run.
+    pub queued_events: Vec<&'static str>,
+    /// Plugins are running (their changes don't fire events).
+    pub firing: bool,
     /// The tile placed in tile mode (an index into the layer's tileset).
     pub tile: usize,
     /// The tileset panel's picture of the tiles, and what it was made from.
@@ -197,6 +207,11 @@ impl App {
             tile: 1,
             tiles_tex: None,
             last_script: None,
+            script_params: Default::default(),
+            plugins: None,
+            plugins_failed: Default::default(),
+            queued_events: Vec::new(),
+            firing: false,
             doc,
             frame: 0,
             layer: 0,
@@ -1362,6 +1377,7 @@ impl eframe::App for App {
         self.tick_autosave(&ctx);
         self.tick_sync(&ctx);
         let now = ctx.input(|i| i.time);
+        self.run_queued_events();
         if let Some(wait) = self.tick_playback(now) {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
         }

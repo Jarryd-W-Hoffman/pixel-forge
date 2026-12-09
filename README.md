@@ -151,9 +151,11 @@
 ### 🧩 Scripting
 
 - **Scripts in [Rhai](https://rhai.rs)** read and paint pixels, add layers and frames, and change the palette, as one undo step.
-- **A Scripts menu** of your own scripts and five examples (invert, drop shadow, grayscale, checkerboard, palette report), plus <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> to repeat the last one.
+- **A Scripts menu** of your own scripts and six examples (invert, drop shadow, grayscale, checkerboard, palette report, noise), plus <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> to repeat the last one.
+- **Script dialogs:** a script lists its settings in `// param:` lines (numbers, colours, choices, checkboxes, text) and Pixel Forge asks for them before it runs.
+- **Plugins:** a script with `// on: save` (or open, draw, new-frame, new-layer) runs by itself when that happens. Switch each one on or off in Scripts → Plugins.
 - **Sandboxed:** scripts can't touch files or the network, and runaway loops are stopped.
-- **From the command line:** `pixel-forge --script shadow.rhai hero.pxf -o hero.png` in a build pipeline.
+- **From the command line:** `pixel-forge --script shadow.rhai hero.pxf --param dx=2 -o hero.png` in a build pipeline.
 
 ### 🔀 Git and game engines
 
@@ -303,6 +305,8 @@ flowchart TD
     app --> tilemap["tilemap.rs + tilemap_ui.rs<br/>tilesets, flips, tile mode,<br/>Tiled export"]
     tilemap --> terrain["terrain.rs<br/>auto-tiling terrains"]
     app --> script["script.rs + script_ui.rs<br/>Rhai engine, sprite API,<br/>Scripts menu"]
+    script --> params["script_params.rs<br/>param: lines, dialog"]
+    script --> plugins["plugins.rs<br/>on: events, queue"]
     cli --> import
     files --> settings["settings.rs<br/>recent files, prefs,<br/>autosaves"]
     app --> tabs["tabs.rs<br/>open files, switching"]
@@ -388,8 +392,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M17 | Drawing aids: reference layers, a custom grid with snapping, rulers and guides, non-square pixels | ✅ Done |
 | M18 | Tilemaps 2: flipped and rotated tiles, and auto-tiling with terrain rules | ✅ Done |
 | M19 | Animation 2: moving several cels at once, tag repeat counts, and tweening cels with easing | ✅ Done |
-| M20 | Scripting 2: dialogs for scripts, and plugins that react to events | 🔜 Next |
-| M21 | Game engines 2: a Unity importer, and normal maps with a lighting preview | 📋 Planned |
+| M20 | Scripting 2: dialogs for scripts, and plugins that react to events | ✅ Done |
+| M21 | Game engines 2: a Unity importer, and normal maps with a lighting preview | 🔜 Next |
 | M22 | Comfort 2: an undo history panel, light and custom themes, rearrangeable panels, translations | 📋 Planned |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 

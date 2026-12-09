@@ -19,8 +19,9 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 51] = [
+pub const SCENES: [&str; 52] = [
     "workspace",
+    "script-params",
     "tween",
     "tween-dialog",
     "terrain",
@@ -460,7 +461,9 @@ pub fn scene(name: &str) -> App {
         | "pixel-shape" => App::with_document(demo_document()),
         "big-canvas" => App::with_document(big_document()),
         "tilemap" => App::with_document(tile_world()),
-        "tilemap-dialog" | "script-output" | "sync" => App::with_document(demo_document()),
+        "tilemap-dialog" | "script-output" | "script-params" | "sync" => {
+            App::with_document(demo_document())
+        }
         _ => App::with_document(Document::new(32, 32)),
     };
     match name {
@@ -755,6 +758,13 @@ pub fn scene(name: &str) -> App {
                 tile_w: 16,
                 tile_h: 16,
             });
+        }
+        "script-params" => {
+            let shadow = crate::script::examples()
+                .into_iter()
+                .find(|s| s.name == "Drop shadow")
+                .expect("built in");
+            app.run_script(&shadow);
         }
         "script-output" => {
             let report = crate::script::examples()

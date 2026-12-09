@@ -236,6 +236,26 @@ fn engine(log: Rc<RefCell<Vec<String>>>, max_operations: u64) -> Engine {
         at as INT
     });
     e.register_fn(
+        "duration",
+        |s: &mut Sprite, f: INT| -> Result<INT, Box<EvalAltResult>> {
+            let (f, _) = s.cel(f, 0)?;
+            Ok(s.0.borrow().doc.frames[f].delay_ms as INT)
+        },
+    );
+    e.register_fn(
+        "set_duration",
+        |s: &mut Sprite, f: INT, ms: INT| -> Result<(), Box<EvalAltResult>> {
+            let (f, _) = s.cel(f, 0)?;
+            let mut st = s.0.borrow_mut();
+            let ms = ms.clamp(10, 10_000) as u32;
+            if st.doc.frames[f].delay_ms != ms {
+                st.doc.frames[f].delay_ms = ms;
+                st.changed = true;
+            }
+            Ok(())
+        },
+    );
+    e.register_fn(
         "layer_name",
         |s: &mut Sprite, l: INT| -> Result<String, Box<EvalAltResult>> {
             let (_, l) = s.cel(0, l)?;
@@ -302,8 +322,17 @@ pub struct Outcome {
     pub log: Vec<String>,
 }
 
+/// What a script is given besides the sprite: its params (any it doesn't
+/// get take their defaults) and the event a plugin runs for.
+#[derive(Clone, Debug, Default)]
+pub struct Vars {
+    pub params: Vec<(String, crate::script_params::Value)>,
+    pub event: String,
+}
+
 /// Run `source` on a copy of `doc`. `frame`, `layer` and `selection` are
 /// what the script starts with as `sprite.frame` and so on.
+#[cfg(test)]
 pub fn run(
     source: &str,
     doc: &Document,
@@ -311,17 +340,36 @@ pub fn run(
     layer: usize,
     selection: Option<Sel>,
 ) -> Result<Outcome, (String, Vec<String>)> {
-    run_limited(source, doc, (frame, layer), selection, MAX_OPERATIONS)
+    run_with(source, doc, (frame, layer), selection, &Vars::default())
 }
 
-/// [`run`], stopping after `max_operations` steps.
+/// [`run`], with params and an event.
+pub fn run_with(
+    source: &str,
+    doc: &Document,
+    here: (usize, usize),
+    selection: Option<Sel>,
+    vars: &Vars,
+) -> Result<Outcome, (String, Vec<String>)> {
+    run_limited(source, doc, here, selection, vars, MAX_OPERATIONS)
+}
+
+/// [`run_with`], stopping after `max_operations` steps.
 pub fn run_limited(
     source: &str,
     doc: &Document,
     (frame, layer): (usize, usize),
     selection: Option<Sel>,
+    vars: &Vars,
     max_operations: u64,
 ) -> Result<Outcome, (String, Vec<String>)> {
+    let mut params = rhai::Map::new();
+    for p in ScriptInfo::parse(source, "", ScriptSource::Text(String::new())).params {
+        params.insert(p.name.as_str().into(), p.default.to_dynamic());
+    }
+    for (name, v) in &vars.params {
+        params.insert(name.as_str().into(), v.to_dynamic());
+    }
     let log = Rc::new(RefCell::new(Vec::new()));
     let engine = engine(log.clone(), max_operations);
     let state = Rc::new(RefCell::new(State {
@@ -334,6 +382,8 @@ pub fn run_limited(
     let mut scope = Scope::new();
     scope.push("sprite", Sprite(state.clone()));
     scope.push_constant("CLEAR", 0 as INT);
+    scope.push_constant("params", params);
+    scope.push_constant("event", vars.event.clone());
     let result = engine.run_with_scope(&mut scope, source);
     drop(scope);
     let log = log.take();
@@ -359,12 +409,18 @@ fn describe(e: &EvalAltResult) -> String {
 }
 
 /// A script file: its name and description come from comment lines at the
-/// top, `// name: …` and `// about: …`.
+/// top, `// name: …` and `// about: …`, as do its params (`// param: …`,
+/// see [`crate::script_params`]) and, for a plugin, its events (`// on: …`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScriptInfo {
     pub name: String,
     pub about: String,
     pub source: ScriptSource,
+    pub params: Vec<crate::script_params::Param>,
+    /// The events it runs on by itself (see [`crate::plugins`]).
+    pub events: Vec<String>,
+    /// Header lines it couldn't read, and why.
+    pub problems: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -380,6 +436,7 @@ impl ScriptInfo {
     pub fn parse(text: &str, fallback: &str, source: ScriptSource) -> Self {
         let mut name = fallback.to_string();
         let mut about = String::new();
+        let (mut params, mut events, mut problems) = (Vec::new(), Vec::new(), Vec::new());
         for line in text
             .lines()
             .take_while(|l| l.trim_start().starts_with("//"))
@@ -389,12 +446,28 @@ impl ScriptInfo {
                 name = v.trim().to_string();
             } else if let Some(v) = l.strip_prefix("about:") {
                 about = v.trim().to_string();
+            } else if let Some(v) = l.strip_prefix("param:") {
+                match crate::script_params::parse_param(v) {
+                    Ok(p) => params.push(p),
+                    Err(e) => problems.push(format!("param “{}”: {e}", v.trim())),
+                }
+            } else if let Some(v) = l.strip_prefix("on:") {
+                for e in v.split(',').map(str::trim).filter(|e| !e.is_empty()) {
+                    if crate::plugins::EVENTS.iter().any(|(n, _)| *n == e) {
+                        events.push(e.to_string());
+                    } else {
+                        problems.push(format!("“{e}” isn't an event"));
+                    }
+                }
             }
         }
         Self {
             name,
             about,
             source,
+            params,
+            events,
+            problems,
         }
     }
 
@@ -427,6 +500,7 @@ pub fn examples() -> Vec<ScriptInfo> {
             "palette-report",
             include_str!("../scripts/examples/palette-report.rhai"),
         ),
+        ("noise", include_str!("../scripts/examples/noise.rhai")),
     ]
     .into_iter()
     .map(|(n, t)| ScriptInfo::parse(t, n, ScriptSource::Builtin(t)))
@@ -542,15 +616,69 @@ mod tests {
     }
 
     #[test]
+    fn params_and_events_reach_the_script() {
+        let src = "// param: n int 0..9 = 4\n// param: c colour = #ff0000\nprint(`${params.n} ${hex(params.c)} [${event}]`);";
+        let out = ok(src, &doc());
+        assert_eq!(out.log, vec!["4 #ff0000ff []"], "defaults");
+        let vars = Vars {
+            params: vec![("n".into(), crate::script_params::Value::Int(7))],
+            event: "save".into(),
+        };
+        let out = run_with(src, &doc(), (0, 0), None, &vars).unwrap();
+        assert_eq!(out.log, vec!["7 #ff0000ff [save]"]);
+        let info = ScriptInfo::parse(
+            "// on: save, draw, lunch\n// param: x bogus",
+            "s",
+            ScriptSource::Text(String::new()),
+        );
+        assert_eq!(info.events, vec!["save", "draw"]);
+        assert_eq!(info.problems.len(), 2);
+    }
+
+    #[test]
+    fn frame_durations() {
+        let out = ok("sprite.set_duration(0, sprite.duration(0) * 3);", &doc());
+        assert_eq!(out.doc.unwrap().frames[0].delay_ms, 300);
+    }
+
+    #[test]
+    fn plugin_examples_parse_and_run() {
+        for (name, text) in [
+            (
+                "count",
+                include_str!("../scripts/examples/plugins/count-colours-on-save.rhai"),
+            ),
+            (
+                "hold",
+                include_str!("../scripts/examples/plugins/hold-new-frames.rhai"),
+            ),
+        ] {
+            let info = ScriptInfo::parse(text, name, ScriptSource::Text(String::new()));
+            assert!(
+                !info.events.is_empty() && info.problems.is_empty(),
+                "{name}"
+            );
+            run(text, &doc(), 0, 0, None).unwrap_or_else(|e| panic!("{name}: {}", e.0));
+        }
+    }
+
+    #[test]
     fn errors_say_where_and_loops_stop() {
         let (e, log) = run("print(\"hi\");\nsprite.layer = 7;", &doc(), 0, 0, None)
             .err()
             .unwrap();
         assert!(e.contains("no layer 7") && e.contains("line 2"), "{e}");
         assert_eq!(log, ["hi"], "output before the error is kept");
-        let (e, _) = run_limited("let x = 0; loop { x += 1; }", &doc(), (0, 0), None, 10_000)
-            .err()
-            .unwrap();
+        let (e, _) = run_limited(
+            "let x = 0; loop { x += 1; }",
+            &doc(),
+            (0, 0),
+            None,
+            &Vars::default(),
+            10_000,
+        )
+        .err()
+        .unwrap();
         assert!(e.contains("ran too long"), "{e}");
         let (e, _) = run("let = ;", &doc(), 0, 0, None).err().unwrap();
         assert!(e.contains("line 1"), "{e}");
@@ -559,7 +687,7 @@ mod tests {
     #[test]
     fn examples_parse_and_run() {
         let ex = examples();
-        assert_eq!(ex.len(), 5);
+        assert_eq!(ex.len(), 6);
         for s in &ex {
             assert!(!s.about.is_empty(), "{} needs an about line", s.name);
             let text = s.text().unwrap();

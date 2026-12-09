@@ -148,6 +148,9 @@ pub struct Settings {
     /// `"undo": ["Ctrl+Z"]`. An empty list means no shortcut.
     #[serde(default)]
     pub keys: std::collections::BTreeMap<String, Vec<String>>,
+    /// Plugins (by name) you've switched off.
+    #[serde(default)]
+    pub plugins_off: Vec<String>,
 }
 
 impl Settings {

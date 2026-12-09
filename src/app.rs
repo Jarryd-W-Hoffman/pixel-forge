@@ -84,6 +84,10 @@ pub struct App {
     pub rng: u64,
     /// The tool each tool-strip button shows: its group's last used.
     pub group_tool: [Tool; crate::tools::GROUPS.len()],
+    /// How tile mode places tiles: flipped or turned.
+    pub tile_orient: crate::tilemap::Orient,
+    /// Tile mode paints this terrain of the tileset (auto-tiling).
+    pub terrain: Option<usize>,
     /// The ink of the stroke being drawn (the eraser's is always Simple).
     pub stroke_ink: Ink,
     /// The stroke paints a custom brush's own colours.
@@ -218,6 +222,8 @@ impl App {
             selection: None,
             floating: None,
             path_draft: None,
+            tile_orient: 0,
+            terrain: None,
             rng: 0x9e37_79b9_7f4a_7c15,
             group_tool: crate::tools::GROUPS.map(|g| g[0]),
             stroke_ink: Ink::Simple,
@@ -469,6 +475,9 @@ impl App {
             Action::FitWindow => self.view.fit_pending = true,
             Action::ToggleGrid => self.show_grid = !self.show_grid,
             Action::RepeatScript => self.repeat_script(),
+            Action::TileFlipH => self.turn_tile(crate::tilemap::FLIP_H),
+            Action::TileFlipV => self.turn_tile(crate::tilemap::FLIP_V),
+            Action::TileTurn => self.turn_tile(crate::tilemap::ROTATE),
         }
     }
 

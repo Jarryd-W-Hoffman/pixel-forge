@@ -38,6 +38,9 @@ pub enum Action {
     FitWindow,
     ToggleGrid,
     RepeatScript,
+    TileFlipH,
+    TileFlipV,
+    TileTurn,
 }
 
 impl Action {
@@ -75,6 +78,9 @@ impl Action {
             FitWindow,
             ToggleGrid,
             RepeatScript,
+            TileFlipH,
+            TileFlipV,
+            TileTurn,
         ]);
         v
     }
@@ -93,6 +99,7 @@ impl Action {
             PrevFrame | NextFrame | PlayPause => "Animation",
             FitWindow | ToggleGrid => "View",
             RepeatScript => "Scripts",
+            TileFlipH | TileFlipV | TileTurn => "Tilemaps",
         }
     }
 
@@ -128,6 +135,9 @@ impl Action {
             FitWindow => "fit-window",
             ToggleGrid => "toggle-grid",
             RepeatScript => "repeat-script",
+            TileFlipH => "tile-flip-h",
+            TileFlipV => "tile-flip-v",
+            TileTurn => "tile-turn",
         }
         .into()
     }
@@ -163,6 +173,9 @@ impl Action {
             FitWindow => "Fit to window",
             ToggleGrid => "Pixel grid on / off",
             RepeatScript => "Repeat the last script",
+            TileFlipH => "Flip the tile to place left-right",
+            TileFlipV => "Flip the tile to place top-bottom",
+            TileTurn => "Turn the tile to place a quarter",
         }
         .into()
     }
@@ -201,6 +214,9 @@ impl Action {
             FitWindow => vec![plain(Key::Num0)],
             ToggleGrid => vec![Binding::Text('#')],
             RepeatScript => vec![ctrl_shift(Key::R)],
+            TileFlipH => vec![Binding::key(Key::H, false, true, false)],
+            TileFlipV => vec![Binding::key(Key::V, false, true, false)],
+            TileTurn => vec![Binding::key(Key::T, false, true, false)],
         }
     }
 }

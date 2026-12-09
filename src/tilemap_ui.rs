@@ -22,6 +22,9 @@ impl App {
 
     /// Put tile `tile` in the cell under `p`.
     pub fn place_tile(&mut self, p: Point, tile: usize) {
+        if let Some(t) = self.active_terrain() {
+            return self.paint_terrain(p, t, tile == 0);
+        }
         let (w, h) = (self.doc.width, self.doc.height);
         let p = self.tiled.wrap(p, w, h);
         let Some(ts) = self.tileset() else {
@@ -30,13 +33,10 @@ impl App {
         if !self.doc.in_bounds(p.0, p.1) {
             return;
         }
-        let Some(px) = ts.tiles.get(tile).cloned() else {
+        let Some(px) = ts.tiles.get(tile).map(|t| ts.orient(t, self.tile_orient)) else {
             return;
         };
-        let geo = Tileset {
-            tiles: Vec::new(),
-            ..*ts
-        };
+        let geo = Tileset::new(ts.tile_w, ts.tile_h);
         let cell = geo.cell_at(p.0, p.1);
         let (frame, layer) = (self.frame, self.layer);
         let buf = self.doc.buffer_mut(frame, layer);
@@ -51,7 +51,8 @@ impl App {
         self.damage_px((x1 as i32, y1 as i32));
     }
 
-    /// The eyedropper in tile mode: pick the tile under `p`.
+    /// The eyedropper in tile mode: pick the tile under `p`, and how it's
+    /// turned.
     pub fn pick_tile(&mut self, p: Point) {
         let (w, h) = (self.doc.width, self.doc.height);
         let p = self.tiled.wrap(p, w, h);
@@ -61,9 +62,9 @@ impl App {
         if !self.doc.in_bounds(p.0, p.1) {
             return;
         }
-        let cell = ts.read_cell(self.layer_buf(), w, h, ts.cell_at(p.0, p.1));
-        if let Some(k) = ts.tiles.iter().position(|t| *t == cell) {
+        if let Some((k, o)) = ts.cell_tile(self.layer_buf(), w, h, ts.cell_at(p.0, p.1)) {
             self.tile = k;
+            self.tile_orient = o;
         }
     }
 
@@ -137,6 +138,12 @@ impl App {
             };
             let mut used = vec![false; ts.tiles.len()];
             used[0] = true;
+            // terrain tiles are kept for painting with
+            for t in &ts.terrains {
+                for &k in &t.tiles {
+                    used[k] = true;
+                }
+            }
             for i in images {
                 for k in ts.map(&d.images[i], w, h).into_iter().flatten() {
                     used[k] = true;
@@ -144,6 +151,20 @@ impl App {
             }
             let ts = d.layers[layer].tileset.as_mut().expect("checked");
             let before = ts.tiles.len();
+            // where each kept tile ends up
+            let mut new_index = vec![0; used.len()];
+            let mut next = 0;
+            for (k, &u) in used.iter().enumerate() {
+                if u {
+                    new_index[k] = next;
+                    next += 1;
+                }
+            }
+            for t in &mut ts.terrains {
+                for k in &mut t.tiles {
+                    *k = new_index[*k];
+                }
+            }
             let mut k = 0;
             ts.tiles.retain(|_| {
                 k += 1;
@@ -284,6 +305,8 @@ impl App {
                     });
                 }
             });
+        ui.add_space(6.0);
+        self.terrain_panel(ui, tex, ATLAS_COLUMNS, rows);
     }
 }
 

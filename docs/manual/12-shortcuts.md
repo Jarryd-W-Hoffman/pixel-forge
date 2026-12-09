@@ -75,6 +75,14 @@ Tools that share a button in the tool strip: right-click the button for the othe
 | <kbd>P</kbd> | Play or pause |
 | <kbd>,</kbd> / <kbd>.</kbd> | Previous / next frame (wraps around) |
 
+## Tilemaps
+
+| Shortcut | Does |
+| --- | --- |
+| <kbd>Shift</kbd>+<kbd>H</kbd> | Flip the tile to place left-right |
+| <kbd>Shift</kbd>+<kbd>V</kbd> | Flip it top-bottom |
+| <kbd>Shift</kbd>+<kbd>T</kbd> | Turn it a quarter clockwise |
+
 ## View
 
 | Shortcut | Does |

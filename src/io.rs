@@ -139,6 +139,18 @@ struct PxfTileset {
     tile_h: u32,
     /// Tiles 1, 2, 3 …, each base64 RGBA (tile 0, the empty tile, is implied).
     tiles: Vec<PxfImage>,
+    /// Cells may show tiles flipped or turned.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    flips: bool,
+    /// Auto-tiling sets: a name and 16 tile numbers (by neighbour mask).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    terrains: Vec<PxfTerrain>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PxfTerrain {
+    name: String,
+    tiles: Vec<usize>,
 }
 
 /// One image: base64 RGBA (packed) or rows of pixel codes (text).
@@ -376,6 +388,15 @@ pub fn to_pxf_as(doc: &Document, layout: PxfLayout) -> Result<Vec<u8>, String> {
                     tile_w: t.tile_w,
                     tile_h: t.tile_h,
                     tiles: t.tiles.iter().skip(1).map(|p| image(p, t.tile_w)).collect(),
+                    flips: t.flips,
+                    terrains: t
+                        .terrains
+                        .iter()
+                        .map(|tr| PxfTerrain {
+                            name: tr.name.clone(),
+                            tiles: tr.tiles.to_vec(),
+                        })
+                        .collect(),
                 }),
                 blend: match l.blend {
                     crate::blend::BlendMode::Normal => String::new(),
@@ -539,6 +560,18 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
                         key.as_ref(),
                         &format!("layer {}, tile {}", li + 1, k + 1),
                     )?);
+                }
+                set.flips = t.flips;
+                for tr in t.terrains {
+                    let mut tiles = [0; 16];
+                    for (m, &k) in tr.tiles.iter().take(16).enumerate() {
+                        // a tile number past the end means "not assigned"
+                        tiles[m] = if k < set.tiles.len() { k } else { 0 };
+                    }
+                    set.terrains.push(crate::tilemap::Terrain {
+                        name: tr.name,
+                        tiles,
+                    });
                 }
                 Some(set)
             }

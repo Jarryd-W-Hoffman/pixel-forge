@@ -46,6 +46,7 @@ mod strokes;
 mod sync;
 mod sync_ui;
 mod tabs;
+mod terrain;
 mod tilemap;
 mod tilemap_ui;
 mod timeline;

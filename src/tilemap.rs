@@ -18,6 +18,63 @@ pub struct Tileset {
     pub tile_h: u32,
     /// `tiles[0]` is the empty tile; the rest are all different.
     pub tiles: Vec<Vec<Rgba>>,
+    /// A cell showing a tile flipped or rotated counts as that tile (and
+    /// editing the tile changes those cells too, flipped to match).
+    pub flips: bool,
+    /// Auto-tiling sets.
+    pub terrains: Vec<Terrain>,
+}
+
+/// How a cell shows its tile, as Tiled's flags: `FLIP_D` (swap x and y)
+/// first, then `FLIP_H`, then `FLIP_V`. `0` is as drawn.
+pub type Orient = u8;
+pub const FLIP_H: Orient = 1;
+pub const FLIP_V: Orient = 2;
+pub const FLIP_D: Orient = 4;
+
+/// An auto-tiling set: a tile for each way a cell can join its four
+/// neighbours. `tiles[mask]`, where the mask has 1 for a neighbour above,
+/// 2 right, 4 below and 8 left that's the same terrain. 0: not assigned.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Terrain {
+    pub name: String,
+    pub tiles: [usize; 16],
+}
+
+pub const N: u8 = 1;
+pub const E: u8 = 2;
+pub const S: u8 = 4;
+pub const W: u8 = 8;
+
+impl Terrain {
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            tiles: [0; 16],
+        }
+    }
+
+    pub fn contains(&self, tile: usize) -> bool {
+        tile != 0 && self.tiles.contains(&tile)
+    }
+
+    /// The tile for `mask`, or the assigned one sharing the most sides
+    /// with it; `None` when nothing is assigned.
+    pub fn pick(&self, mask: u8) -> Option<usize> {
+        if self.tiles[mask as usize] != 0 {
+            return Some(self.tiles[mask as usize]);
+        }
+        (0..16u8)
+            .filter(|&m| self.tiles[m as usize] != 0)
+            .max_by_key(|&m| {
+                (
+                    (!(m ^ mask) & 15).count_ones(),
+                    (m & mask).count_ones(),
+                    15 - m,
+                )
+            })
+            .map(|m| self.tiles[m as usize])
+    }
 }
 
 impl Tileset {
@@ -28,6 +85,8 @@ impl Tileset {
             tile_w,
             tile_h,
             tiles: vec![vec![TRANSPARENT; (tile_w * tile_h) as usize]],
+            flips: false,
+            terrains: Vec::new(),
         }
     }
 
@@ -76,42 +135,106 @@ impl Tileset {
         }
     }
 
-    fn lookup(&self) -> HashMap<&[Rgba], usize> {
+    /// The orientations cells may show tiles in.
+    pub fn orients(&self) -> Vec<Orient> {
+        match (self.flips, self.tile_w == self.tile_h) {
+            (false, _) => vec![0],
+            (true, true) => (0..8).collect(),
+            // swapping x and y needs square tiles
+            (true, false) => vec![0, FLIP_H, FLIP_V, FLIP_H | FLIP_V],
+        }
+    }
+
+    /// `px` (a tile) as a cell showing it with orientation `o` looks.
+    pub fn orient(&self, px: &[Rgba], o: Orient) -> Vec<Rgba> {
+        orient(px, self.tile_w, self.tile_h, o)
+    }
+
+    /// The tile a cell showing `px` with orientation `o` is showing.
+    pub fn unorient(&self, px: &[Rgba], o: Orient) -> Vec<Rgba> {
+        // each flip undoes itself: undo them in reverse order
+        let (w, h) = (self.tile_w, self.tile_h);
+        let mut out = px.to_vec();
+        if o & FLIP_V != 0 {
+            out = orient(&out, w, h, FLIP_V);
+        }
+        if o & FLIP_H != 0 {
+            out = orient(&out, w, h, FLIP_H);
+        }
+        if o & FLIP_D != 0 {
+            out = orient(&out, w, h, FLIP_D);
+        }
+        out
+    }
+
+    /// Every tile in every orientation it may show in → (tile, orientation).
+    /// The lowest tile, then the plainest orientation, wins.
+    fn lookup(&self) -> HashMap<Vec<Rgba>, (usize, Orient)> {
         let mut map = HashMap::new();
-        // the first of any duplicates wins, so the empty tile is always 0
+        for o in self.orients() {
+            for (i, t) in self.tiles.iter().enumerate() {
+                map.entry(self.orient(t, o)).or_insert((i, o));
+            }
+        }
+        // a plain match beats a flipped one of a lower tile
         for (i, t) in self.tiles.iter().enumerate().rev() {
-            map.insert(t.as_slice(), i);
+            let e = map.get(t).copied();
+            if e.is_none_or(|(_, o)| o != 0) {
+                map.insert(t.clone(), (i, 0));
+            }
         }
         map
+    }
+
+    /// Which tile each cell of `img` shows, and how, row by row (`None`
+    /// for a cell that isn't in the tileset yet).
+    pub fn map_oriented(&self, img: &[Rgba], w: u32, h: u32) -> Vec<Option<(usize, Orient)>> {
+        let lookup = self.lookup();
+        let (cols, rows) = self.grid(w, h);
+        (0..rows)
+            .flat_map(|cy| (0..cols).map(move |cx| (cx, cy)))
+            .map(|c| lookup.get(&self.read_cell(img, w, h, c)).copied())
+            .collect()
     }
 
     /// Which tile each cell of `img` shows, row by row (`None` for a cell
     /// that isn't in the tileset yet).
     pub fn map(&self, img: &[Rgba], w: u32, h: u32) -> Vec<Option<usize>> {
-        let lookup = self.lookup();
-        let (cols, rows) = self.grid(w, h);
-        (0..rows)
-            .flat_map(|cy| (0..cols).map(move |cx| (cx, cy)))
-            .map(|c| lookup.get(self.read_cell(img, w, h, c).as_slice()).copied())
+        self.map_oriented(img, w, h)
+            .into_iter()
+            .map(|c| c.map(|(k, _)| k))
             .collect()
+    }
+
+    /// The tile (and orientation) cell `c` of `img` shows.
+    pub fn cell_tile(
+        &self,
+        img: &[Rgba],
+        w: u32,
+        h: u32,
+        c: (u32, u32),
+    ) -> Option<(usize, Orient)> {
+        let px = self.read_cell(img, w, h, c);
+        self.orients().into_iter().find_map(|o| {
+            let plain = self.unorient(&px, o);
+            self.tiles.iter().position(|t| *t == plain).map(|k| (k, o))
+        })
     }
 
     /// Add every cell of `img` that isn't in the tileset as a new tile.
     /// Returns how many were added.
     pub fn absorb(&mut self, img: &[Rgba], w: u32, h: u32) -> usize {
         let (cols, rows) = self.grid(w, h);
-        let mut known: HashMap<Vec<Rgba>, usize> = self
-            .tiles
-            .iter()
-            .enumerate()
-            .map(|(i, t)| (t.clone(), i))
-            .collect();
+        let mut known = self.lookup();
         let before = self.tiles.len();
         for cy in 0..rows {
             for cx in 0..cols {
                 let cell = self.read_cell(img, w, h, (cx, cy));
                 if !known.contains_key(&cell) {
-                    known.insert(cell.clone(), self.tiles.len());
+                    let k = self.tiles.len();
+                    for o in self.orients() {
+                        known.entry(self.orient(&cell, o)).or_insert((k, o));
+                    }
                     self.tiles.push(cell);
                 }
             }
@@ -156,7 +279,10 @@ impl Document {
     /// Make `layer` a tilemap layer, its tileset made of the tiles its
     /// pixels already have.
     pub fn make_tilemap(&mut self, layer: usize, tile_w: u32, tile_h: u32) -> usize {
-        self.layers[layer].tileset = Some(Tileset::new(tile_w, tile_h));
+        self.layers[layer].tileset = Some(Tileset {
+            flips: true,
+            ..Tileset::new(tile_w, tile_h)
+        });
         self.absorb_tiles(layer)
     }
 
@@ -184,12 +310,13 @@ impl Document {
         let (cols, rows) = ts.grid(w, h);
         // (tile index, its new pixels) for each tile that was drawn on
         let mut changed: Vec<(usize, Vec<Rgba>)> = Vec::new();
-        let old_map = ts.map(before, w, h);
+        let old_map = ts.map_oriented(before, w, h);
         for cy in 0..rows {
             for cx in 0..cols {
                 let c = (cx, cy);
-                let now = ts.read_cell(&self.images[image], w, h, c);
-                let k = old_map[(cy * cols + cx) as usize].unwrap_or(0);
+                let (k, o) = old_map[(cy * cols + cx) as usize].unwrap_or((0, 0));
+                // what the tile itself is now, undoing the cell's flips
+                let now = ts.unorient(&ts.read_cell(&self.images[image], w, h, c), o);
                 if k > 0 && now != ts.tiles[k] && !changed.iter().any(|(j, _)| *j == k) {
                     changed.push((k, now));
                 }
@@ -204,12 +331,13 @@ impl Document {
             let map = if img == image {
                 old_map.clone()
             } else {
-                ts.map(&self.images[img], w, h)
+                ts.map_oriented(&self.images[img], w, h)
             };
-            for (n, k) in map.iter().enumerate() {
-                if let Some((_, px)) = changed.iter().find(|(j, _)| Some(*j) == *k) {
+            for (n, cell) in map.iter().enumerate() {
+                let Some((k, o)) = *cell else { continue };
+                if let Some((_, px)) = changed.iter().find(|(j, _)| *j == k) {
                     let c = (n as u32 % cols, n as u32 / cols);
-                    ts.write_cell(&mut self.images[img], w, h, c, px);
+                    ts.write_cell(&mut self.images[img], w, h, c, &ts.orient(px, o));
                 }
             }
         }
@@ -219,6 +347,44 @@ impl Document {
         }
     }
 }
+
+/// `px` (`w`×`h`) shown with orientation `o`: swap x and y (square tiles
+/// only), then mirror left-right, then top-bottom.
+pub fn orient(px: &[Rgba], w: u32, h: u32, o: Orient) -> Vec<Rgba> {
+    let (w, h) = (w as usize, h as usize);
+    let mut out = px.to_vec();
+    if o & FLIP_D != 0 && w == h {
+        for y in 0..h {
+            for x in 0..w {
+                out[y * w + x] = px[x * w + y];
+            }
+        }
+    }
+    if o & FLIP_H != 0 {
+        for row in out.chunks_mut(w) {
+            row.reverse();
+        }
+    }
+    if o & FLIP_V != 0 {
+        let rows: Vec<Vec<Rgba>> = out.chunks(w).rev().map(|r| r.to_vec()).collect();
+        out = rows.concat();
+    }
+    out
+}
+
+/// The orientation that shows what `o` shows, then changed by `step`
+/// (`FLIP_H`, `FLIP_V`, or `FLIP_D | FLIP_H` for a quarter turn
+/// clockwise), found by trying each on a pattern with no symmetry.
+pub fn then(o: Orient, step: Orient) -> Orient {
+    let pattern: Vec<Rgba> = (0..9u8).map(|i| [i, 0, 0, 255]).collect();
+    let want = orient(&orient(&pattern, 3, 3, o), 3, 3, step);
+    (0..8)
+        .find(|&c| orient(&pattern, 3, 3, c) == want)
+        .expect("the 8 orientations are closed")
+}
+
+/// A quarter turn clockwise, as a `then` step.
+pub const ROTATE: Orient = FLIP_D | FLIP_H;
 
 /// A tileset image to write beside an exported map.
 pub struct SheetFile {
@@ -253,11 +419,24 @@ pub fn tiled_map(doc: &Document, frame: usize, stem: &str) -> (serde_json::Value
         let info = &doc.layers[l];
         let ts = info.tileset.as_ref().expect("filtered");
         let (lc, lr) = ts.grid(doc.width, doc.height);
-        let data: Vec<usize> = ts
-            .map(doc.buffer(frame, l), doc.width, doc.height)
+        // Tiled keeps a cell's flips in the top bits of its tile number
+        let data: Vec<u64> = ts
+            .map_oriented(doc.buffer(frame, l), doc.width, doc.height)
             .into_iter()
             .map(|k| match k {
-                Some(k) if k > 0 => firstgid + k - 1,
+                Some((k, o)) if k > 0 => {
+                    let mut gid = (firstgid + k - 1) as u64;
+                    if o & FLIP_H != 0 {
+                        gid |= 0x8000_0000;
+                    }
+                    if o & FLIP_V != 0 {
+                        gid |= 0x4000_0000;
+                    }
+                    if o & FLIP_D != 0 {
+                        gid |= 0x2000_0000;
+                    }
+                    gid
+                }
                 _ => 0,
             })
             .collect();
@@ -283,6 +462,21 @@ pub fn tiled_map(doc: &Document, frame: usize, stem: &str) -> (serde_json::Value
             "tilecount": count,
             "columns": width / ts.tile_w,
             "margin": 0, "spacing": 0,
+            "wangsets": ts.terrains.iter().map(|t| json!({
+                "name": t.name,
+                "type": "edge",
+                "tile": -1,
+                "colors": [{"name": t.name, "color": "#3c9ee6", "tile": -1, "probability": 1}],
+                // edges clockwise from the top, corners between: 1 where
+                // the edge joins the terrain
+                "wangtiles": (0..16u8).filter(|&m| t.tiles[m as usize] != 0).map(|m| {
+                    let e = |b: u8| u8::from(m & b != 0);
+                    json!({
+                        "tileid": t.tiles[m as usize] - 1,
+                        "wangid": [e(N), 0, e(E), 0, e(S), 0, e(W), 0],
+                    })
+                }).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
         }));
         sheets.push(SheetFile {
             name,

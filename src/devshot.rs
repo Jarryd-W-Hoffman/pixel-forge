@@ -19,7 +19,7 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 40] = [
+pub const SCENES: [&str; 41] = [
     "workspace",
     "zoomed-out",
     "brushes",
@@ -35,6 +35,7 @@ pub const SCENES: [&str; 40] = [
     "unsaved-dialog",
     "recover-dialog",
     "layers",
+    "groups",
     "animation",
     "export-dialog",
     "about",
@@ -259,6 +260,47 @@ fn layered(app: &mut App) {
     app.tool = Tool::Pencil;
 }
 
+/// Groups and blend modes: a slime in a "Character" group with a Multiply
+/// shading layer, a "Lights" group with a Screen glow, and a folded,
+/// hidden "Sketches" group.
+fn grouped(app: &mut App) {
+    use crate::blend::BlendMode;
+    app.rename_layer(0, "Background");
+    use_tool(app, Tool::Fill, rgb(0x2a3a5a));
+    gesture(app, &[(0, 0)]);
+    app.add_layer();
+    app.rename_layer(1, "Body");
+    app.opts.shape_filled = true;
+    use_tool(app, Tool::Ellipse, rgb(0x5cbf4a));
+    gesture(app, &[(7, 12), (24, 27)]);
+    app.group_layer(); // 1 Character, 2 Body
+    app.rename_layer(1, "Character");
+    app.set_layer(2);
+    app.add_layer(); // 3 Shading
+    app.rename_layer(3, "Shading");
+    use_tool(app, Tool::Ellipse, rgb(0x8070c0));
+    gesture(app, &[(14, 19), (22, 26)]);
+    app.set_blend(3, BlendMode::Multiply);
+    app.set_layer(1);
+    app.new_group(); // 4 Lights
+    app.rename_layer(4, "Lights");
+    app.add_layer(); // 5 Glow
+    app.rename_layer(5, "Glow");
+    use_tool(app, Tool::Ellipse, rgb(0x806020));
+    gesture(app, &[(4, 6), (17, 19)]);
+    app.set_blend(5, BlendMode::Screen);
+    app.set_opacity(5, 200);
+    app.set_layer(4);
+    app.new_group(); // 6 Sketches
+    app.rename_layer(6, "Sketches");
+    app.add_layer(); // 7
+    app.rename_layer(7, "Rough");
+    app.toggle_visible(6);
+    app.toggle_collapsed(6);
+    app.set_layer(3);
+    app.tool = Tool::Pencil;
+}
+
 /// A six-frame bouncing ball, with a squash where it lands: the ball on
 /// its own layer, the ground drawn once and linked through every frame,
 /// and tags for the fall, the landing and the rise.
@@ -324,6 +366,7 @@ pub fn scene(name: &str) -> App {
     };
     match name {
         "layers" => layered(&mut app),
+        "groups" => grouped(&mut app),
         "animation" | "export-dialog" | "tag-dialog" | "preview" | "import-sheet" => {
             bouncing(&mut app)
         }

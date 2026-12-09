@@ -1151,7 +1151,7 @@ impl eframe::App for App {
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         egui::Panel::bottom("timeline")
             .resizable(true)
-            .default_size(190.0)
+            .default_size(240.0)
             .min_size(120.0)
             .show(ui, |ui| self.timeline(ui));
         egui::Panel::left("tools")

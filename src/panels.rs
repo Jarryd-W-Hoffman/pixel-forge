@@ -352,8 +352,9 @@ impl App {
                 }
             }
             // name, indented by depth, with a fold triangle for groups
-            let indent = info.depth as f32 * 12.0;
-            let mut name_left = r.left() + 2.0 + 2.0 * CELL + 4.0 + indent;
+            // every row keeps the triangle's slot, so names line up by depth
+            let indent = info.depth as f32 * 14.0;
+            let name_left = r.left() + 2.0 + 2.0 * CELL + 4.0 + indent;
             if info.group {
                 let t = Rect::from_min_size(Pos2::new(name_left - 2.0, top), Vec2::splat(CELL));
                 let resp = ui.interact(t, ui.scope_id().with(("fold", layer)), Sense::click());
@@ -380,9 +381,8 @@ impl App {
                 if resp.on_hover_text("Fold or unfold the group").clicked() {
                     self.toggle_collapsed(layer);
                 }
-                name_left += CELL;
             }
-            let name_rect = Rect::from_min_max(Pos2::new(name_left, top), r.max);
+            let name_rect = Rect::from_min_max(Pos2::new(name_left + CELL, top), r.max);
             if let Some((i, text)) = &mut self.renaming {
                 if *i == layer {
                     let edit = ui.put(

@@ -97,6 +97,7 @@
 - **Tiled preview** for seamless textures: the canvas repeats around itself, and painting wraps across the edges.
 - **Crisp zoom** from 6.25% to 128×, centred on the pointer. You can pan with the middle button, <kbd>Space</kbd>+drag or the hand tool.
 - **A pixel grid** that appears once pixels are big enough to need it, plus a checkerboard that shows transparency.
+- **Drawing aids:** reference layers (shown under the art, never exported), a custom grid with snapping, rulers and draggable guides, and 2:1 or 1:2 pixels.
 - **A status bar** with the pixel under the pointer, its exact colour, the canvas size, the zoom and the selection.
 
 ### 💾 Projects
@@ -215,6 +216,7 @@ The features above are the short version. The **[user manual](docs/manual/README
 | [Undo and redo](docs/manual/10-undo.md) | [Exporting](docs/manual/11-exporting.md) | [Keyboard shortcuts](docs/manual/12-shortcuts.md) |
 | [Importing](docs/manual/13-importing.md) | [Preferences and shortcuts](docs/manual/14-preferences.md) | [Tilemaps](docs/manual/15-tilemaps.md) |
 | [Scripting](docs/manual/16-scripting.md) | [Git and game engines](docs/manual/17-git-and-game-engines.md) | [In the browser](docs/manual/18-in-the-browser.md) |
+| [Slices](docs/manual/19-slices.md) | [Drawing aids](docs/manual/20-drawing-aids.md) | |
 
 ## Keyboard shortcuts
 
@@ -313,7 +315,7 @@ flowchart TD
     main --> appicon["appicon.rs<br/>app icon, --write-icons"]
 ```
 
-The design keeps **pure logic apart from the UI**. `raster`, `document`, `groups`, `blend`, `slices`, `sheet`, `ase_write`, `brushes`, `strokes`, `paths`, `adjust`, `ramp`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli`, `colour`, `transform` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
+The design keeps **pure logic apart from the UI**. `raster`, `document`, `groups`, `blend`, `slices`, `sheet`, `ase_write`, `brushes`, `strokes`, `paths`, `adjust`, `ramp`, `aids`, `guides`, `references`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli`, `colour`, `transform` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
 
 Each frame works like this:
 
@@ -372,8 +374,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M14 | Working alongside Aseprite: save `.aseprite` files, sprite sheet trim, padding and packing, APNG and WebP export | ✅ Done |
 | M15 | Brushes and tools: custom brushes from a selection, square and angled brush shapes, spray, contour, polygon, curve, blur and jumble; lock-alpha, behind and copy inks | ✅ Done |
 | M16 | Colour: hue/saturation, brightness/contrast and curves adjustments, and a palette ramp generator with hue shifting | ✅ Done |
-| M17 | Drawing aids: reference layers, a custom grid with snapping, rulers and guides, non-square pixels | 🔜 Next |
-| M18 | Tilemaps 2: flipped and rotated tiles, and auto-tiling with terrain rules | 📋 Planned |
+| M17 | Drawing aids: reference layers, a custom grid with snapping, rulers and guides, non-square pixels | ✅ Done |
+| M18 | Tilemaps 2: flipped and rotated tiles, and auto-tiling with terrain rules | 🔜 Next |
 | M19 | Animation 2: moving several cels at once, tag repeat counts, and tweening cels with easing | 📋 Planned |
 | M20 | Scripting 2: dialogs for scripts, and plugins that react to events | 📋 Planned |
 | M21 | Game engines 2: a Unity importer, and normal maps with a lighting preview | 📋 Planned |

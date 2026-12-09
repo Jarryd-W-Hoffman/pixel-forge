@@ -80,6 +80,8 @@ Press <kbd>0</kbd>, or choose **View → Fit to window**. Pixel Forge picks the 
 
 Thin lines between pixels appear from **6×** upward (you can change this in [Preferences](14-preferences.md)), when they help you count pixels rather than cluttering the view. Press <kbd>#</kbd>, or use **View → Pixel grid**, to turn them off and on. Only the lines inside the visible part of the canvas are drawn, so the grid stays cheap even on big canvases.
 
+For bigger cells (tiles, frames, 8×8 blocks), with snapping, plus rulers, guides, reference images and non-square pixels, see [Drawing aids](20-drawing-aids.md).
+
 ## Tiled preview
 
 For seamless textures and tiles, **View → Tiled preview** repeats the canvas around itself, **Horizontal**ly, **Vertical**ly or **Both** ways. The copies are drawn a little dimmer so you can see where the real canvas is.

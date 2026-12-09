@@ -20,6 +20,39 @@ Open it with **File → Preferences…** or <kbd>Ctrl</kbd>+<kbd>,</kbd>. Change
 
 **Reset to defaults** puts every general setting back. Shortcuts have their own reset.
 
+## Look and layout
+
+![The Look and layout page: the Dark, Light and Custom themes, the language list, checkboxes for tools on the right, the side panel on the left and the timeline at the top, and the side panel's four sections with Up and Down buttons.](images/prefs-look.png)
+
+### Theme
+
+**Dark** (the default), **Light**, or **Custom**: start from a dark or light base and pick four colours: **Panels** (panels, menus and windows), **Background** (behind the canvas, and inside text boxes and sliders), **Text** and **Accent** (selections, the current tool and frame, pressed buttons). Hover and pressed colours are mixed from those. **Reset colours** goes back to the custom theme's own blue-grey and orange.
+
+![The light theme: pale grey panels, a light checkerboard and a mid-grey backdrop behind the canvas.](images/light-theme.png)
+
+### Language
+
+The menus, the panels' buttons and headings, and Preferences can show in **Deutsch**, **Español** or **Français**. Anything not translated yet stays in English: hover a language in the list to see how much is covered. Translations are JSON files in [`assets/lang`](../../assets/lang), mapping the English text to the translation:
+
+```json
+{ "File": "Datei", "Save as…": "Speichern unter…" }
+```
+
+To add a language, copy one, translate the values, and add it to `LANGUAGES` in [`src/i18n.rs`](../../src/i18n.rs). Tests check that every language has every phrase, and that every phrase is still in the interface.
+
+### Layout
+
+| Setting | Moves |
+| --- | --- |
+| **Tools on the right** | The tool strip to the right edge |
+| **Side panel on the left** | The colour, tile, lighting and tool options panel to the left |
+| **Timeline at the top** | The timeline above the canvas |
+| **Side panel** order | The side panel's sections, top to bottom: **Up** and **Down** move one |
+
+Press <kbd>Tab</kbd> (or **View → Hide panels**) to hide the timeline, tool strip and side panel for more room to draw, and again to bring them back. The menus, tabs and status bar stay.
+
+![A custom theme in German, rearranged: the timeline at the top, the tools on the right, and the side panel on the left with the tool options above the colours.](images/custom-theme.png)
+
 ## Shortcuts
 
 Every shortcut in Pixel Forge can be changed, apart from a few that are fixed (listed at the bottom of the page).

@@ -11,6 +11,7 @@ use crate::anim::{self, Playback};
 use crate::app::App;
 use crate::document::Direction;
 use crate::files::Dialog;
+use crate::i18n::tr;
 use crate::icons;
 
 /// Width of one frame column and height of one row.
@@ -99,12 +100,16 @@ impl App {
             {
                 self.toggle_playback(now);
             }
-            if ui.button(">").on_hover_text("Next frame  (.)").clicked() {
+            if ui
+                .button(tr(">"))
+                .on_hover_text("Next frame  (.)")
+                .clicked()
+            {
                 self.step_frame(1);
             }
             ui.monospace(format!("frame {}/{}", self.frame + 1, n));
             ui.separator();
-            ui.label("Loop");
+            ui.label(tr("Loop"));
             let current = self
                 .loop_tag()
                 .map_or("All frames".to_string(), |t| self.doc.tags[t].name.clone());
@@ -112,7 +117,7 @@ impl App {
             egui::ComboBox::from_id_salt("loop")
                 .selected_text(current)
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut choice, None, "All frames");
+                    ui.selectable_value(&mut choice, None, tr("All frames"));
                     for (i, t) in self.doc.tags.iter().enumerate() {
                         ui.selectable_value(&mut choice, Some(i), &t.name);
                     }
@@ -125,7 +130,7 @@ impl App {
             }
             ui.separator();
             let mut ms = self.doc.frames[self.frame].delay_ms;
-            ui.label("Duration");
+            ui.label(tr("Duration"));
             if ui
                 .add(
                     egui::DragValue::new(&mut ms)
@@ -139,7 +144,7 @@ impl App {
             }
             ui.weak(format!("{:.1} fps", 1000.0 / ms as f32));
             if ui
-                .small_button("All frames")
+                .small_button(tr("All frames"))
                 .on_hover_text("Give every frame this duration")
                 .clicked()
             {
@@ -168,19 +173,19 @@ impl App {
         let n = self.doc.frames.len();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            ui.weak("Frame");
+            ui.weak(tr("Frame"));
             if ui
-                .small_button("New")
+                .small_button(tr("New"))
                 .on_hover_text("Add a blank frame after this one")
                 .clicked()
             {
                 self.add_frame();
             }
-            if ui.small_button("Duplicate").clicked() {
+            if ui.small_button(tr("Duplicate")).clicked() {
                 self.duplicate_frame();
             }
             if ui
-                .small_button("Duplicate linked")
+                .small_button(tr("Duplicate linked"))
                 .on_hover_text(
                     "Copy this frame with its cels linked: drawing on either changes both",
                 )
@@ -189,51 +194,51 @@ impl App {
                 self.duplicate_frame_linked();
             }
             if ui
-                .add_enabled(n > 1, egui::Button::new("Delete").small())
+                .add_enabled(n > 1, egui::Button::new(tr("Delete")).small())
                 .clicked()
             {
                 self.delete_frame();
             }
             if ui
-                .add_enabled(self.frame > 0, egui::Button::new("Move left").small())
+                .add_enabled(self.frame > 0, egui::Button::new(tr("Move left")).small())
                 .clicked()
             {
                 self.move_frame(false);
             }
             if ui
-                .add_enabled(self.frame + 1 < n, egui::Button::new("Move right").small())
+                .add_enabled(self.frame + 1 < n, egui::Button::new(tr("Move right")).small())
                 .clicked()
             {
                 self.move_frame(true);
             }
             if ui
-                .add_enabled(n > 1, egui::Button::new("Tween").small())
+                .add_enabled(n > 1, egui::Button::new(tr("Tween")).small())
                 .on_hover_text("Fill the frames between two key cels with the art moving and fading between them")
                 .clicked()
             {
                 self.open_tween();
             }
             ui.separator();
-            ui.weak("Layer");
+            ui.weak(tr("Layer"));
             if ui
-                .small_button("New")
+                .small_button(tr("New"))
                 .on_hover_text("Add a layer above this one")
                 .clicked()
             {
                 self.add_layer();
             }
             if ui
-                .small_button("Group")
+                .small_button(tr("Group"))
                 .on_hover_text("Add an empty group above this layer")
                 .clicked()
             {
                 self.new_group();
             }
-            if ui.small_button("Duplicate").clicked() {
+            if ui.small_button(tr("Duplicate")).clicked() {
                 self.duplicate_layer();
             }
             if ui
-                .add_enabled(self.can_delete_layer(), egui::Button::new("Delete").small())
+                .add_enabled(self.can_delete_layer(), egui::Button::new(tr("Delete")).small())
                 .clicked()
             {
                 self.delete_layer();
@@ -241,7 +246,7 @@ impl App {
             if ui
                 .add_enabled(
                     self.doc.can_move(self.layer, true),
-                    egui::Button::new("Up").small(),
+                    egui::Button::new(tr("Up")).small(),
                 )
                 .on_hover_text("Up past the next layer, into a group it meets, or out of its group")
                 .clicked()
@@ -251,7 +256,7 @@ impl App {
             if ui
                 .add_enabled(
                     self.doc.can_move(self.layer, false),
-                    egui::Button::new("Down").small(),
+                    egui::Button::new(tr("Down")).small(),
                 )
                 .on_hover_text(
                     "Down past the next layer, into a group it meets, or out of its group",
@@ -263,7 +268,7 @@ impl App {
             if ui
                 .add_enabled(
                     self.can_merge_down(),
-                    egui::Button::new("Merge down").small(),
+                    egui::Button::new(tr("Merge down")).small(),
                 )
                 .clicked()
             {
@@ -279,7 +284,7 @@ impl App {
             } else {
                 format!("Tag frames {}–{}", a + 1, b + 1)
             };
-            if ui.small_button("New tag").on_hover_text(tip).clicked() {
+            if ui.small_button(tr("New tag")).on_hover_text(tip).clicked() {
                 self.new_tag_dialog();
             }
         });
@@ -757,7 +762,7 @@ impl App {
                 if ui
                     .add_enabled(
                         f > 0 && !self.doc.linked_to_previous(f, l),
-                        egui::Button::new("Link to previous frame"),
+                        egui::Button::new(tr("Link to previous frame")),
                     )
                     .on_hover_text(
                         "Share the previous frame's pixels on this layer (this cel's own are discarded)",
@@ -768,7 +773,10 @@ impl App {
                     ui.close();
                 }
                 if ui
-                    .add_enabled(self.doc.link_count(f, l) > 1, egui::Button::new("Unlink"))
+                    .add_enabled(
+                        self.doc.link_count(f, l) > 1,
+                        egui::Button::new(tr("Unlink")),
+                    )
                     .on_hover_text("Give this cel its own copy of the pixels")
                     .clicked()
                 {
@@ -801,37 +809,37 @@ impl App {
                     self.move_cels(1);
                     ui.close();
                 }
-                if ui.button("Tween…").clicked() {
+                if ui.button(tr("Tween…")).clicked() {
                     self.open_tween();
                     ui.close();
                 }
             }
             Some(MenuTarget::Frame(_)) => {
-                if ui.button("New frame").clicked() {
+                if ui.button(tr("New frame")).clicked() {
                     self.add_frame();
                     ui.close();
                 }
-                if ui.button("Duplicate").clicked() {
+                if ui.button(tr("Duplicate")).clicked() {
                     self.duplicate_frame();
                     ui.close();
                 }
-                if ui.button("Duplicate linked").clicked() {
+                if ui.button(tr("Duplicate linked")).clicked() {
                     self.duplicate_frame_linked();
                     ui.close();
                 }
                 if ui
-                    .add_enabled(self.doc.frames.len() > 1, egui::Button::new("Delete"))
+                    .add_enabled(self.doc.frames.len() > 1, egui::Button::new(tr("Delete")))
                     .clicked()
                 {
                     self.delete_frame();
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("New tag").clicked() {
+                if ui.button(tr("New tag")).clicked() {
                     self.new_tag_dialog();
                     ui.close();
                 }
-                if ui.button("Tween…").clicked() {
+                if ui.button(tr("Tween…")).clicked() {
                     self.open_tween();
                     ui.close();
                 }
@@ -858,11 +866,11 @@ impl App {
                     }
                 });
                 ui.separator();
-                if ui.button("Rename").clicked() {
+                if ui.button(tr("Rename")).clicked() {
                     self.renaming = Some((l, self.doc.layers[l].name.clone()));
                     ui.close();
                 }
-                if ui.button("Duplicate").clicked() {
+                if ui.button(tr("Duplicate")).clicked() {
                     self.duplicate_layer();
                     ui.close();
                 }
@@ -928,14 +936,14 @@ impl App {
                     }
                 }
                 if ui
-                    .add_enabled(self.can_merge_down(), egui::Button::new("Merge down"))
+                    .add_enabled(self.can_merge_down(), egui::Button::new(tr("Merge down")))
                     .clicked()
                 {
                     self.merge_down();
                     ui.close();
                 }
                 if ui
-                    .add_enabled(self.can_delete_layer(), egui::Button::new("Delete"))
+                    .add_enabled(self.can_delete_layer(), egui::Button::new(tr("Delete")))
                     .clicked()
                 {
                     self.delete_layer();

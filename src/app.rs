@@ -8,6 +8,7 @@ use crate::document::{Document, Rgba};
 use crate::edit::Gesture;
 use crate::files::{Dialog, Pending};
 use crate::history::History;
+use crate::i18n::tr;
 use crate::keymap::{Action, Keymap};
 use crate::raster::Point;
 use crate::selection::{Clip, Floating, Sel, SelKey};
@@ -536,16 +537,16 @@ impl App {
 
     fn menu_bar(&mut self, ui: &mut Ui) {
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button("File", |ui| {
-                if ui.add(self.item("New…", Action::New)).clicked() {
+            ui.menu_button(tr("File"), |ui| {
+                if ui.add(self.item(tr("New…"), Action::New)).clicked() {
                     self.request(Pending::New);
                 }
-                if ui.add(self.item("Open…", Action::Open)).clicked() {
+                if ui.add(self.item(tr("Open…"), Action::Open)).clicked() {
                     self.request(Pending::Open(None));
                 }
                 if !crate::platform::WEB {
                     ui.add_enabled_ui(!self.settings.recent.is_empty(), |ui| {
-                        ui.menu_button("Open recent", |ui| {
+                        ui.menu_button(tr("Open recent"), |ui| {
                             for path in self.settings.recent.clone() {
                                 let label = format!(
                                     "{}  —  {}",
@@ -559,7 +560,7 @@ impl App {
                                 }
                             }
                             ui.separator();
-                            if ui.button("Clear recent").clicked() {
+                            if ui.button(tr("Clear recent")).clicked() {
                                 self.settings.recent.clear();
                                 self.save_settings();
                             }
@@ -583,10 +584,10 @@ impl App {
                     self.import_reference();
                 }
                 ui.separator();
-                if ui.add(self.item("Save", Action::Save)).clicked() {
+                if ui.add(self.item(tr("Save"), Action::Save)).clicked() {
                     self.save();
                 }
-                if ui.add(self.item("Save as…", Action::SaveAs)).clicked() {
+                if ui.add(self.item(tr("Save as…"), Action::SaveAs)).clicked() {
                     self.save_as();
                 }
                 if crate::platform::WEB
@@ -621,11 +622,11 @@ impl App {
                         });
                     }
                 }
-                if ui.add(self.item("Close tab", Action::CloseTab)).clicked() {
+                if ui.add(self.item(tr("Close tab"), Action::CloseTab)).clicked() {
                     self.request(Pending::CloseTab);
                 }
                 ui.separator();
-                ui.menu_button("Export PNG (this frame)", |ui| {
+                ui.menu_button(tr("Export PNG (this frame)"), |ui| {
                     for s in [1, 2, 4, 8, 16] {
                         if ui.button(format!("{s}×")).clicked() {
                             self.export_png(s);
@@ -633,7 +634,7 @@ impl App {
                     }
                 });
                 if !self.doc.slices.is_empty() {
-                    ui.menu_button("Export slices (this frame)", |ui| {
+                    ui.menu_button(tr("Export slices (this frame)"), |ui| {
                         for s in [1, 2, 4, 8, 16] {
                             if ui.button(format!("{s}×")).clicked() {
                                 self.export_slices(s);
@@ -642,7 +643,7 @@ impl App {
                     });
                 }
                 if ui
-                    .add(self.item("Export animation…", Action::ExportAnimation))
+                    .add(self.item(tr("Export animation…"), Action::ExportAnimation))
                     .clicked()
                 {
                     self.dialog = Some(self.export_dialog());
@@ -665,7 +666,7 @@ impl App {
                     }
                     let has_tiles = self.doc.layers.iter().any(|l| l.tileset.is_some());
                     if ui
-                        .add_enabled(has_tiles, egui::Button::new("Export tilemap (Tiled)…"))
+                        .add_enabled(has_tiles, egui::Button::new(tr("Export tilemap (Tiled)…")))
                         .on_disabled_hover_text("Needs a tilemap layer (Image → Tilemap)")
                         .clicked()
                     {
@@ -674,28 +675,28 @@ impl App {
                 }
                 ui.separator();
                 if ui
-                    .add(self.item("Preferences…", Action::Preferences))
+                    .add(self.item(tr("Preferences…"), Action::Preferences))
                     .clicked()
                 {
                     self.open_preferences();
                 }
                 if !crate::platform::WEB {
                     ui.separator();
-                    if ui.button("Quit").clicked() {
+                    if ui.button(tr("Quit")).clicked() {
                         self.request(Pending::Quit);
                     }
                 }
             });
-            ui.menu_button("Edit", |ui| {
+            ui.menu_button(tr("Edit"), |ui| {
                 let can_undo = self.history.can_undo() || self.floating.is_some();
                 if ui
-                    .add_enabled(can_undo, self.item("Undo", Action::Undo))
+                    .add_enabled(can_undo, self.item(tr("Undo"), Action::Undo))
                     .clicked()
                 {
                     self.undo();
                 }
                 if ui
-                    .add_enabled(self.history.can_redo(), self.item("Redo", Action::Redo))
+                    .add_enabled(self.history.can_redo(), self.item(tr("Redo"), Action::Redo))
                     .clicked()
                 {
                     self.redo();
@@ -704,13 +705,13 @@ impl App {
                 let has_sel = self.selection.is_some();
                 let ctx = ui.ctx().clone();
                 if ui
-                    .add_enabled(has_sel, egui::Button::new("Cut").shortcut_text("Ctrl+X"))
+                    .add_enabled(has_sel, egui::Button::new(tr("Cut")).shortcut_text("Ctrl+X"))
                     .clicked()
                 {
                     self.copy_out(&ctx, true);
                 }
                 if ui
-                    .add_enabled(has_sel, egui::Button::new("Copy").shortcut_text("Ctrl+C"))
+                    .add_enabled(has_sel, egui::Button::new(tr("Copy")).shortcut_text("Ctrl+C"))
                     .clicked()
                 {
                     self.copy_out(&ctx, false);
@@ -718,14 +719,14 @@ impl App {
                 if ui
                     .add_enabled(
                         self.clipboard.is_some(),
-                        egui::Button::new("Paste").shortcut_text("Ctrl+V"),
+                        egui::Button::new(tr("Paste")).shortcut_text("Ctrl+V"),
                     )
                     .clicked()
                 {
                     self.paste();
                 }
                 if ui
-                    .add_enabled(has_sel, self.item("Delete", Action::DeleteSelection))
+                    .add_enabled(has_sel, self.item(tr("Delete"), Action::DeleteSelection))
                     .clicked()
                 {
                     self.delete_selection();
@@ -733,24 +734,24 @@ impl App {
                 if ui
                     .add_enabled(
                         has_sel,
-                        self.item("New brush from selection", Action::NewBrush),
+                        self.item(tr("New brush from selection"), Action::NewBrush),
                     )
                     .clicked()
                 {
                     self.brush_from_selection();
                 }
                 ui.separator();
-                if ui.add(self.item("Select all", Action::SelectAll)).clicked() {
+                if ui.add(self.item(tr("Select all"), Action::SelectAll)).clicked() {
                     self.select_all();
                 }
                 if ui
-                    .add_enabled(has_sel, self.item("Deselect", Action::Deselect))
+                    .add_enabled(has_sel, self.item(tr("Deselect"), Action::Deselect))
                     .clicked()
                 {
                     self.deselect();
                 }
                 ui.separator();
-                if ui.button("Replace colour…").clicked() {
+                if ui.button(tr("Replace colour…")).clicked() {
                     self.dialog = Some(Dialog::ReplaceColour {
                         from: self.primary,
                         to: self.secondary,
@@ -759,7 +760,7 @@ impl App {
                     });
                 }
             });
-            ui.menu_button("Image", |ui| {
+            ui.menu_button(tr("Image"), |ui| {
                 let target = if self.selection.is_some() {
                     "selection"
                 } else {
@@ -796,8 +797,8 @@ impl App {
                         how: crate::transform::Resample::RotSprite,
                     });
                 }
-                ui.menu_button("Tilemap", |ui| self.tilemap_menu(ui));
-                ui.menu_button("Adjustments", |ui| {
+                ui.menu_button(tr("Tilemap"), |ui| self.tilemap_menu(ui));
+                ui.menu_button(tr("Adjustments"), |ui| {
                     use crate::adjust::Adjustment;
                     for (label, adj) in [
                         ("Hue / saturation…", Adjustment::hue_sat()),
@@ -818,7 +819,7 @@ impl App {
                 {
                     self.dialog = Some(Dialog::Normals(Default::default()));
                 }
-                if ui.button("Outline…").clicked() {
+                if ui.button(tr("Outline…")).clicked() {
                     self.dialog = Some(Dialog::Outline {
                         colour: self.primary,
                         place: crate::transform::OutlinePlace::Outside,
@@ -826,7 +827,7 @@ impl App {
                     });
                 }
                 ui.separator();
-                if ui.button("Canvas size…").clicked() {
+                if ui.button(tr("Canvas size…")).clicked() {
                     self.dialog = Some(Dialog::Resize {
                         width: self.doc.width,
                         height: self.doc.height,
@@ -834,8 +835,8 @@ impl App {
                     });
                 }
                 ui.separator();
-                ui.menu_button("Colour mode", |ui| {
-                    if ui.radio(!self.doc.indexed, "RGB").clicked() {
+                ui.menu_button(tr("Colour mode"), |ui| {
+                    if ui.radio(!self.doc.indexed, tr("RGB")).clicked() {
                         self.set_indexed(false, Dither::None);
                         ui.close();
                     }
@@ -852,41 +853,41 @@ impl App {
                         ui.close();
                     }
                 });
-                ui.menu_button("Palette", |ui| {
+                ui.menu_button(tr("Palette"), |ui| {
                     let primary = self.primary;
-                    if ui.button("Add primary colour").clicked() {
+                    if ui.button(tr("Add primary colour")).clicked() {
                         self.add_palette_colour(primary);
                     }
                     let at = self.doc.palette.iter().position(|c| *c == primary);
                     if ui
-                        .add_enabled(at.is_some(), egui::Button::new("Remove primary colour"))
+                        .add_enabled(at.is_some(), egui::Button::new(tr("Remove primary colour")))
                         .clicked()
                     {
                         self.remove_palette_colour(at.unwrap_or(0));
                     }
-                    if ui.button("New ramp…").clicked() {
+                    if ui.button(tr("New ramp…")).clicked() {
                         self.dialog = Some(Dialog::Ramp(crate::ramp::RampOptions::new(primary)));
                     }
                     ui.separator();
-                    if ui.button("Load palette…").clicked() {
+                    if ui.button(tr("Load palette…")).clicked() {
                         self.load_palette();
                     }
-                    if !crate::platform::WEB && ui.button("Download from Lospec…").clicked() {
+                    if !crate::platform::WEB && ui.button(tr("Download from Lospec…")).clicked() {
                         self.dialog = Some(Dialog::Lospec {
                             input: String::new(),
                             error: None,
                         });
                     }
-                    if ui.button("Save palette…").clicked() {
+                    if ui.button(tr("Save palette…")).clicked() {
                         self.save_palette();
                     }
                     ui.separator();
-                    if ui.button("Reset to default").clicked() {
+                    if ui.button(tr("Reset to default")).clicked() {
                         self.set_palette(palette::default_palette());
                     }
                 });
             });
-            ui.menu_button("View", |ui| {
+            ui.menu_button(tr("View"), |ui| {
                 let grid = format!("Pixel grid  ({})", self.keymap.label(Action::ToggleGrid));
                 ui.checkbox(&mut self.show_grid, grid);
                 let history = format!(
@@ -898,16 +899,16 @@ impl App {
                 let hide = format!("Hide panels  ({})", self.keymap.label(Action::TogglePanels));
                 ui.checkbox(&mut self.hide_panels, hide)
                     .on_hover_text("Only the canvas: more room to draw");
-                ui.checkbox(&mut self.show_slices, "Slices")
+                ui.checkbox(&mut self.show_slices, tr("Slices"))
                     .on_hover_text("Show slices when another tool is in use");
                 ui.separator();
-                ui.checkbox(&mut self.show_custom_grid, "Custom grid")
+                ui.checkbox(&mut self.show_custom_grid, tr("Custom grid"))
                     .on_hover_text("Lines every few pixels, set in Grid settings");
-                ui.checkbox(&mut self.snap, "Snap to grid and guides")
+                ui.checkbox(&mut self.snap, tr("Snap to grid and guides"))
                     .on_hover_text(
                         "Selections, shapes and lines line up with the custom grid and guides",
                     );
-                if ui.button("Grid settings…").clicked() {
+                if ui.button(tr("Grid settings…")).clicked() {
                     self.dialog = Some(Dialog::GridSettings(self.doc.aids.grid));
                     ui.close();
                 }
@@ -918,19 +919,19 @@ impl App {
                 {
                     self.dirty = true;
                 }
-                ui.checkbox(&mut self.show_rulers, "Rulers and guides")
+                ui.checkbox(&mut self.show_rulers, tr("Rulers and guides"))
                     .on_hover_text("Drag from a ruler to make a guide; drag it back to remove it");
                 if ui
                     .add_enabled(
                         !self.doc.aids.guides.is_empty(),
-                        egui::Button::new("Clear guides"),
+                        egui::Button::new(tr("Clear guides")),
                     )
                     .clicked()
                 {
                     self.set_guides(Vec::new());
                     ui.close();
                 }
-                ui.menu_button("Pixel shape", |ui| {
+                ui.menu_button(tr("Pixel shape"), |ui| {
                     for (r, label) in [
                         ((1, 1), "Square (1:1)"),
                         ((2, 1), "Wide (2:1)"),
@@ -946,12 +947,12 @@ impl App {
                 .on_hover_text("For art made for screens with non-square pixels");
                 ui.separator();
                 if ui
-                    .add(self.item("Fit to window", Action::FitWindow))
+                    .add(self.item(tr("Fit to window"), Action::FitWindow))
                     .clicked()
                 {
                     self.view.fit_pending = true;
                 }
-                ui.menu_button("Tiled preview", |ui| {
+                ui.menu_button(tr("Tiled preview"), |ui| {
                     for t in canvas::Tiled::ALL {
                         if ui.radio(self.tiled == t, t.label()).clicked() {
                             self.tiled = t;
@@ -962,14 +963,14 @@ impl App {
                 .response
                 .on_hover_text("Repeat the canvas around itself; painting wraps across the edges");
                 let mut open = self.preview.is_some();
-                if ui.checkbox(&mut open, "Preview window").changed() {
+                if ui.checkbox(&mut open, tr("Preview window")).changed() {
                     let now = ui.input(|i| i.time);
                     self.preview = open.then(|| crate::panels::Preview::new(self, now));
                 }
             });
-            ui.menu_button("Scripts", |ui| self.scripts_menu(ui));
-            ui.menu_button("Help", |ui| {
-                if ui.button("About Pixel Forge").clicked() {
+            ui.menu_button(tr("Scripts"), |ui| self.scripts_menu(ui));
+            ui.menu_button(tr("Help"), |ui| {
+                if ui.button(tr("About Pixel Forge")).clicked() {
                     self.dialog = Some(Dialog::About);
                 }
             });
@@ -979,7 +980,7 @@ impl App {
     fn tilemap_menu(&mut self, ui: &mut Ui) {
         let is_map = self.tileset().is_some();
         let is_group = self.doc.layers[self.layer].group;
-        if ui.button("New tilemap layer…").clicked() {
+        if ui.button(tr("New tilemap layer…")).clicked() {
             self.dialog = Some(Dialog::Tilemap {
                 convert: false,
                 tile_w: 16,
@@ -989,7 +990,7 @@ impl App {
         if ui
             .add_enabled(
                 !is_map && !is_group,
-                egui::Button::new("Convert layer to tilemap…"),
+                egui::Button::new(tr("Convert layer to tilemap…")),
             )
             .clicked()
         {
@@ -1000,13 +1001,13 @@ impl App {
             });
         }
         if ui
-            .add_enabled(is_map, egui::Button::new("Convert to pixel layer"))
+            .add_enabled(is_map, egui::Button::new(tr("Convert to pixel layer")))
             .clicked()
         {
             self.convert_to_pixels();
         }
         if ui
-            .add_enabled(is_map, egui::Button::new("Remove unused tiles"))
+            .add_enabled(is_map, egui::Button::new(tr("Remove unused tiles")))
             .clicked()
         {
             self.remove_unused_tiles();
@@ -1075,13 +1076,17 @@ impl App {
 
     /// The colours, palette and swatches.
     pub fn colour_section(&mut self, ui: &mut Ui) {
-        ui.heading(crate::i18n::t("Colour"));
+        ui.heading(crate::i18n::tr("Colour"));
         ui.horizontal(|ui| {
             ui.color_edit_button_srgba_unmultiplied(&mut self.primary)
                 .on_hover_text("Primary (left click)");
             ui.color_edit_button_srgba_unmultiplied(&mut self.secondary)
                 .on_hover_text("Secondary (right click)");
-            if ui.small_button("swap").on_hover_text("Swap  (X)").clicked() {
+            if ui
+                .small_button(tr("swap"))
+                .on_hover_text("Swap  (X)")
+                .clicked()
+            {
                 std::mem::swap(&mut self.primary, &mut self.secondary);
             }
         });
@@ -1109,7 +1114,7 @@ impl App {
             match &range {
                 Some(r) => {
                     ui.weak(format!("Ramp: {} colours", r.end() - r.start() + 1));
-                    if ui.small_button("clear").clicked() {
+                    if ui.small_button(tr("clear")).clicked() {
                         self.palette_range = None;
                     }
                 }
@@ -1180,7 +1185,7 @@ impl App {
         }
         if t.uses_ink() {
             ui.horizontal(|ui| {
-                ui.label("Ink");
+                ui.label(tr("Ink"));
                 egui::ComboBox::from_id_salt("ink")
                     .selected_text(self.opts.ink.label())
                     .show_ui(ui, |ui| {
@@ -1196,7 +1201,7 @@ impl App {
                     .on_hover_text(self.opts.ink.help());
             });
             if self.opts.ink == Ink::Shading && t != Tool::Pencil {
-                ui.weak("Shading is for the pencil: this tool paints Simple.");
+                ui.weak(tr("Shading is for the pencil: this tool paints Simple."));
             }
         }
         if t == Tool::Pencil && self.opts.ink == Ink::Shading {
@@ -1211,12 +1216,12 @@ impl App {
             ));
         }
         if matches!(t, Tool::Pencil | Tool::Eraser) {
-            ui.checkbox(&mut self.opts.pixel_perfect, "Pixel perfect")
+            ui.checkbox(&mut self.opts.pixel_perfect, tr("Pixel perfect"))
                 .on_hover_text("Removes L-shaped corners from 1px strokes");
         }
         if t == Tool::Gradient {
             ui.horizontal(|ui| {
-                ui.label("Dither");
+                ui.label(tr("Dither"));
                 egui::ComboBox::from_id_salt("dither")
                     .selected_text(self.opts.dither.label())
                     .show_ui(ui, |ui| {
@@ -1225,7 +1230,7 @@ impl App {
                         }
                     });
             });
-            ui.checkbox(&mut self.opts.gradient_ramp, "Through the palette ramp")
+            ui.checkbox(&mut self.opts.gradient_ramp, tr("Through the palette ramp"))
                 .on_hover_text("Step through every ramp colour instead of primary → secondary");
             ui.weak(
                 "Drag across the area to fill:\n\
@@ -1234,10 +1239,10 @@ impl App {
             );
         }
         if matches!(t, Tool::Rect | Tool::Ellipse | Tool::Polygon) {
-            ui.checkbox(&mut self.opts.shape_filled, "Filled");
+            ui.checkbox(&mut self.opts.shape_filled, tr("Filled"));
         }
         if matches!(t, Tool::Rect | Tool::Ellipse) {
-            ui.weak("Shift: square / circle");
+            ui.weak(tr("Shift: square / circle"));
         }
         if t == Tool::Polygon {
             ui.weak(
@@ -1256,24 +1261,24 @@ impl App {
             ui.add(egui::Slider::new(&mut self.opts.spray_speed, 1..=40).text("speed"));
         }
         if t == Tool::Contour {
-            ui.weak("Draw round a shape: it fills when you let go");
+            ui.weak(tr("Draw round a shape: it fills when you let go"));
         }
         if t == Tool::Blur {
-            ui.weak("Softens the pixels under the brush");
+            ui.weak(tr("Softens the pixels under the brush"));
         }
         if t == Tool::Jumble {
-            ui.weak("Shuffles the pixels under the brush");
+            ui.weak(tr("Shuffles the pixels under the brush"));
         }
         if t == Tool::Line {
-            ui.weak("Shift: snap to 45°");
+            ui.weak(tr("Shift: snap to 45°"));
         }
         if t == Tool::Fill {
             ui.add(egui::Slider::new(&mut self.opts.fill_tolerance, 0..=255).text("tolerance"));
-            ui.checkbox(&mut self.opts.fill_contiguous, "Contiguous");
+            ui.checkbox(&mut self.opts.fill_contiguous, tr("Contiguous"));
         }
         if t == Tool::Wand {
             ui.add(egui::Slider::new(&mut self.opts.fill_tolerance, 0..=255).text("tolerance"));
-            ui.checkbox(&mut self.opts.fill_contiguous, "Contiguous")
+            ui.checkbox(&mut self.opts.fill_contiguous, tr("Contiguous"))
                 .on_hover_text("Off: every pixel of a similar colour, anywhere");
         }
         if t.selects() {
@@ -1297,7 +1302,7 @@ impl App {
         }
         if t.uses_brush() {
             ui.horizontal(|ui| {
-                ui.label("Mirror");
+                ui.label(tr("Mirror"));
                 for m in Mirror::ALL {
                     ui.selectable_value(&mut self.opts.mirror, m, m.label());
                 }

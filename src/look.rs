@@ -218,7 +218,7 @@ impl App {
                 Section::Tiles => self.tileset_panel(ui),
                 Section::Lighting => self.normals_panel(ui),
                 Section::Tool => {
-                    ui.heading(crate::i18n::t(self.tool.label()));
+                    ui.heading(crate::i18n::tr(self.tool.label()));
                     self.tool_options(ui);
                 }
             }

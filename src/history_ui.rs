@@ -39,7 +39,7 @@ impl App {
             )
         };
         let mut jump = None;
-        egui::Window::new(crate::i18n::t("History"))
+        egui::Window::new(crate::i18n::tr("History"))
             .open(&mut open)
             .default_size([220.0, 320.0])
             .default_pos(ctx.content_rect().right_top() + egui::vec2(-480.0, 90.0))

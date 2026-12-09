@@ -6,7 +6,7 @@
 //! { "File": "Datei", "Save": "Speichern" }
 //! ```
 //!
-//! [`t`] looks text up in the chosen language, falling back to the
+//! [`tr`] looks text up in the chosen language, falling back to the
 //! English for anything not translated yet, so a language can be added a
 //! little at a time.
 
@@ -66,7 +66,7 @@ pub fn set_language(code: &str) {
 }
 
 /// `english`, in the current language.
-pub fn t(english: &str) -> &str {
+pub fn tr(english: &str) -> &str {
     let i = CURRENT.load(Ordering::Relaxed);
     if i == 0 {
         return english;

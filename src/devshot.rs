@@ -19,8 +19,12 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 55] = [
+pub const SCENES: [&str; 59] = [
     "workspace",
+    "history",
+    "light-theme",
+    "custom-theme",
+    "prefs-look",
     "lighting",
     "normal-map",
     "normal-dialog",
@@ -464,6 +468,9 @@ pub fn scene(name: &str) -> App {
         | "pixel-shape" => App::with_document(demo_document()),
         "big-canvas" => App::with_document(big_document()),
         "tilemap" => App::with_document(tile_world()),
+        "history" | "light-theme" | "custom-theme" | "prefs-look" => {
+            App::with_document(demo_document())
+        }
         "tilemap-dialog" | "script-output" | "script-params" | "sync" | "lighting"
         | "normal-map" | "normal-dialog" => App::with_document(demo_document()),
         _ => App::with_document(Document::new(32, 32)),
@@ -717,6 +724,46 @@ pub fn scene(name: &str) -> App {
             app.tool = Tool::Pencil;
         }
         "preferences" => app.open_preferences(),
+        "history" => {
+            use_tool(&mut app, Tool::Pencil, rgb(0xffe08a));
+            gesture(&mut app, &[(12, 14), (12, 16)]);
+            app.add_layer();
+            app.doc.layers[1].name = "Sparkles".into();
+            use_tool(&mut app, Tool::Pencil, rgb(0xffffff));
+            gesture(&mut app, &[(22, 12), (22, 12)]);
+            gesture(&mut app, &[(9, 20), (9, 20)]);
+            app.duplicate_frame();
+            app.set_delay(150, true);
+            app.open_tween();
+            if let Some(Dialog::Tween(o)) = app.dialog.take() {
+                app.tween(o);
+            }
+            app.undo();
+            app.undo();
+            app.show_history = true;
+            app.toast = None;
+        }
+        "light-theme" => {
+            app.settings.prefs.theme = crate::look::Theme::Light;
+            app.settings.prefs.checker = crate::settings::Checker::Light;
+        }
+        "custom-theme" => {
+            app.settings.prefs.theme = crate::look::Theme::Custom;
+            let l = &mut app.settings.prefs.layout;
+            l.tools_right = true;
+            l.panel_left = true;
+            l.timeline_top = true;
+            l.sections = vec![crate::look::Section::Tool, crate::look::Section::Colour];
+            app.settings.prefs.language = "de".into();
+            crate::i18n::set_language("de");
+        }
+        "prefs-look" => {
+            app.dialog = Some(Dialog::Preferences {
+                page: crate::files::PrefsPage::Look,
+                recording: None,
+                filter: String::new(),
+            });
+        }
         "shortcuts" => {
             app.dialog = Some(Dialog::Preferences {
                 page: crate::files::PrefsPage::Shortcuts,
@@ -1037,7 +1084,9 @@ pub fn scene(name: &str) -> App {
         }
         _ => {}
     }
-    app.history.clear();
+    if name != "history" {
+        app.history.clear();
+    }
     app.modified = false;
     app
 }
@@ -1088,7 +1137,8 @@ mod tests {
     fn every_scene_builds_with_clean_history() {
         for name in SCENES {
             let app = scene(name);
-            assert!(!app.history.can_undo(), "{name}");
+            // the history scene shows its steps on purpose
+            assert!(name == "history" || !app.history.can_undo(), "{name}");
             assert!(app.gesture.is_none(), "{name}");
         }
     }

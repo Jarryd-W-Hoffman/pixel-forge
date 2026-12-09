@@ -108,6 +108,12 @@
 - **Open PNGs** to edit them. You can drag and drop files onto the window or pass them on the command line, and **Open recent** remembers your last 10 files.
 - **Never lose work:** you're asked before unsaved changes are discarded, and an autosave for every tab brings your work back after a crash.
 - **Preferences:** rebind any shortcut, set autosave, undo memory, the grid, the checkerboard and the mouse wheel, and use **pen pressure** for brush size.
+- **Undo history panel:** every step by name (the tool, the script, or what changed); click one to jump back or forward to it.
+- **Make it yours:** dark, light or custom themes; tools, side panel and timeline on whichever side you like, with the side panel's sections in your order; <kbd>Tab</kbd> hides the panels. The interface is also in German, Spanish and French.
+
+<p align="center">
+    <img src="docs/manual/images/custom-theme.png" alt="A custom theme in German, rearranged: the timeline at the top, the tools on the right, and the side panel on the left." width="700">
+</p>
 
 <p align="center">
     <img src="docs/manual/images/tabs.png" alt="Three files open in tabs: potion in front, slime with unsaved changes, and tileset." width="700">
@@ -319,6 +325,8 @@ flowchart TD
     app --> tabs["tabs.rs<br/>open files, switching"]
     app --> platform["platform.rs + web.rs<br/>desktop or browser:<br/>files, storage, downloads"]
     app --> keymap["keymap.rs + prefs.rs<br/>shortcuts, Preferences"]
+    app --> look["look.rs + i18n.rs<br/>themes, layout, translations"]
+    app --> historyui["history_ui.rs<br/>undo history panel"]
     canvas --> edit["edit.rs<br/>tool gestures, selection,<br/>clipboard, flips"]
     edit --> raster["raster.rs<br/>lines, shapes, stamps,<br/>flood fill"]
     edit --> selection["selection.rs<br/>masks, lasso, wand,<br/>floating pixels"]
@@ -401,7 +409,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M19 | Animation 2: moving several cels at once, tag repeat counts, and tweening cels with easing | ✅ Done |
 | M20 | Scripting 2: dialogs for scripts, and plugins that react to events | ✅ Done |
 | M21 | Game engines 2: a Unity importer, and normal maps with a lighting preview | ✅ Done |
-| M22 | Comfort 2: an undo history panel, light and custom themes, rearrangeable panels, translations | 🔜 Next |
+| M22 | Comfort 2: an undo history panel, light and custom themes, rearrangeable panels, translations | ✅ Done |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

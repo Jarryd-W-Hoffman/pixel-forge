@@ -572,6 +572,128 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// The manual's picture: the bouncing ball synced into a Godot game,
+    /// then recoloured in Pixel Forge; the game, before and after, side by
+    /// side. `PF_GODOT=… PF_SHOT=out.png cargo test godot_screenshot -- --ignored`
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    #[ignore = "makes a screenshot with Godot: PF_GODOT and PF_SHOT"]
+    fn godot_screenshot() {
+        let godot = std::env::var("PF_GODOT").expect("PF_GODOT");
+        let shot = std::path::PathBuf::from(std::env::var("PF_SHOT").expect("PF_SHOT"));
+        let shot = std::env::current_dir().unwrap().join(shot);
+        let dir = std::env::temp_dir().join(format!("pf-live-shot-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let game = dir.join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(
+            game.join("project.godot"),
+            "config_version=5\n\n[application]\n\nconfig/name=\"Bounce\"\nrun/main_scene=\"res://main.tscn\"\n\n\
+             [display]\n\nwindow/size/viewport_width=480\nwindow/size/viewport_height=360\n",
+        )
+        .unwrap();
+        std::fs::write(game.join("main.tscn"), SHOT_SCENE).unwrap();
+        std::fs::write(game.join("shot.gd"), SHOT_SCRIPT).unwrap();
+
+        let mut doc = crate::devshot::scene("animation").doc;
+        doc.tags.clear(); // one animation, every frame
+        doc.exports.targets = vec![sync::Target {
+            kind: Kind::Godot,
+            path: "game/ball.tres".into(),
+            scale: 1,
+        }];
+        let project = dir.join("ball.pxf");
+        sync::run(&doc, &project).unwrap();
+        install_godot(&game).unwrap();
+        std::process::Command::new(&godot)
+            .args(["--headless", "--path"])
+            .arg(&game)
+            .arg("--import")
+            .output()
+            .unwrap();
+
+        // the ball, recoloured in Pixel Forge
+        for image in &mut doc.images {
+            for p in image.iter_mut() {
+                *p = match *p {
+                    [0xe0, 0x54, 0x3a, a] => [0x3a, 0x8c, 0xe0, a],
+                    [0xff, 0xb0, 0xa0, a] => [0xb8, 0xe0, 0xff, a],
+                    p => p,
+                };
+            }
+        }
+        let link = Link::start(0).unwrap();
+        let port = link.port.to_string();
+        let mut child = std::process::Command::new(&godot)
+            .args(["--rendering-driver", "opengl3", "--path"])
+            .arg(&game)
+            .env("PIXEL_FORGE_LIVE_PORT", &port)
+            .env("PF_SHOT", &shot)
+            .spawn()
+            .unwrap();
+        // the "before" picture is taken first: send a moment later
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        link.send("ball".into(), "ball".into(), Some(project), doc);
+        assert!(child.wait().unwrap().success());
+        assert!(shot.is_file());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    const SHOT_SCENE: &str = r#"[gd_scene load_steps=3 format=3]
+
+[ext_resource type="SpriteFrames" path="res://ball.tres" id="1"]
+[ext_resource type="Script" path="res://shot.gd" id="2"]
+
+[node name="Main" type="Node2D"]
+script = ExtResource("2")
+
+[node name="Sky" type="ColorRect" parent="."]
+offset_right = 480.0
+offset_bottom = 360.0
+color = Color(0.13, 0.15, 0.2, 1)
+
+[node name="Ball" type="AnimatedSprite2D" parent="."]
+texture_filter = 1
+position = Vector2(240, 196)
+scale = Vector2(9, 9)
+sprite_frames = ExtResource("1")
+autoplay = "default"
+
+[node name="Caption" type="Label" parent="."]
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 464.0
+offset_bottom = 40.0
+theme_override_font_sizes/font_size = 18
+"#;
+
+    const SHOT_SCRIPT: &str = r#"extends Node2D
+## Two pictures of the running game: as synced, then live-updated.
+
+var before: Image
+
+func _ready() -> void:
+	$Caption.text = "The running game: art as last synced"
+	PixelForgeLive.updated.connect(_on_updated)
+	await get_tree().create_timer(1.5).timeout
+	await RenderingServer.frame_post_draw
+	before = get_viewport().get_texture().get_image()
+
+func _on_updated(_name: String, _frames: SpriteFrames, _sheet: Texture2D) -> void:
+	$Caption.text = "Still running: recoloured in Pixel Forge"
+	$Ball.frame = 0
+	await get_tree().create_timer(0.05).timeout
+	await RenderingServer.frame_post_draw
+	var after := get_viewport().get_texture().get_image()
+	var gap := 12
+	var both := Image.create(before.get_width() * 2 + gap, before.get_height(), false, before.get_format())
+	both.fill(Color(0.07, 0.07, 0.08))
+	both.blit_rect(before, Rect2i(Vector2i.ZERO, before.get_size()), Vector2i.ZERO)
+	both.blit_rect(after, Rect2i(Vector2i.ZERO, after.get_size()), Vector2i(before.get_width() + gap, 0))
+	both.save_png(OS.get_environment("PF_SHOT"))
+	get_tree().quit()
+"#;
+
     const GODOT_SCENE: &str = r#"[gd_scene load_steps=4 format=3]
 
 [ext_resource type="SpriteFrames" path="res://sprites/hero.tres" id="1"]

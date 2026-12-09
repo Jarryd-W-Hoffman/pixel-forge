@@ -19,8 +19,9 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 66] = [
+pub const SCENES: [&str; 67] = [
     "workspace",
+    "live-link",
     "german-dialog",
     "interface-size",
     "script-preview",
@@ -478,8 +479,8 @@ pub fn scene(name: &str) -> App {
         "history" | "light-theme" | "custom-theme" | "prefs-look" | "interface-size"
         | "script-editor" | "script-error" | "script-preview" | "script-complete"
         | "script-install" => App::with_document(demo_document()),
-        "tilemap-dialog" | "script-output" | "script-params" | "sync" | "lighting"
-        | "normal-map" | "normal-dialog" => App::with_document(demo_document()),
+        "tilemap-dialog" | "script-output" | "script-params" | "sync" | "live-link"
+        | "lighting" | "normal-map" | "normal-dialog" => App::with_document(demo_document()),
         _ => App::with_document(Document::new(32, 32)),
     };
     match name {
@@ -873,7 +874,8 @@ pub fn scene(name: &str) -> App {
             app.tile = 3;
             app.name = "meadow".into();
         }
-        "sync" => {
+        "sync" | "live-link" => {
+            app.settings.prefs.live_link = name == "live-link";
             // a game folder beside the art, so the Godot target checks out
             let root = std::env::temp_dir().join("pixel-forge-sync-scene");
             std::fs::create_dir_all(root.join("game")).ok();

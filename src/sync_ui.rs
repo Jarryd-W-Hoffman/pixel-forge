@@ -74,6 +74,9 @@ impl App {
         if kind == Kind::Godot {
             dialog = dialog.set_title("Where in your Godot project? (a .tres file)");
         }
+        if kind == Kind::Unity {
+            dialog = dialog.set_title("Where in your Unity project's Assets? (a .png file)");
+        }
         let mut path = dialog.save_file()?;
         if path.extension().is_none() {
             path.set_extension(kind.extension());
@@ -159,6 +162,21 @@ pub fn sync_ui(
                 ui.visuals().warn_fg_color,
                 format!(
                     "{} isn't inside a Godot project: there's no project.godot above it.",
+                    t.path
+                ),
+            );
+        }
+    }
+    if let (Some(project), Some(t)) = (
+        app.path.as_ref(),
+        exports.targets.iter().find(|t| t.kind == Kind::Unity),
+    ) {
+        let at = sync::resolve(project, t);
+        if sync::unity_root(&at).is_none() {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                format!(
+                    "{} isn't in a Unity project's Assets folder: there's no Assets and ProjectSettings above it.",
                     t.path
                 ),
             );

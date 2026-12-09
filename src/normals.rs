@@ -222,6 +222,21 @@ pub fn light(art: &[Rgba], normals: Option<&[Rgba]>, w: u32, light: &Light) -> V
 }
 
 impl Document {
+    /// A copy whose art is the normal maps: the normal layers become
+    /// ordinary and everything else is hidden. Exported with the same
+    /// options, it lines up with the art's sheet.
+    pub fn normals_as_art(&self) -> Document {
+        let mut d = self.clone();
+        for l in &mut d.layers {
+            if l.normal {
+                l.normal = false;
+            } else if !l.group {
+                l.visible = false;
+            }
+        }
+        d
+    }
+
     /// Does any layer hold a normal map?
     pub fn has_normals(&self) -> bool {
         self.layers.iter().any(|l| l.normal)

@@ -28,10 +28,13 @@ pub enum Kind {
     Gif,
     /// A sheet PNG and a Godot `SpriteFrames` `.tres` beside it.
     Godot,
+    /// A sheet PNG and its JSON in a Unity project's Assets, with
+    /// Pixel Forge's importer installed to slice and animate it.
+    Unity,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 4] = [Kind::Godot, Kind::Sheet, Kind::Png, Kind::Gif];
+    pub const ALL: [Kind; 5] = [Kind::Godot, Kind::Unity, Kind::Sheet, Kind::Png, Kind::Gif];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -39,12 +42,13 @@ impl Kind {
             Kind::Sheet => "Sprite sheet + JSON",
             Kind::Gif => "Animated GIF",
             Kind::Godot => "Godot SpriteFrames",
+            Kind::Unity => "Unity sprites + animations",
         }
     }
 
     pub fn extension(self) -> &'static str {
         match self {
-            Kind::Png | Kind::Sheet => "png",
+            Kind::Png | Kind::Sheet | Kind::Unity => "png",
             Kind::Gif => "gif",
             Kind::Godot => "tres",
         }
@@ -126,21 +130,68 @@ pub fn run(doc: &Document, project: &Path) -> Result<Vec<PathBuf>, String> {
         }
         let scale = t.scale.clamp(1, 16);
         let all: Vec<usize> = (0..doc.frames.len()).collect();
+        let grid = crate::sheet::SheetOptions::grid(scale, columns(all.len()));
         let result = match t.kind {
-            Kind::Png => io::export_png(doc, 0, scale, &path).map(|()| vec![path.clone()]),
-            Kind::Sheet => crate::sheet::export_sheet(
-                doc,
-                &all,
-                &crate::sheet::SheetOptions::grid(scale, columns(all.len())),
-                true,
-                &path,
-            )
-            .map(|()| vec![path.clone(), path.with_extension("json")]),
+            Kind::Png => png_with_normals(doc, scale, &path),
+            Kind::Sheet => crate::sheet::export_sheet(doc, &all, &grid, true, &path),
             Kind::Gif => io::export_gif(doc, &anim::sequence(doc, None), scale, &path)
                 .map(|()| vec![path.clone()]),
             Kind::Godot => godot(doc, scale, &path),
+            Kind::Unity => unity(doc, &grid, &path),
         };
         written.extend(result.map_err(|e| format!("{}: {e}", path.display()))?);
+    }
+    Ok(written)
+}
+
+/// The first frame, and its normal map beside it if it has one.
+fn png_with_normals(doc: &Document, scale: u32, path: &Path) -> Result<Vec<PathBuf>, String> {
+    io::export_png(doc, 0, scale, path)?;
+    let mut written = vec![path.to_path_buf()];
+    if doc.has_normals() {
+        let n = crate::sheet::normal_path(path);
+        io::export_png(&doc.normals_as_art(), 0, scale, &n)?;
+        written.push(n);
+    }
+    Ok(written)
+}
+
+/// The Unity project above `path`: the folder holding `Assets` and
+/// `ProjectSettings`, when `path` is inside its `Assets`.
+pub fn unity_root(path: &Path) -> Option<&Path> {
+    path.ancestors().skip(1).find(|dir| {
+        dir.join("ProjectSettings").is_dir()
+            && dir.join("Assets").is_dir()
+            && path.starts_with(dir.join("Assets"))
+    })
+}
+
+/// The importer that slices and animates the sheets in Unity.
+pub const UNITY_IMPORTER: &str = include_str!("../integrations/unity/PixelForgeImporter.cs");
+
+/// Where it's installed in a Unity project.
+pub fn unity_importer_path(root: &Path) -> PathBuf {
+    root.join("Assets/Editor/PixelForge/PixelForgeImporter.cs")
+}
+
+/// Write the sheet and its JSON, and install (or update) the importer.
+fn unity(
+    doc: &Document,
+    grid: &crate::sheet::SheetOptions,
+    path: &Path,
+) -> Result<Vec<PathBuf>, String> {
+    let root = unity_root(path).ok_or(
+        "isn't inside a Unity project's Assets folder (there's no Assets and ProjectSettings above it)",
+    )?;
+    let all: Vec<usize> = (0..doc.frames.len()).collect();
+    let mut written = crate::sheet::export_sheet(doc, &all, grid, true, path)?;
+    let importer = unity_importer_path(root);
+    if std::fs::read_to_string(&importer).ok().as_deref() != Some(UNITY_IMPORTER) {
+        if let Some(dir) = importer.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+        io::write_atomic(&importer, UNITY_IMPORTER.as_bytes())?;
+        written.push(importer);
     }
     Ok(written)
 }
@@ -164,7 +215,7 @@ fn godot(doc: &Document, scale: u32, path: &Path) -> Result<Vec<PathBuf>, String
     let sheet = path.with_extension("png");
     let all: Vec<usize> = (0..doc.frames.len()).collect();
     let cols = columns(all.len());
-    crate::sheet::export_sheet(
+    let mut written = crate::sheet::export_sheet(
         doc,
         &all,
         &crate::sheet::SheetOptions::grid(scale, cols),
@@ -173,7 +224,8 @@ fn godot(doc: &Document, scale: u32, path: &Path) -> Result<Vec<PathBuf>, String
     )?;
     let res = format!("res://{}", relative(root, &sheet));
     io::write_atomic(path, sprite_frames(doc, scale, cols, &res).as_bytes())?;
-    Ok(vec![sheet, path.to_path_buf()])
+    written.push(path.to_path_buf());
+    Ok(written)
 }
 
 /// A Godot 4 `SpriteFrames` resource for a sheet of every frame, `cols`
@@ -347,6 +399,63 @@ mod tests {
         }
         let sheet = image::open(dir.join("out/b.png")).unwrap();
         assert_eq!((sheet.width(), sheet.height()), (16, 8));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn unity_targets_install_the_importer_once() {
+        let dir = temp("unity");
+        let mut doc = Document::new(4, 4);
+        doc.exports.targets.push(Target {
+            kind: Kind::Unity,
+            path: "game/Assets/Sprites/hero.png".into(),
+            scale: 1,
+        });
+        let project = dir.join("art/hero.pxf");
+        let err = run(&doc, &project).unwrap_err();
+        assert!(err.contains("Unity project"), "{err}");
+        std::fs::create_dir_all(dir.join("art/game/ProjectSettings")).unwrap();
+        std::fs::create_dir_all(dir.join("art/game/Assets")).unwrap();
+        let written = run(&doc, &project).unwrap();
+        let importer = dir.join("art/game/Assets/Editor/PixelForge/PixelForgeImporter.cs");
+        assert_eq!(written.len(), 3, "sheet, JSON and the importer");
+        assert!(importer.is_file());
+        assert!(dir.join("art/game/Assets/Sprites/hero.json").is_file());
+        let again = run(&doc, &project).unwrap();
+        assert_eq!(again.len(), 2, "the importer is already there");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn normal_maps_sync_beside_the_art() {
+        let dir = temp("normals");
+        let mut doc = Document::new(3, 3);
+        doc.add_frame(1);
+        doc.buffer_mut(1, 0)[4] = [9, 9, 9, 255];
+        doc.add_layer(1, "Normals");
+        doc.layers[1].normal = true;
+        doc.buffer_mut(1, 1)[4] = crate::normals::FLAT;
+        doc.exports.targets.push(Target {
+            kind: Kind::Sheet,
+            path: "out/hero.png".into(),
+            scale: 1,
+        });
+        let written = run(&doc, &dir.join("hero.pxf")).unwrap();
+        let normal = dir.join("out/hero_n.png");
+        assert!(written.contains(&normal));
+        let (art, n) = (
+            image::open(dir.join("out/hero.png")).unwrap().to_rgba8(),
+            image::open(&normal).unwrap().to_rgba8(),
+        );
+        assert_eq!(art.dimensions(), n.dimensions(), "the same layout");
+        // frame 2 sits beside frame 1: its middle pixel, in each sheet
+        assert_eq!(
+            art.get_pixel(4, 1).0,
+            [9, 9, 9, 255],
+            "the art has no normals in it"
+        );
+        assert_eq!(n.get_pixel(4, 1).0, crate::normals::FLAT);
+        assert_eq!(n.get_pixel(1, 1).0[3], 0);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

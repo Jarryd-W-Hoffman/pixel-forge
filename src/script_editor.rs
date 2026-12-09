@@ -1122,8 +1122,13 @@ mod tests {
         a.run_editor_script();
         let c = &a.script_editor.console;
         assert_eq!(c[0], (LineKind::Printed, "hi".into()));
-        assert!(c.iter().any(|(k, l)| *k == LineKind::Error && l.contains("nope")));
-        assert!(c.last().unwrap().1.contains("Reference"), "a hint for unknown functions");
+        assert!(c
+            .iter()
+            .any(|(k, l)| *k == LineKind::Error && l.contains("nope")));
+        assert!(
+            c.last().unwrap().1.contains("Reference"),
+            "a hint for unknown functions"
+        );
         assert_eq!(a.script_editor.error_line, Some(3));
         assert!(!a.history.can_undo());
     }

@@ -156,8 +156,11 @@
 
 ### 🧩 Scripting
 
-- **Scripts in [Rhai](https://rhai.rs)** read and paint pixels, add layers and frames, and change the palette, as one undo step.
+- **Scripts in [Rhai](https://rhai.rs)** read and paint pixels, draw lines, boxes and ellipses, flood fill, copy cels, select, add tags and slices, place tilemap tiles, add layers and frames, and change the palette, as one undo step.
 - **A script editor** inside the app: highlighted code with line numbers, templates to start from, the script's params as live controls, a searchable reference you click to insert, and a console. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> runs it, and each run can replace the last, so you can tweak and rerun.
+- **Live preview:** the canvas shows what a script would do as you type and move its params, before anything is applied.
+- **Suggestions as you type:** after `sprite.` and `params.`, and for the colour functions and keywords.
+- **Share and install scripts:** copy or export one; install from a link (raw, GitHub file or gist) or a file, or drop it on the window. It opens in the editor to read first, and nothing runs until you say so.
 
 <p align="center">
     <img src="docs/manual/images/script-editor.png" alt="The script editor beside the canvas: highlighted code, params, the reference and the console, with the stripes it drew on the potion." width="700">
@@ -334,6 +337,8 @@ flowchart TD
     app --> look["look.rs + i18n.rs<br/>themes, layout, translations"]
     app --> historyui["history_ui.rs<br/>undo history panel"]
     app --> scripted["script_editor.rs<br/>script editor: highlighting,<br/>templates, reference, console"]
+    scripted --> scriptmore["script_preview.rs, script_complete.rs,<br/>script_share.rs: live preview,<br/>suggestions, install and share"]
+    script --> scriptapi["script_api.rs<br/>drawing, selection, tags,<br/>slices, tilemaps"]
     canvas --> edit["edit.rs<br/>tool gestures, selection,<br/>clipboard, flips"]
     edit --> raster["raster.rs<br/>lines, shapes, stamps,<br/>flood fill"]
     edit --> selection["selection.rs<br/>masks, lasso, wand,<br/>floating pixels"]
@@ -418,6 +423,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M21 | Game engines 2: a Unity importer, and normal maps with a lighting preview | ✅ Done |
 | M22 | Comfort 2: an undo history panel, light and custom themes, rearrangeable panels, translations | ✅ Done |
 | M23 | Script editor: write, check, run and save scripts inside the app, with templates, live params, a reference and a console | ✅ Done |
+| M24 | Scripting 3: live preview, more API (drawing, selections, tags, slices, tilemaps, cels), suggestions as you type, sharing and installing scripts | ✅ Done |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

@@ -1379,7 +1379,12 @@ impl App {
                 .collect()
         });
         for path in dropped {
-            self.request(Pending::Open(Some(path)));
+            // a script opens in the script editor, to read before installing
+            if path.extension().is_some_and(|e| e == "rhai") {
+                self.open_script_path(&path);
+            } else {
+                self.request(Pending::Open(Some(path)));
+            }
         }
         let title = format!(
             "{}{} — Pixel Forge",

@@ -25,9 +25,11 @@ for y in 0..sprite.height {
 | Part | What it does |
 | --- | --- |
 | **New** | Start from a template: **Empty**, **Change every pixel** (a filter that respects the selection), **Draw a pattern** (on a new layer), **Make frames** or **Plugin** |
-| **Open** | Your scripts, the examples (as a copy, to save under your own name), or any `.rhai` file |
+| **Open** | Your scripts, the examples (as a copy, to save under your own name), any `.rhai` file, or **Install from a link…** (see [Share and install](#share-and-install-scripts)) |
+| **Share** | **Copy script** to paste anywhere, or **Export…** to a file |
 | **Save**, <kbd>Ctrl</kbd>+<kbd>S</kbd> while typing | Into your scripts folder, so it's in the Scripts menu straight away. A new script asks for a file name first, from its `// name:` |
 | **Run**, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Run it on the sprite as one undo step, with the params as set on the right |
+| **Preview** | On (the default), the canvas shows what the script would do as you edit it and its params. Nothing changes until you press Run |
 | **Keep each run** | Off (the default), running again first undoes your last run, so you can tweak and rerun without the effects piling up. On, each run adds to the last |
 | **As if** | For a plugin: the value `event` has when you run it here |
 | **Params** | The script's `// param:` lines as controls, updated as you type them |
@@ -38,16 +40,67 @@ The code is coloured as you type: keywords, strings, numbers, comments, the head
 
 ![A failed run: line 7 is highlighted in red because it calls touches(), which doesn't exist, and the console says Function not found, with a hint to check the spelling or look in the Reference.](images/script-error.png)
 
+### Live preview
+
+With **Preview** on, the script runs on a copy of the sprite a moment after you stop typing or move a param, and the canvas shows the result. The timeline, the layers and the undo history don't change: it's only a picture until you press **Run**. A spinner shows while it's working.
+
+![Previewing the Stripes template: the canvas shows wide pale blue stripes over the potion, while the layers list still has only Layer 1 because nothing has been applied.](images/script-preview.png)
+
+- A script with a mistake shows no preview. The console says why, and the line is marked.
+- Drawing on the canvas, or running the script, hides the preview until you next change the script.
+- After a run, the preview starts from the sprite as it was before that run, because running again undoes it first (unless **Keep each run** is on). So tweaking a param shows the effect once, not on top of itself.
+- Scripts too slow to preview as you type (more than 50 million steps) say so. **Run** still works.
+
+### Suggestions as you type
+
+After `sprite.` the editor lists what a sprite has, and after `params.` the script's params. Otherwise, from two letters on, it suggests the colour functions, `print` and Rhai's keywords. **Up** and **Down** choose, **Enter** or **Tab** takes one (a function comes with its opening bracket), and **Esc** closes the list. There are no suggestions inside comments or strings.
+
+![Typing sprite.fi: a list under the cursor offers fill(colour), fill_rect(x, y, w, h, colour) and fill_ellipse(x, y, w, h, colour), each with what it does.](images/script-complete.png)
+
+The suggestions come from the same list as the **Reference**, which a test checks against everything scripts can call, so neither can miss anything.
+
+### Kept between sessions
+
 What's in the editor is kept, saved or not, so closing it or quitting Pixel Forge doesn't lose your work. Right-click a script in the Scripts menu to open it in the editor.
 
 ```text
 run in the editor:
     if "Keep each run" is off and the last undo step is our last run:
         undo it
+    remember the document as it is now (the preview starts from it)
     run the script on the document (one undo step, "Script: name")
     console = what it printed, then "changed the sprite" or the error
     mark the error's line, if it has one
 ```
+
+## Share and install scripts
+
+A script is one small text file, so sharing it is easy:
+
+- **Share → Copy script** puts it on the clipboard, to paste into a chat, an issue or a [gist](https://gist.github.com).
+- **Share → Export…** saves it as a `.rhai` file anywhere (in the browser, it downloads).
+
+To install someone else's script:
+
+| From | How |
+| --- | --- |
+| **A link** | **Open → Install from a link…** and paste it. A raw link works, and so do a GitHub file page (`github.com/…/blob/…`) and a gist (`gist.github.com/…`), which are turned into their raw text. Desktop only |
+| **A file** | **Open → Open file…**, or drop the `.rhai` file on the window |
+
+Either way, the script **opens in the editor and nothing runs**. A banner says where it came from, so you can read it first:
+
+![An installed plugin from a gist, open in the editor under a banner saying where it came from and that it only runs when you press Run, and that saving installs it.](images/script-install.png)
+
+When you're happy with it, **Save** puts it in your scripts folder, where it appears in the Scripts menu (and a plugin starts running on its events). Scripts can't reach your files or the network, whatever they say (see [Safe to run](#safe-to-run)). Reading one first still tells you what it will do to your sprite.
+
+```text
+install(link or file):
+    text = download it (at most 256 KB, and it must be text, not a web page)
+    open text in the editor as a new script, marked "From <where>"
+    # nothing runs; Save installs it into the scripts folder
+```
+
+A file already in your scripts folder opens where it is, to edit. Any other file opens as a copy to install.
 
 ## Run a script
 
@@ -185,6 +238,63 @@ Everything a script does goes through one value, `sprite`: the document, as it i
 | `sprite.layer_name(layer)` | A layer's name |
 | `sprite.is_group(layer)` | Whether it's a group. Groups have no pixels of their own, so `get`, `set` and `fill` stop with an error on one |
 | `sprite.rename_layer(layer, name)` | Rename a layer |
+| `sprite.copy_cel(from_frame, from_layer, to_frame, to_layer)` | Copy a cel's pixels to another cel |
+| `sprite.delete_frame(frame)` | Delete a frame (not the only one) |
+| `sprite.visible(layer)`, `sprite.set_visible(layer, on)` | Whether a layer shows |
+| `sprite.opacity(layer)`, `sprite.set_opacity(layer, 0–255)` | A layer's opacity |
+
+### Drawing
+
+These paint on the current layer and frame, like `set`. Anything off the canvas is ignored. Boxes are given by their top-left corner and size.
+
+| Function | Draws |
+| --- | --- |
+| `sprite.line(x0, y0, x1, y1, colour)` | A line, as the line tool draws it |
+| `sprite.rect(x, y, w, h, colour)`, `sprite.fill_rect(…)` | A box's outline, or a filled box |
+| `sprite.ellipse(x, y, w, h, colour)`, `sprite.fill_ellipse(…)` | An ellipse in that box, outlined or filled |
+| `sprite.flood(x, y, colour)` | Fills the area of one colour around a pixel, like the fill tool |
+
+### Selection
+
+| | |
+| --- | --- |
+| `sprite.selection` | The selection's box as `#{x, y, w, h}`, or `()` with nothing selected |
+| `sprite.select(x, y, w, h)` | Select a box. It stays selected after the script (and isn't an undo step) |
+| `sprite.select_all()`, `sprite.deselect()` | Select everything, or nothing |
+
+`sprite.selected(x, y)` follows what the script selects.
+
+### Tags and slices
+
+| | |
+| --- | --- |
+| `sprite.tags` | The [tags](09-layers-and-animation.md), an array of `#{name, from, to}` |
+| `sprite.add_tag(name, from, to)` | Tag frames `from` to `to`; returns its number |
+| `sprite.slices` | The [slices](19-slices.md), an array of `#{name, x, y, w, h}` |
+| `sprite.add_slice(name, x, y, w, h)` | Add a slice; returns its number |
+
+### Tilemaps
+
+On a [tilemap layer](15-tilemaps.md) (the current one), cells are counted in tiles from the top left:
+
+| | |
+| --- | --- |
+| `sprite.is_tilemap(layer)` | Whether a layer is a tilemap |
+| `sprite.tile_width`, `sprite.tile_height` | The tile size |
+| `sprite.tile_count` | How many tiles the tileset has; tile 0 is the empty one |
+| `sprite.tile(col, row)` | The tile a cell shows, or -1 (outside the map, or pixels that aren't a tile yet) |
+| `sprite.set_tile(col, row, tile)` | Show a tile in a cell |
+
+```rhai
+// a checkerboard of tiles 1 and 2 across the whole map
+let cols = sprite.width / sprite.tile_width;
+let rows = sprite.height / sprite.tile_height;
+for row in 0..rows {
+    for col in 0..cols {
+        sprite.set_tile(col, row, 1 + (col + row) % 2);
+    }
+}
+```
 
 Scripts can change locked and hidden layers. Painting doesn't stop at the selection either: use `sprite.selected(x, y)` to keep inside it, as the examples do.
 

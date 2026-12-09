@@ -322,7 +322,7 @@ impl App {
     /// Drawing on a normal layer or lighting: the whole canvas is redrawn
     /// for each change, not just what changed.
     pub fn view_needs_full_redraw(&self) -> bool {
-        self.light.on || self.doc.layers[self.layer].normal
+        self.light.on || self.doc.layers[self.layer].normal || self.previewing()
     }
 
     /// The side panel's normal map section: a sphere to pick normals from,

@@ -19,17 +19,19 @@ use crate::selection::Sel;
 pub const MAX_OPERATIONS: u64 = 500_000_000;
 
 /// What a script works on.
-struct State {
-    doc: Document,
-    frame: usize,
-    layer: usize,
-    selection: Option<Sel>,
-    changed: bool,
+pub(crate) struct State {
+    pub doc: Document,
+    pub frame: usize,
+    pub layer: usize,
+    pub selection: Option<Sel>,
+    pub changed: bool,
+    /// The script selected something, or deselected.
+    pub selection_changed: bool,
 }
 
 /// The `sprite` value scripts see.
 #[derive(Clone)]
-struct Sprite(Rc<RefCell<State>>);
+pub(crate) struct Sprite(pub Rc<RefCell<State>>);
 
 pub fn to_int(c: Rgba) -> INT {
     ((c[0] as INT) << 24) | ((c[1] as INT) << 16) | ((c[2] as INT) << 8) | c[3] as INT
@@ -50,7 +52,7 @@ impl Sprite {
             .then(|| (y as u32 * s.doc.width + x as u32) as usize)
     }
 
-    fn cel(&self, frame: INT, layer: INT) -> Result<(usize, usize), Box<EvalAltResult>> {
+    pub(crate) fn cel(&self, frame: INT, layer: INT) -> Result<(usize, usize), Box<EvalAltResult>> {
         let s = self.0.borrow();
         let (nf, nl) = (s.doc.frames.len() as INT, s.doc.layers.len() as INT);
         if !(0..nf).contains(&frame) {
@@ -63,7 +65,11 @@ impl Sprite {
     }
 
     /// [`Self::cel`], for a layer that has pixels (not a group).
-    fn pixels(&self, frame: INT, layer: INT) -> Result<(usize, usize), Box<EvalAltResult>> {
+    pub(crate) fn pixels(
+        &self,
+        frame: INT,
+        layer: INT,
+    ) -> Result<(usize, usize), Box<EvalAltResult>> {
         let (f, l) = self.cel(frame, layer)?;
         if self.0.borrow().doc.layers[l].group {
             return Err(format!("layer {l} is a group: it has no pixels of its own").into());
@@ -106,7 +112,7 @@ impl Sprite {
         Ok(())
     }
 
-    fn here(&self) -> (INT, INT) {
+    pub(crate) fn here(&self) -> (INT, INT) {
         let s = self.0.borrow();
         (s.frame as INT, s.layer as INT)
     }
@@ -123,6 +129,7 @@ fn engine(log: Rc<RefCell<Vec<String>>>, max_operations: u64) -> Engine {
     e.on_debug(move |s, _, _| log.borrow_mut().push(s.to_string()));
 
     e.register_type_with_name::<Sprite>("Sprite");
+    crate::script_api::register(&mut e);
     e.register_get("width", |s: &mut Sprite| s.0.borrow().doc.width as INT);
     e.register_get("height", |s: &mut Sprite| s.0.borrow().doc.height as INT);
     e.register_get("frames", |s: &mut Sprite| {
@@ -320,6 +327,8 @@ pub struct Outcome {
     pub doc: Option<Document>,
     /// What it printed.
     pub log: Vec<String>,
+    /// The selection it left, if it selected or deselected.
+    pub selection: Option<Option<Sel>>,
 }
 
 /// What a script is given besides the sprite: its params (any it doesn't
@@ -378,6 +387,7 @@ pub fn run_limited(
         layer,
         selection,
         changed: false,
+        selection_changed: false,
     }));
     let mut scope = Scope::new();
     scope.push("sprite", Sprite(state.clone()));
@@ -394,6 +404,7 @@ pub fn run_limited(
         .map(RefCell::into_inner)
         .map_err(|_| ("the script kept hold of the sprite".to_string(), Vec::new()))?;
     Ok(Outcome {
+        selection: state.selection_changed.then_some(state.selection),
         doc: state.changed.then_some(state.doc),
         log,
     })

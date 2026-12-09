@@ -279,7 +279,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             ctx.load_texture("reference", img, opts)
         });
         let px = app.view_image(crate::anim::onion_composite(
-            &app.doc, app.frame, onion, true,
+            app.shown_doc(),
+            app.frame,
+            onion,
+            true,
         ));
         app.image_filled.clear();
         let bytes: Vec<u8> = px.iter().flatten().copied().collect();

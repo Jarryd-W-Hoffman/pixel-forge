@@ -53,6 +53,8 @@ pub enum Purpose {
     Palette,
     Script,
     Reference,
+    /// A script to open in the script editor.
+    ScriptEdit,
 }
 
 /// A file the person picked in the browser.

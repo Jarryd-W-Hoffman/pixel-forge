@@ -234,7 +234,14 @@ fn value_ui(ui: &mut egui::Ui, p: &Param, v: &mut Value) {
             ui.checkbox(b, "");
         }
         (ParamKind::Colour, Value::Colour(c)) => {
-            ui.color_edit_button_srgba_unmultiplied(c);
+            // only when changed: showing a see-through colour rounds it
+            let mut shown = *c;
+            if ui
+                .color_edit_button_srgba_unmultiplied(&mut shown)
+                .changed()
+            {
+                *c = shown;
+            }
         }
         (ParamKind::Choice(options), Value::Text(s)) => {
             egui::ComboBox::from_id_salt(("param", &p.name))

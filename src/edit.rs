@@ -302,6 +302,8 @@ impl App {
         let l = self.layer;
         if self.doc.layers[l].group {
             Some("That's a group: pick a layer in it to draw on")
+        } else if self.doc.layers[l].reference {
+            Some("That's a reference layer: it's for looking at, not drawing on")
         } else if self.doc.locked(l) {
             Some("Layer is locked")
         } else if !self.doc.shown(l) {
@@ -533,6 +535,7 @@ impl App {
                 let filled = self.opts.shape_filled;
                 let (pts, brush) = match self.tool {
                     Tool::Line => {
+                        let (start, p) = (self.snapped_point(start), self.snapped_point(p));
                         let end = if mods.shift {
                             constrain_line(start, p)
                         } else {
@@ -541,6 +544,7 @@ impl App {
                         (raster::line(start, end), true)
                     }
                     t => {
+                        let (start, p) = self.snapped_box(start, p);
                         let end = if mods.shift {
                             raster::constrain_square(start, p)
                         } else {
@@ -567,7 +571,8 @@ impl App {
                 start, base, op, ..
             } => {
                 let (w, h) = (self.doc.width, self.doc.height);
-                let new = Sel::from_corners(start, p, w, h);
+                let (a, b) = self.snapped_box(start, p);
+                let new = Sel::from_corners(a, b, w, h);
                 self.selection = Sel::combine(base.as_ref(), new, op, w, h);
                 Gesture::Marquee {
                     start,

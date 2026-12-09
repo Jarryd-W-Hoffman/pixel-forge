@@ -408,6 +408,9 @@ impl App {
             if info.opacity < 255 {
                 label += &format!("  {:.0}%", info.opacity as f32 / 2.55);
             }
+            if info.reference && !info.name.starts_with("Reference") {
+                label += "  (reference)";
+            }
             let colour = if shown {
                 ui.visuals().text_color()
             } else {
@@ -735,6 +738,24 @@ impl App {
                     self.duplicate_layer();
                     ui.close();
                 }
+                if !self.doc.layers[l].group {
+                    let label = if self.doc.layers[l].reference {
+                        "Make an ordinary layer"
+                    } else {
+                        "Make a reference layer"
+                    };
+                    if ui
+                        .button(label)
+                        .on_hover_text(
+                            "Reference layers show under the art, and aren't exported or drawn on",
+                        )
+                        .clicked()
+                    {
+                        self.layer = l;
+                        self.toggle_reference();
+                        ui.close();
+                    }
+                }
                 if ui
                     .button("Put in a group")
                     .on_hover_text("Make a new group around this layer")
@@ -842,7 +863,11 @@ impl App {
                     }
                     ui.weak(format!("frame {}", frame + 1));
                 });
-                let size = Vec2::new(self.doc.width as f32, self.doc.height as f32) * p.zoom as f32;
+                let (rx, ry) = self.doc.aids.pixel_ratio;
+                let size = Vec2::new(
+                    self.doc.width as f32 * rx.max(1) as f32,
+                    self.doc.height as f32 * ry.max(1) as f32,
+                ) * p.zoom as f32;
                 let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
                 if let Some(checker) = &self.checker {
                     let uv =

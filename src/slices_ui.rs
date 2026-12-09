@@ -289,7 +289,7 @@ pub fn draw_slices(app: &App, painter: &Painter, canvas: egui::Rect) {
     if !(tool || app.show_slices) {
         return;
     }
-    let z = app.view.zoom;
+    let z = app.view.cell();
     let screen = |r: Rect| {
         egui::Rect::from_min_size(
             canvas.min + Vec2::new(r.x as f32, r.y as f32) * z,
@@ -309,7 +309,7 @@ pub fn draw_slices(app: &App, painter: &Painter, canvas: egui::Rect) {
             StrokeKind::Outside,
         );
         painter.rect_stroke(area, 0.0, Stroke::new(width, colour), StrokeKind::Outside);
-        if tool || z >= 4.0 {
+        if tool || z.min_elem() >= 4.0 {
             let pos = area.left_top() + Vec2::new(0.0, -2.0);
             let font = FontId::proportional(11.0);
             let galley = painter.layout_no_wrap(s.name.clone(), font.clone(), Color32::WHITE);

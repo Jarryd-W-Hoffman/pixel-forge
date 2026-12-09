@@ -19,8 +19,10 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 46] = [
+pub const SCENES: [&str; 48] = [
     "workspace",
+    "drawing-aids",
+    "pixel-shape",
     "curves-dialog",
     "ramp-dialog",
     "brush-shapes",
@@ -391,13 +393,13 @@ pub fn scene(name: &str) -> App {
         "rotsprite" => App::with_document(Document::new(64, 32)),
         "tiled" => App::with_document(Document::new(16, 16)),
         "slices" | "brush-shapes" | "more-tools" => App::with_document(Document::new(48, 32)),
+        "drawing-aids" => App::with_document(Document::new(48, 48)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
         | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "gradient"
         | "replace-dialog" | "edit-colour" | "lospec-dialog" | "lasso" | "magic-wand"
-        | "transform-dialog" | "outline" | "tabs" | "curves-dialog" | "ramp-dialog" => {
-            App::with_document(demo_document())
-        }
+        | "transform-dialog" | "outline" | "tabs" | "curves-dialog" | "ramp-dialog"
+        | "pixel-shape" => App::with_document(demo_document()),
         "big-canvas" => App::with_document(big_document()),
         "tilemap" => App::with_document(tile_world()),
         "tilemap-dialog" | "script-output" | "sync" => App::with_document(demo_document()),
@@ -742,6 +744,64 @@ pub fn scene(name: &str) -> App {
             app.tool = Tool::Gradient;
             app.opts.gradient_ramp = true;
             gesture(&mut app, &[(16, 0), (16, 31)]);
+        }
+        "drawing-aids" => {
+            // a soft "photo" to trace: a sunset disc over a gradient sky
+            let (w, h) = (48, 48);
+            let mut px = vec![[0u8; 4]; w * h];
+            for y in 0..h {
+                for x in 0..w {
+                    let t = y as f32 / h as f32;
+                    let mut c = [
+                        (60.0 + 180.0 * t) as u8,
+                        (90.0 + 60.0 * t) as u8,
+                        (200.0 - 120.0 * t) as u8,
+                        255,
+                    ];
+                    let d = ((x as f32 - 30.0).powi(2) + (y as f32 - 26.0).powi(2)).sqrt();
+                    if d < 12.0 {
+                        let k = (1.0 - d / 12.0).min(1.0);
+                        c = [255, (200.0 + 40.0 * k) as u8, (90.0 + 80.0 * k) as u8, 255];
+                    }
+                    px[y * w + x] = c;
+                }
+            }
+            app.add_reference("sunset", px);
+            app.show_rulers = true;
+            app.show_custom_grid = true;
+            app.snap = true;
+            app.doc.aids.grid = crate::aids::Grid {
+                x: 0,
+                y: 0,
+                w: 8,
+                h: 8,
+            };
+            app.doc.aids.guides = vec![
+                crate::aids::Guide {
+                    vertical: false,
+                    at: 36,
+                },
+                crate::aids::Guide {
+                    vertical: true,
+                    at: 30,
+                },
+            ];
+            // trace the horizon and the sun over the reference
+            use_tool(&mut app, Tool::Rect, rgb(0x1c1c24));
+            app.opts.shape_filled = true;
+            gesture(&mut app, &[(0, 37), (47, 47)]);
+            app.opts.shape_filled = false;
+            app.snap = false;
+            use_tool(&mut app, Tool::Ellipse, rgb(0xffd060));
+            app.opts.brush = 2;
+            gesture(&mut app, &[(18, 14), (42, 38)]);
+            app.opts.brush = 1;
+            app.snap = true;
+            app.set_tool(Tool::Select);
+            app.hover_px = Some((12, 20));
+        }
+        "pixel-shape" => {
+            app.doc.aids.pixel_ratio = (2, 1);
         }
         "curves-dialog" => {
             app.open_adjust(crate::adjust::Adjustment::Curves {

@@ -97,6 +97,8 @@ pub struct View {
     pub fit_pending: bool,
     /// Unapplied wheel delta, in points.
     pub wheel: f32,
+    /// The document's pixel shape: (2, 1) shows pixels twice as wide.
+    pub ratio: Vec2,
 }
 
 const WHEEL_NOTCH: f32 = 40.0;
@@ -108,18 +110,26 @@ impl Default for View {
             pan: Vec2::ZERO,
             fit_pending: true,
             wheel: 0.0,
+            ratio: Vec2::splat(1.0),
         }
     }
 }
 
 impl View {
+    /// One document pixel on screen.
+    pub fn cell(&self) -> Vec2 {
+        self.ratio * self.zoom
+    }
+
     fn canvas_rect(&self, viewport: Rect, w: u32, h: u32) -> Rect {
-        let size = Vec2::new(w as f32, h as f32) * self.zoom;
+        let size = Vec2::new(w as f32, h as f32) * self.cell();
         Rect::from_center_size(viewport.center() + self.pan, size)
     }
 
     fn fit(&mut self, viewport: Rect, w: u32, h: u32) {
-        let z = (viewport.width() / w as f32).min(viewport.height() / h as f32) * 0.85;
+        let z = (viewport.width() / (w as f32 * self.ratio.x))
+            .min(viewport.height() / (h as f32 * self.ratio.y))
+            * 0.85;
         self.zoom = ZOOM_LEVELS
             .iter()
             .copied()
@@ -148,6 +158,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let viewport = response.rect;
     let (w, h) = (app.doc.width, app.doc.height);
+    let (rx, ry) = app.doc.aids.pixel_ratio;
+    app.view.ratio = Vec2::new(rx.max(1) as f32, ry.max(1) as f32);
 
     if app.view.fit_pending {
         app.view.fit(viewport, w, h);
@@ -206,8 +218,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     }
 
     let canvas = app.view.canvas_rect(viewport, w, h);
-    let to_px = |p: Pos2| -> Point {
-        let v = (p - canvas.min) / app.view.zoom;
+    let cell = app.view.cell();
+    let to_px = move |p: Pos2| -> Point {
+        let v = (p - canvas.min) / cell;
         (v.x.floor() as i32, v.y.floor() as i32)
     };
     // where the pointer really is (tiled copies included), and the canvas
@@ -227,7 +240,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         app.wait_for_release = false;
     }
     let pressing = pressing && !app.wait_for_release;
-    match (pressing, response.interact_pointer_pos()) {
+    let rulers = crate::guides::guide_input(app, ui, &response, viewport, canvas);
+    match (pressing && !rulers, response.interact_pointer_pos()) {
         (true, Some(pos)) => {
             let p = to_px(pos);
             if app.gesture.is_none() {
@@ -250,6 +264,16 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let onion = app.onion && !app.playback.playing;
     if app.dirty || app.texture.is_none() {
+        app.ref_texture = app.doc.reference_image(app.frame).map(|px| {
+            let bytes: Vec<u8> = px.iter().flatten().copied().collect();
+            let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &bytes);
+            let opts = if app.view.zoom >= 1.0 {
+                CANVAS_TEXTURE
+            } else {
+                TextureOptions::LINEAR
+            };
+            ctx.load_texture("reference", img, opts)
+        });
         let px = crate::anim::onion_composite(&app.doc, app.frame, onion, true);
         app.image_filled.clear();
         let bytes: Vec<u8> = px.iter().flatten().copied().collect();
@@ -311,10 +335,21 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             );
             painter.image(t.id(), r, uv, Color32::from_gray(170));
         }
+        if let Some(r) = &app.ref_texture {
+            painter.image(r.id(), canvas, uv, Color32::WHITE);
+        }
         painter.image(t.id(), canvas, uv, Color32::WHITE);
     }
     if app.show_grid && app.view.zoom >= app.settings.prefs.grid_from {
-        draw_grid(&painter, viewport, canvas, app.view.zoom, w, h);
+        draw_grid(
+            &painter,
+            viewport,
+            canvas,
+            app.view.cell(),
+            (w, h),
+            (1, 1),
+            (0, 0),
+        );
     }
     painter.rect_stroke(
         canvas,
@@ -325,18 +360,18 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
     // a tilemap layer's cells
     if let Some((tw, th)) = app.tileset().map(|t| (t.tile_w, t.tile_h)) {
-        let z = app.view.zoom;
-        if tw as f32 * z >= 6.0 && th as f32 * z >= 6.0 {
+        let z = app.view.cell();
+        if tw as f32 * z.x >= 6.0 && th as f32 * z.y >= 6.0 {
             let line = Stroke::new(1.0, Color32::from_rgba_unmultiplied(90, 170, 255, 120));
             for x in (tw..w).step_by(tw as usize) {
-                let sx = canvas.left() + x as f32 * z;
+                let sx = canvas.left() + x as f32 * z.x;
                 painter.line_segment(
                     [Pos2::new(sx, canvas.top()), Pos2::new(sx, canvas.bottom())],
                     line,
                 );
             }
             for y in (th..h).step_by(th as usize) {
-                let sy = canvas.top() + y as f32 * z;
+                let sy = canvas.top() + y as f32 * z.y;
                 painter.line_segment(
                     [Pos2::new(canvas.left(), sy), Pos2::new(canvas.right(), sy)],
                     line,
@@ -356,6 +391,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         }
     }
 
+    crate::guides::draw_custom_grid(app, &painter, viewport, canvas);
     crate::slices_ui::draw_slices(app, &painter, canvas);
 
     // mirror axes
@@ -400,7 +436,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             &painter,
             viewport,
             canvas,
-            app.view.zoom,
+            app.view.cell(),
             sel,
             outline,
             time,
@@ -410,7 +446,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     // the lasso being drawn
     if let Some(crate::edit::Gesture::Lasso { points, .. }) = &app.gesture {
         let at = |p: &Point| {
-            canvas.min + (Vec2::new(p.0 as f32, p.1 as f32) + Vec2::splat(0.5)) * app.view.zoom
+            canvas.min + (Vec2::new(p.0 as f32, p.1 as f32) + Vec2::splat(0.5)) * app.view.cell()
         };
         let mut line: Vec<Pos2> = points.iter().map(at).collect();
         line.extend(points.first().map(at)); // closes back to the start
@@ -429,7 +465,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     ) {
         // outline the brush's own shape: every pixel edge with no brush
         // pixel on its other side
-        let z = app.view.zoom;
+        let z = app.view.cell();
         let pts: std::collections::HashSet<Point> =
             app.brush_points().into_iter().map(|(o, _)| o).collect();
         let corner =
@@ -459,6 +495,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         }
     }
 
+    crate::guides::draw_guides(app, &painter, viewport, canvas);
+
     let over_selection = app
         .hover_px
         .zip(app.selection.as_ref())
@@ -482,7 +520,7 @@ fn draw_marquee(
     painter: &Painter,
     viewport: Rect,
     canvas: Rect,
-    zoom: f32,
+    zoom: Vec2,
     sel: &Sel,
     outline: Option<&Vec<(Point, Point)>>,
     time: f64,
@@ -530,27 +568,68 @@ fn draw_marquee(
     ));
 }
 
-fn draw_grid(painter: &Painter, viewport: Rect, canvas: Rect, zoom: f32, w: u32, h: u32) {
-    let stroke = Stroke::new(1.0, Color32::from_rgba_unmultiplied(0, 0, 0, 60));
+/// Lines every `step` pixels (lined up with `origin`) across the visible
+/// part of the canvas.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_grid_lines(
+    painter: &Painter,
+    viewport: Rect,
+    canvas: Rect,
+    cell: Vec2,
+    (w, h): (u32, u32),
+    (sx, sy): (u32, u32),
+    (ox, oy): (i32, i32),
+    stroke: Stroke,
+) {
     let clip = viewport.intersect(canvas);
-    let x0 = ((clip.left() - canvas.left()) / zoom).floor().max(1.0) as u32;
-    let x1 = (((clip.right() - canvas.left()) / zoom).ceil() as u32).min(w);
-    for x in x0..x1 {
-        let sx = canvas.left() + x as f32 * zoom;
+    let lines = |lo: f32, hi: f32, z: f32, step: u32, origin: i32, max: u32| {
+        let step = step.max(1) as i32;
+        let first = ((lo / z).floor() as i32).max(1);
+        let last = ((hi / z).ceil() as i32).min(max as i32 - 1);
+        let start = first + (origin - first).rem_euclid(step);
+        (start..=last).step_by(step as usize)
+    };
+    for x in lines(
+        clip.left() - canvas.left(),
+        clip.right() - canvas.left(),
+        cell.x,
+        sx,
+        ox,
+        w,
+    ) {
+        let px = canvas.left() + x as f32 * cell.x;
         painter.line_segment(
-            [Pos2::new(sx, clip.top()), Pos2::new(sx, clip.bottom())],
+            [Pos2::new(px, clip.top()), Pos2::new(px, clip.bottom())],
             stroke,
         );
     }
-    let y0 = ((clip.top() - canvas.top()) / zoom).floor().max(1.0) as u32;
-    let y1 = (((clip.bottom() - canvas.top()) / zoom).ceil() as u32).min(h);
-    for y in y0..y1 {
-        let sy = canvas.top() + y as f32 * zoom;
+    for y in lines(
+        clip.top() - canvas.top(),
+        clip.bottom() - canvas.top(),
+        cell.y,
+        sy,
+        oy,
+        h,
+    ) {
+        let py = canvas.top() + y as f32 * cell.y;
         painter.line_segment(
-            [Pos2::new(clip.left(), sy), Pos2::new(clip.right(), sy)],
+            [Pos2::new(clip.left(), py), Pos2::new(clip.right(), py)],
             stroke,
         );
     }
+}
+
+fn draw_grid(
+    painter: &Painter,
+    viewport: Rect,
+    canvas: Rect,
+    cell: Vec2,
+    size: (u32, u32),
+    step: (u32, u32),
+    origin: (i32, i32),
+) {
+    let stroke = Stroke::new(1.0, Color32::from_rgba_unmultiplied(0, 0, 0, 60));
+    draw_grid_lines(painter, viewport, canvas, cell, size, step, origin, stroke);
 }
 
 #[cfg(test)]
@@ -565,6 +644,7 @@ mod tests {
             pan: Vec2::ZERO,
             fit_pending: false,
             wheel: 0.0,
+            ratio: Vec2::splat(1.0),
         };
         let anchor = Pos2::new(500.0, 200.0);
         let before = (anchor - v.canvas_rect(vp, 32, 32).min) / v.zoom;

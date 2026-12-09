@@ -142,7 +142,26 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
     let groups_composite = flags & 2 != 0;
     r.skip(2 + 4 + 4)?; // speed (deprecated), two reserved dwords
     let transparent_index = r.byte()?;
+    r.skip(3 + 2)?; // reserved, number of colours
+    let (pw, ph) = (r.byte()?, r.byte()?);
+    let (gx, gy) = (r.short()? as i32, r.short()? as i32);
+    let (gw, gh) = (r.word()? as u32, r.word()? as u32);
     r.skip(128 - r.pos)?;
+    let aids = crate::aids::Aids {
+        grid: if gw > 0 && gh > 0 {
+            crate::aids::Grid {
+                x: gx,
+                y: gy,
+                w: gw,
+                h: gh,
+            }
+        } else {
+            Default::default()
+        },
+        guides: Vec::new(),
+        // 0 means square in older files
+        pixel_ratio: if pw == 0 || ph == 0 { (1, 1) } else { (pw, ph) },
+    };
 
     if width == 0 || height == 0 || width > MAX_SIZE || height > MAX_SIZE {
         return Err(format!(
@@ -227,6 +246,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                             group: ltype == 1,
                             depth: child_level.min(u8::MAX as u16) as u8,
                             collapsed: lflags & 32 != 0,
+                            reference: lflags & 64 != 0,
                             ..LayerInfo::new(name)
                         },
                         image: ltype == 0,
@@ -466,6 +486,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
         indexed: false,
         exports: Default::default(),
         slices,
+        aids,
     };
     for (f, row) in cels.iter().enumerate() {
         let mut frame_cels: Vec<Cel> = Vec::with_capacity(doc.layers.len());

@@ -1,3 +1,4 @@
 /target
 *.pxf.autosave
 /dist
+/tests/fixtures/aseprite/blend/

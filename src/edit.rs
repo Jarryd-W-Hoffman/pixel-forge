@@ -245,11 +245,13 @@ impl App {
     }
 
     /// Why the current layer can't be painted on, if it can't.
-    fn layer_blocked(&self) -> Option<&'static str> {
-        let l = &self.doc.layers[self.layer];
-        if l.locked {
+    pub fn layer_blocked(&self) -> Option<&'static str> {
+        let l = self.layer;
+        if self.doc.layers[l].group {
+            Some("That's a group: pick a layer in it to draw on")
+        } else if self.doc.locked(l) {
             Some("Layer is locked")
-        } else if !l.visible {
+        } else if !self.doc.shown(l) {
             Some("Layer is hidden")
         } else {
             None
@@ -724,6 +726,10 @@ impl App {
         else {
             return false;
         };
+        if self.floating.is_none() && self.doc.layers[self.layer].group {
+            self.notify("That's a group: pick a layer in it to copy from");
+            return false;
+        }
         let pixels = match &self.floating {
             Some(f) => f.pixels.clone(),
             None => selection::copy(&self.doc, self.frame, self.layer, &sel),

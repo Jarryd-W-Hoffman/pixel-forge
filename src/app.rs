@@ -759,6 +759,7 @@ impl App {
 
     fn tilemap_menu(&mut self, ui: &mut Ui) {
         let is_map = self.tileset().is_some();
+        let is_group = self.doc.layers[self.layer].group;
         if ui.button("New tilemap layer…").clicked() {
             self.dialog = Some(Dialog::Tilemap {
                 convert: false,
@@ -767,7 +768,10 @@ impl App {
             });
         }
         if ui
-            .add_enabled(!is_map, egui::Button::new("Convert layer to tilemap…"))
+            .add_enabled(
+                !is_map && !is_group,
+                egui::Button::new("Convert layer to tilemap…"),
+            )
             .clicked()
         {
             self.dialog = Some(Dialog::Tilemap {

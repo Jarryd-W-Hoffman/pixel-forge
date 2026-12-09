@@ -75,6 +75,7 @@ Everything a script does goes through one value, `sprite`: the document, as it i
 | `sprite.add_layer(name)` | Add a layer on top; returns its number |
 | `sprite.add_frame()` | Add an empty frame at the end; returns its number |
 | `sprite.layer_name(layer)` | A layer's name |
+| `sprite.is_group(layer)` | Whether it's a group. Groups have no pixels of their own, so `get`, `set` and `fill` stop with an error on one |
 | `sprite.rename_layer(layer, name)` | Rename a layer |
 
 Scripts can change locked and hidden layers. Painting doesn't stop at the selection either: use `sprite.selected(x, y)` to keep inside it, as the examples do.

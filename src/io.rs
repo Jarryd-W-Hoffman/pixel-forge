@@ -106,6 +106,20 @@ struct PxfLayer {
     /// Tilemap layers only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tileset: Option<PxfTileset>,
+    /// Blend mode key; normal when missing.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    blend: String,
+    /// A layer group (its layers follow it, one level deeper).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    group: bool,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    depth: u8,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    collapsed: bool,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 #[derive(Serialize, Deserialize)]
@@ -352,6 +366,13 @@ pub fn to_pxf_as(doc: &Document, layout: PxfLayout) -> Result<Vec<u8>, String> {
                     tile_h: t.tile_h,
                     tiles: t.tiles.iter().skip(1).map(|p| image(p, t.tile_w)).collect(),
                 }),
+                blend: match l.blend {
+                    crate::blend::BlendMode::Normal => String::new(),
+                    b => b.key().into(),
+                },
+                group: l.group,
+                depth: l.depth,
+                collapsed: l.collapsed,
             })
             .collect(),
         frames: doc
@@ -508,12 +529,29 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
                 Some(set)
             }
         };
+        let blend = if l.blend.is_empty() {
+            Default::default()
+        } else {
+            crate::blend::BlendMode::from_key(&l.blend)
+                .ok_or_else(|| format!("layer {}: unknown blend mode \"{}\"", li + 1, l.blend))?
+        };
+        // a layer can be at most one level deeper than the one before it
+        let max_depth = layers
+            .last()
+            .map_or(0, |p: &LayerInfo| p.depth + u8::from(p.group));
+        if l.depth > max_depth {
+            return Err(format!("layer {}: nested deeper than its group", li + 1));
+        }
         layers.push(LayerInfo {
-            name: l.name,
             visible: l.visible,
             opacity: l.opacity,
             locked: l.locked,
             tileset,
+            blend,
+            group: l.group,
+            depth: l.depth,
+            collapsed: l.collapsed,
+            ..LayerInfo::new(l.name)
         });
     }
     let mut doc = Document {

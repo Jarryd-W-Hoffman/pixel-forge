@@ -165,7 +165,7 @@ impl App {
     }
 
     fn timeline_actions(&mut self, ui: &mut Ui) {
-        let (n, layers) = (self.doc.frames.len(), self.doc.layers.len());
+        let n = self.doc.frames.len();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.weak("Frame");
@@ -215,29 +215,49 @@ impl App {
             {
                 self.add_layer();
             }
+            if ui
+                .small_button("Group")
+                .on_hover_text("Add an empty group above this layer")
+                .clicked()
+            {
+                self.new_group();
+            }
             if ui.small_button("Duplicate").clicked() {
                 self.duplicate_layer();
             }
             if ui
-                .add_enabled(layers > 1, egui::Button::new("Delete").small())
+                .add_enabled(self.can_delete_layer(), egui::Button::new("Delete").small())
                 .clicked()
             {
                 self.delete_layer();
             }
             if ui
-                .add_enabled(self.layer + 1 < layers, egui::Button::new("Up").small())
+                .add_enabled(
+                    self.doc.can_move(self.layer, true),
+                    egui::Button::new("Up").small(),
+                )
+                .on_hover_text("Up past the next layer, into a group it meets, or out of its group")
                 .clicked()
             {
                 self.move_layer(true);
             }
             if ui
-                .add_enabled(self.layer > 0, egui::Button::new("Down").small())
+                .add_enabled(
+                    self.doc.can_move(self.layer, false),
+                    egui::Button::new("Down").small(),
+                )
+                .on_hover_text(
+                    "Down past the next layer, into a group it meets, or out of its group",
+                )
                 .clicked()
             {
                 self.move_layer(false);
             }
             if ui
-                .add_enabled(self.layer > 0, egui::Button::new("Merge down").small())
+                .add_enabled(
+                    self.can_merge_down(),
+                    egui::Button::new("Merge down").small(),
+                )
                 .clicked()
             {
                 self.merge_down();
@@ -269,7 +289,7 @@ impl App {
 
     /// Rows top to bottom: the layer index each one shows.
     fn row_layers(&self) -> Vec<usize> {
-        (0..self.doc.layers.len()).rev().collect()
+        self.doc.display_order()
     }
 
     fn layer_column(&mut self, ui: &mut Ui) {
@@ -291,12 +311,18 @@ impl App {
                 painter.rect_filled(r, 0.0, ui.visuals().selection.bg_fill.gamma_multiply(0.6));
             }
             let info = self.doc.layers[layer].clone();
-            // eye and padlock
+            let (shown, locked) = (self.doc.shown(layer), self.doc.locked(layer));
+            // eye and padlock (dimmer when it's the group around it)
             let toggles = [
-                (info.visible, &icons::EYE, "Show or hide"),
-                (info.locked, &icons::LOCK, "Lock or unlock"),
+                (info.visible, shown, &icons::EYE, "Show or hide"),
+                (
+                    info.locked,
+                    !locked || info.locked,
+                    &icons::LOCK,
+                    "Lock or unlock",
+                ),
             ];
-            for (i, (on, bitmap, tip)) in toggles.into_iter().enumerate() {
+            for (i, (on, own, bitmap, tip)) in toggles.into_iter().enumerate() {
                 let b = Rect::from_min_size(
                     Pos2::new(r.left() + 2.0 + i as f32 * CELL, top),
                     Vec2::splat(CELL),
@@ -309,10 +335,12 @@ impl App {
                         ui.visuals().widgets.hovered.weak_bg_fill,
                     );
                 }
-                let fg = if on {
-                    Color32::from_gray(230)
-                } else {
-                    Color32::from_gray(80)
+                let fg = match (on, own) {
+                    (true, true) => Color32::from_gray(230),
+                    (true, false) => Color32::from_gray(130),
+                    // locked by the group around it
+                    (false, false) if i == 1 => Color32::from_gray(130),
+                    _ => Color32::from_gray(80),
                 };
                 icons::paint_bitmap(&painter, b, bitmap, fg);
                 if resp.on_hover_text(tip).clicked() {
@@ -323,9 +351,38 @@ impl App {
                     }
                 }
             }
-            // name
-            let name_rect =
-                Rect::from_min_max(Pos2::new(r.left() + 2.0 + 2.0 * CELL + 4.0, top), r.max);
+            // name, indented by depth, with a fold triangle for groups
+            let indent = info.depth as f32 * 12.0;
+            let mut name_left = r.left() + 2.0 + 2.0 * CELL + 4.0 + indent;
+            if info.group {
+                let t = Rect::from_min_size(Pos2::new(name_left - 2.0, top), Vec2::splat(CELL));
+                let resp = ui.interact(t, ui.scope_id().with(("fold", layer)), Sense::click());
+                let c = t.center();
+                let colour = if resp.hovered() {
+                    Color32::WHITE
+                } else {
+                    Color32::from_gray(170)
+                };
+                let pts = if info.collapsed {
+                    vec![
+                        c + Vec2::new(-3.0, -5.0),
+                        c + Vec2::new(4.0, 0.0),
+                        c + Vec2::new(-3.0, 5.0),
+                    ]
+                } else {
+                    vec![
+                        c + Vec2::new(-5.0, -3.0),
+                        c + Vec2::new(5.0, -3.0),
+                        c + Vec2::new(0.0, 4.0),
+                    ]
+                };
+                painter.add(egui::Shape::convex_polygon(pts, colour, Stroke::NONE));
+                if resp.on_hover_text("Fold or unfold the group").clicked() {
+                    self.toggle_collapsed(layer);
+                }
+                name_left += CELL;
+            }
+            let name_rect = Rect::from_min_max(Pos2::new(name_left, top), r.max);
             if let Some((i, text)) = &mut self.renaming {
                 if *i == layer {
                     let edit = ui.put(
@@ -344,22 +401,32 @@ impl App {
                     continue;
                 }
             }
-            let label = if info.opacity < 255 {
-                format!("{}  {:.0}%", info.name, info.opacity as f32 / 2.55)
-            } else {
-                info.name.clone()
-            };
-            let colour = if info.visible {
+            let mut label = info.name.clone();
+            if info.blend != crate::blend::BlendMode::Normal {
+                label += &format!("  {}", info.blend.label());
+            }
+            if info.opacity < 255 {
+                label += &format!("  {:.0}%", info.opacity as f32 / 2.55);
+            }
+            let colour = if shown {
                 ui.visuals().text_color()
             } else {
                 ui.visuals().weak_text_color()
             };
-            painter.text(
+            painter.with_clip_rect(name_rect).text(
                 Pos2::new(name_rect.left(), name_rect.center().y),
                 Align2::LEFT_CENTER,
                 label,
-                FontId::proportional(13.0),
-                colour,
+                if info.group {
+                    FontId::new(13.0, egui::FontFamily::Proportional)
+                } else {
+                    FontId::proportional(13.0)
+                },
+                if info.group {
+                    colour.gamma_multiply(1.15)
+                } else {
+                    colour
+                },
             );
             let resp = ui.interact(
                 name_rect,
@@ -451,6 +518,14 @@ impl App {
         // cels
         for (row, &layer) in rows.iter().enumerate() {
             let cy = grid_top + row as f32 * CELL + CELL / 2.0;
+            if self.doc.layers[layer].group {
+                let bar = Rect::from_min_max(
+                    Pos2::new(col_x(0) + 3.0, cy - 2.0),
+                    Pos2::new(col_x(n) - 3.0, cy + 2.0),
+                );
+                painter.rect_filled(bar, 2.0, Color32::from_gray(90));
+                continue;
+            }
             for f in 0..n {
                 let c = Pos2::new(col_x(f) + CELL / 2.0, cy);
                 let cel = self.doc.cel(f, layer);
@@ -642,6 +717,16 @@ impl App {
                 {
                     self.set_opacity(l, (pct as f32 * 2.55).round() as u8);
                 }
+                let current = self.doc.layers[l].blend;
+                ui.menu_button(format!("Blend: {}", current.label()), |ui| {
+                    for m in crate::blend::BlendMode::ALL {
+                        if ui.selectable_label(m == current, m.label()).clicked() {
+                            self.set_blend(l, m);
+                            ui.close();
+                        }
+                    }
+                });
+                ui.separator();
                 if ui.button("Rename").clicked() {
                     self.renaming = Some((l, self.doc.layers[l].name.clone()));
                     ui.close();
@@ -651,14 +736,40 @@ impl App {
                     ui.close();
                 }
                 if ui
-                    .add_enabled(l > 0, egui::Button::new("Merge down"))
+                    .button("Put in a group")
+                    .on_hover_text("Make a new group around this layer")
+                    .clicked()
+                {
+                    self.group_layer();
+                    ui.close();
+                }
+                if self.doc.layers[l].group {
+                    if ui
+                        .button("Ungroup")
+                        .on_hover_text("Remove the group, keeping its layers")
+                        .clicked()
+                    {
+                        self.ungroup();
+                        ui.close();
+                    }
+                    if ui
+                        .button("Flatten group")
+                        .on_hover_text("Merge everything in it into one layer that looks the same")
+                        .clicked()
+                    {
+                        self.flatten_group();
+                        ui.close();
+                    }
+                }
+                if ui
+                    .add_enabled(self.can_merge_down(), egui::Button::new("Merge down"))
                     .clicked()
                 {
                     self.merge_down();
                     ui.close();
                 }
                 if ui
-                    .add_enabled(self.doc.layers.len() > 1, egui::Button::new("Delete"))
+                    .add_enabled(self.can_delete_layer(), egui::Button::new("Delete"))
                     .clicked()
                 {
                     self.delete_layer();

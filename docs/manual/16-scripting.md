@@ -16,10 +16,44 @@ for y in 0..sprite.height {
 }
 ```
 
+## The script editor
+
+**Scripts → Script editor…** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>) is where you write scripts, without another program. Write, press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, watch the sprite change, adjust, run again.
+
+![The script editor beside the canvas: highlighted code with line numbers on the left, the Stripes script's two params as a slider and a colour button on the right above the reference, and the console below showing what it printed. The potion on the canvas has the stripes painted over it.](images/script-editor.png)
+
+| Part | What it does |
+| --- | --- |
+| **New** | Start from a template: **Empty**, **Change every pixel** (a filter that respects the selection), **Draw a pattern** (on a new layer), **Make frames** or **Plugin** |
+| **Open** | Your scripts, the examples (as a copy, to save under your own name), or any `.rhai` file |
+| **Save**, <kbd>Ctrl</kbd>+<kbd>S</kbd> while typing | Into your scripts folder, so it's in the Scripts menu straight away. A new script asks for a file name first, from its `// name:` |
+| **Run**, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Run it on the sprite as one undo step, with the params as set on the right |
+| **Keep each run** | Off (the default), running again first undoes your last run, so you can tweak and rerun without the effects piling up. On, each run adds to the last |
+| **As if** | For a plugin: the value `event` has when you run it here |
+| **Params** | The script's `// param:` lines as controls, updated as you type them |
+| **Reference** | Everything a script can use, with a search. Click one to insert it at the cursor |
+| **Console** | What the script printed, and problems: header lines it can't read and syntax mistakes show as you type, errors when you run it |
+
+The code is coloured as you type: keywords, strings, numbers, comments, the header lines, and the names Pixel Forge gives scripts (`sprite`, `params`, `rgb` …). When a run fails, its line is marked in red and the error says what went wrong:
+
+![A failed run: line 7 is highlighted in red because it calls touches(), which doesn't exist, and the console says Function not found, with a hint to check the spelling or look in the Reference.](images/script-error.png)
+
+What's in the editor is kept, saved or not, so closing it or quitting Pixel Forge doesn't lose your work. Right-click a script in the Scripts menu to open it in the editor.
+
+```text
+run in the editor:
+    if "Keep each run" is off and the last undo step is our last run:
+        undo it
+    run the script on the document (one undo step, "Script: name")
+    console = what it printed, then "changed the sprite" or the error
+    mark the error's line, if it has one
+```
+
 ## Run a script
 
 The **Scripts** menu has:
 
+- **Script editor…**: write and test scripts (above).
 - **Your scripts**: every `.rhai` file in your scripts folder, by name. Rest the pointer on one to see what it does.
 - **Examples**: scripts that come with Pixel Forge (see below). Run them as they are, or copy them into your folder as a start.
 - **Run script file…**: any `.rhai` file, from anywhere.

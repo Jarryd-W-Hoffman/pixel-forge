@@ -157,6 +157,12 @@
 ### 🧩 Scripting
 
 - **Scripts in [Rhai](https://rhai.rs)** read and paint pixels, add layers and frames, and change the palette, as one undo step.
+- **A script editor** inside the app: highlighted code with line numbers, templates to start from, the script's params as live controls, a searchable reference you click to insert, and a console. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> runs it, and each run can replace the last, so you can tweak and rerun.
+
+<p align="center">
+    <img src="docs/manual/images/script-editor.png" alt="The script editor beside the canvas: highlighted code, params, the reference and the console, with the stripes it drew on the potion." width="700">
+</p>
+
 - **A Scripts menu** of your own scripts and six examples (invert, drop shadow, grayscale, checkerboard, palette report, noise), plus <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> to repeat the last one.
 - **Script dialogs:** a script lists its settings in `// param:` lines (numbers, colours, choices, checkboxes, text) and Pixel Forge asks for them before it runs.
 - **Plugins:** a script with `// on: save` (or open, draw, new-frame, new-layer) runs by itself when that happens. Switch each one on or off in Scripts → Plugins.
@@ -327,6 +333,7 @@ flowchart TD
     app --> keymap["keymap.rs + prefs.rs<br/>shortcuts, Preferences"]
     app --> look["look.rs + i18n.rs<br/>themes, layout, translations"]
     app --> historyui["history_ui.rs<br/>undo history panel"]
+    app --> scripted["script_editor.rs<br/>script editor: highlighting,<br/>templates, reference, console"]
     canvas --> edit["edit.rs<br/>tool gestures, selection,<br/>clipboard, flips"]
     edit --> raster["raster.rs<br/>lines, shapes, stamps,<br/>flood fill"]
     edit --> selection["selection.rs<br/>masks, lasso, wand,<br/>floating pixels"]
@@ -410,6 +417,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M20 | Scripting 2: dialogs for scripts, and plugins that react to events | ✅ Done |
 | M21 | Game engines 2: a Unity importer, and normal maps with a lighting preview | ✅ Done |
 | M22 | Comfort 2: an undo history panel, light and custom themes, rearrangeable panels, translations | ✅ Done |
+| M23 | Script editor: write, check, run and save scripts inside the app, with templates, live params, a reference and a console | ✅ Done |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

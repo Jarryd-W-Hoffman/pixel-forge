@@ -254,6 +254,25 @@ fn value_ui(ui: &mut egui::Ui, p: &Param, v: &mut Value) {
     }
 }
 
+/// A row for each param: its label and a control for its value.
+pub(crate) fn param_grid(ui: &mut egui::Ui, params: &[Param], values: &mut [Value]) {
+    egui::Grid::new("script-params")
+        .num_columns(2)
+        .spacing([12.0, 8.0])
+        .show(ui, |ui| {
+            for (p, v) in params.iter().zip(values.iter_mut()) {
+                let label = if p.label.is_empty() {
+                    &p.name
+                } else {
+                    &p.label
+                };
+                ui.label(label).on_hover_text(format!("params.{}", p.name));
+                value_ui(ui, p, v);
+                ui.end_row();
+            }
+        });
+}
+
 pub(crate) fn params_ui(
     app: &mut App,
     ui: &mut egui::Ui,
@@ -267,21 +286,7 @@ pub(crate) fn params_ui(
         ui.weak(&info.about);
     }
     ui.add_space(6.0);
-    egui::Grid::new("script-params")
-        .num_columns(2)
-        .spacing([12.0, 8.0])
-        .show(ui, |ui| {
-            for (p, v) in info.params.iter().zip(values.iter_mut()) {
-                let label = if p.label.is_empty() {
-                    &p.name
-                } else {
-                    &p.label
-                };
-                ui.label(label).on_hover_text(format!("params.{}", p.name));
-                value_ui(ui, p, v);
-                ui.end_row();
-            }
-        });
+    param_grid(ui, &info.params, values);
     for problem in &info.problems {
         ui.colored_label(ui.visuals().warn_fg_color, problem);
     }

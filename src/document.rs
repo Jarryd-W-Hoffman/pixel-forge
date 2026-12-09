@@ -104,6 +104,11 @@ pub struct Document {
     /// Pixel images that cels point at; several cels may share one.
     pub images: Vec<Vec<Rgba>>,
     pub tags: Vec<Tag>,
+    /// The document's palette (saved with it; palette changes undo).
+    pub palette: Vec<Rgba>,
+    /// Indexed colour mode: every pixel is a palette colour, and changing
+    /// a palette colour recolours the pixels that use it.
+    pub indexed: bool,
 }
 
 impl Document {
@@ -118,6 +123,8 @@ impl Document {
             }],
             images: Vec::new(),
             tags: Vec::new(),
+            palette: crate::palette::default_palette(),
+            indexed: false,
         };
         doc.add_layer(0, "Layer 1");
         doc

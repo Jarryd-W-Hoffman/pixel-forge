@@ -22,7 +22,8 @@ use crate::io::MAX_SIZE;
 /// didn't come across exactly.
 pub struct AseFile {
     pub doc: Document,
-    pub palette: Vec<Rgba>,
+    /// The file had a palette (now `doc.palette`).
+    pub has_palette: bool,
     pub warnings: Vec<String>,
 }
 
@@ -402,6 +403,8 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
         frames: Vec::with_capacity(frames),
         images: Vec::new(),
         tags: Vec::new(),
+        palette: Vec::new(),
+        indexed: false,
     };
     for (f, row) in cels.iter().enumerate() {
         let mut frame_cels: Vec<Cel> = Vec::with_capacity(doc.layers.len());
@@ -479,10 +482,16 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
         .collect();
     doc.compact();
     // indexed files carry their palette; RGBA files may too
-    let palette = palette.into_iter().filter(|c| c[3] > 0).take(256).collect();
+    let palette: Vec<Rgba> = palette.into_iter().filter(|c| c[3] > 0).take(256).collect();
+    let has_palette = !palette.is_empty();
+    doc.palette = if has_palette {
+        palette
+    } else {
+        crate::palette::default_palette()
+    };
     Ok(AseFile {
         doc,
-        palette,
+        has_palette,
         warnings,
     })
 }
@@ -578,7 +587,7 @@ mod tests {
     #[test]
     fn indexed_and_grayscale_open_as_rgba() {
         let f = load("indexed.aseprite");
-        assert!(!f.palette.is_empty());
+        assert!(f.has_palette && !f.doc.palette.is_empty());
         assert_same(&f.doc.composite(0), &expected("indexed_01.png"), "indexed");
         let g = load("grayscale.aseprite");
         assert_same(&g.doc.composite(0), &expected("grayscale.png"), "grayscale");

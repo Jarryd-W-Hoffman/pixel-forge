@@ -3,6 +3,8 @@
 use eframe::egui::{self, Color32, Key, RichText, Sense, Vec2};
 
 use crate::app::App;
+use crate::colour::{Dither, Scope};
+use crate::document::Rgba;
 use crate::files::{Dialog, Pending};
 use crate::io::MAX_SIZE;
 use crate::settings;
@@ -57,6 +59,19 @@ impl App {
                     json,
                 } => export_ui(self, ui, (gif, scale, columns, tag, json), enter, esc),
                 Dialog::EditTag { index, tag } => tag_ui(self, ui, *index, tag, enter, esc),
+                Dialog::ReplaceColour {
+                    from,
+                    to,
+                    tolerance,
+                    scope,
+                } => replace_ui(self, ui, (from, to, tolerance, scope), enter, esc),
+                Dialog::Indexed { dither, changes } => {
+                    indexed_ui(self, ui, dither, *changes, enter, esc)
+                }
+                Dialog::EditColour { index, colour, hex } => {
+                    edit_colour_ui(self, ui, *index, colour, hex, enter, esc)
+                }
+                Dialog::Lospec { input, error } => lospec_ui(self, ui, input, error, enter, esc),
             }
         });
         match (modal.inner, dialog) {
@@ -312,6 +327,288 @@ fn export_ui(
             choice = Choice::Close;
         }
         if ui.button("Cancel").clicked() || esc {
+            choice = Choice::Close;
+        }
+    });
+    choice
+}
+
+type ReplaceFields<'a> = (&'a mut Rgba, &'a mut Rgba, &'a mut u8, &'a mut Scope);
+
+fn colour_button(ui: &mut egui::Ui, c: &mut Rgba) {
+    ui.color_edit_button_srgba_unmultiplied(c);
+    ui.monospace(if c[3] == 0 {
+        "clear".to_string()
+    } else {
+        format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
+    });
+}
+
+fn replace_ui(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    (from, to, tolerance, scope): ReplaceFields,
+    enter: bool,
+    esc: bool,
+) -> Choice {
+    ui.heading("Replace colour");
+    ui.add_space(6.0);
+    egui::Grid::new("replace-fields")
+        .num_columns(2)
+        .spacing([12.0, 8.0])
+        .show(ui, |ui| {
+            ui.label("Replace");
+            ui.horizontal(|ui| colour_button(ui, from));
+            ui.end_row();
+            ui.label("With");
+            ui.horizontal(|ui| {
+                colour_button(ui, to);
+                if ui.small_button("swap").clicked() {
+                    std::mem::swap(from, to);
+                }
+            });
+            ui.end_row();
+            ui.label("Tolerance");
+            ui.add(egui::Slider::new(tolerance, 0..=255))
+                .on_hover_text("Also replace colours this close, per channel");
+            ui.end_row();
+            ui.label("In");
+            ui.vertical(|ui| {
+                for s in Scope::ALL {
+                    ui.radio_value(scope, s, s.label());
+                }
+            });
+            ui.end_row();
+        });
+    if *scope == Scope::Cel && app.selection.is_some() {
+        ui.weak("Only inside the selection.");
+    }
+    if app.doc.indexed {
+        ui.weak("Indexed mode: the new colour snaps to the palette.");
+    }
+    ui.add_space(12.0);
+    let mut choice = Choice::Keep;
+    ui.horizontal(|ui| {
+        if ui.button(RichText::new("Replace").strong()).clicked() || enter {
+            let n = app.replace_colour(*from, *to, *tolerance, *scope);
+            app.notify(match n {
+                0 => "No pixels matched".to_string(),
+                1 => "Replaced 1 pixel".to_string(),
+                n => format!("Replaced {n} pixels"),
+            });
+            choice = Choice::Close;
+        }
+        if ui.button("Cancel").clicked() || esc {
+            choice = Choice::Close;
+        }
+    });
+    choice
+}
+
+fn indexed_ui(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    dither: &mut Dither,
+    changes: usize,
+    enter: bool,
+    esc: bool,
+) -> Choice {
+    ui.heading("Indexed colour mode");
+    ui.add_space(6.0);
+    ui.label(format!(
+        "Every pixel becomes one of the palette's {} colours. Changing a \
+         palette colour then recolours the art, and loading a palette swaps \
+         colours by position.",
+        app.doc.palette.len()
+    ));
+    ui.add_space(6.0);
+    if changes == 0 {
+        ui.weak("Every pixel is already a palette colour: nothing changes.");
+    } else {
+        ui.label(format!(
+            "{changes} pixel{} will change to the nearest palette colour.",
+            if changes == 1 { "" } else { "s" }
+        ));
+        ui.horizontal(|ui| {
+            ui.label("Dither");
+            ui.selectable_value(dither, Dither::None, "None");
+            ui.selectable_value(dither, Dither::Bayer4, "Ordered 4×4")
+                .on_hover_text("Mix nearby palette colours in a pattern for in-between colours");
+        });
+    }
+    ui.add_space(12.0);
+    let mut choice = Choice::Keep;
+    ui.horizontal(|ui| {
+        if ui.button(RichText::new("Convert").strong()).clicked() || enter {
+            app.set_indexed(true, *dither);
+            choice = Choice::Close;
+        }
+        if ui.button("Cancel").clicked() || esc {
+            choice = Choice::Close;
+        }
+    });
+    choice
+}
+
+#[allow(clippy::too_many_arguments)]
+fn edit_colour_ui(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    index: usize,
+    colour: &mut Rgba,
+    hex: &mut String,
+    enter: bool,
+    esc: bool,
+) -> Choice {
+    let Some(&old) = app.doc.palette.get(index) else {
+        return Choice::Close; // undone underneath us
+    };
+    ui.heading(format!("Palette colour {index}"));
+    ui.add_space(6.0);
+    // was | now, side by side
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 36.0), Sense::hover());
+    let half = rect.width() / 2.0;
+    let left = egui::Rect::from_min_size(rect.min, Vec2::new(half, rect.height()));
+    let right = left.translate(Vec2::new(half, 0.0));
+    let rgb = |c: Rgba| Color32::from_rgb(c[0], c[1], c[2]);
+    ui.painter().rect_filled(left, 0.0, rgb(old));
+    ui.painter().rect_filled(right, 0.0, rgb(*colour));
+    ui.add_space(6.0);
+    let mut moved = false;
+    egui::Grid::new("rgb-sliders")
+        .num_columns(2)
+        .spacing([12.0, 6.0])
+        .show(ui, |ui| {
+            for (ch, label) in ["Red", "Green", "Blue"].into_iter().enumerate() {
+                ui.label(label);
+                moved |= ui
+                    .add(egui::Slider::new(&mut colour[ch], 0..=255))
+                    .changed();
+                ui.end_row();
+            }
+            ui.label("Hex");
+            ui.horizontal(|ui| {
+                ui.monospace("#");
+                let field = egui::TextEdit::singleline(hex)
+                    .desired_width(70.0)
+                    .font(egui::TextStyle::Monospace);
+                if ui.add(field).changed() {
+                    let digits = hex.trim().trim_start_matches('#');
+                    if let (6, Ok(v)) = (digits.len(), u32::from_str_radix(digits, 16)) {
+                        *colour = crate::palette::rgb(v);
+                    }
+                }
+            });
+            ui.end_row();
+        });
+    if moved {
+        *hex = format!("{:02x}{:02x}{:02x}", colour[0], colour[1], colour[2]);
+    }
+    if app.doc.indexed {
+        ui.weak("Indexed mode: every pixel of this colour changes too.");
+    }
+    ui.add_space(12.0);
+    let mut choice = Choice::Keep;
+    ui.horizontal(|ui| {
+        if ui.button(RichText::new("OK").strong()).clicked() || enter {
+            app.edit_palette_colour(index, *colour);
+            choice = Choice::Close;
+        }
+        if ui.button("Cancel").clicked() || esc {
+            choice = Choice::Close;
+        }
+        if ui
+            .add_enabled(app.doc.palette.len() > 1, egui::Button::new("Remove"))
+            .clicked()
+        {
+            app.remove_palette_colour(index);
+            choice = Choice::Close;
+        }
+    });
+    choice
+}
+
+fn lospec_ui(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    input: &mut String,
+    error: &mut Option<String>,
+    enter: bool,
+    esc: bool,
+) -> Choice {
+    // a finished download closes the dialog, or shows why it failed
+    if let Some(rx) = &app.lospec_job {
+        match rx.try_recv() {
+            Ok(Ok((name, author, colours))) => {
+                app.lospec_job = None;
+                let by = if author.is_empty() {
+                    String::new()
+                } else {
+                    format!(" by {author}")
+                };
+                app.use_palette(colours, &format!("{name}{by}"));
+                return Choice::Close;
+            }
+            Ok(Err(e)) => {
+                app.lospec_job = None;
+                *error = Some(e);
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(100));
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                app.lospec_job = None;
+                *error = Some("the download stopped".into());
+            }
+        }
+    }
+    let busy = app.lospec_job.is_some();
+    ui.heading("Download a Lospec palette");
+    ui.add_space(6.0);
+    ui.label("Type a palette's name or paste its lospec.com link:");
+    let field = ui.add_enabled(
+        !busy,
+        egui::TextEdit::singleline(input)
+            .hint_text("endesga-32  or  https://lospec.com/palette-list/…"),
+    );
+    if !busy && input.is_empty() {
+        field.request_focus();
+    }
+    ui.horizontal(|ui| {
+        ui.weak("Browse thousands at");
+        ui.hyperlink_to("lospec.com/palette-list", "https://lospec.com/palette-list");
+    });
+    if busy {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label("Downloading…");
+        });
+    } else if let Some(e) = error {
+        ui.colored_label(ui.visuals().error_fg_color, e.as_str());
+    }
+    if app.doc.indexed {
+        ui.weak("Indexed mode: the art swaps to the new colours by position.");
+    }
+    ui.add_space(12.0);
+    let slug = crate::palette::lospec_slug(input);
+    let mut choice = Choice::Keep;
+    ui.horizontal(|ui| {
+        let go = ui
+            .add_enabled(
+                !busy && slug.is_some(),
+                egui::Button::new(RichText::new("Download").strong()),
+            )
+            .clicked()
+            || (enter && !busy);
+        if go {
+            if let Some(slug) = slug {
+                *error = None;
+                app.start_lospec(slug);
+            }
+        }
+        if ui.button("Cancel").clicked() || esc {
+            app.lospec_job = None; // the thread finishes on its own
             choice = Choice::Close;
         }
     });

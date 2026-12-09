@@ -3,6 +3,7 @@
 use eframe::egui::{self, Color32, Key, RichText, TextureHandle, Ui, Vec2};
 
 use crate::canvas::{self, View};
+use crate::colour::{self, Dither};
 use crate::document::{Document, Rgba};
 use crate::edit::Gesture;
 use crate::files::{Dialog, Pending};
@@ -10,7 +11,7 @@ use crate::history::History;
 use crate::raster::Point;
 use crate::selection::{Clip, Floating, Sel};
 use crate::settings::{self, Settings, Storage};
-use crate::tools::{Mirror, Tool, ToolOptions};
+use crate::tools::{Ink, Mirror, Tool, ToolOptions};
 use crate::{devshot, icons, io, palette};
 
 pub struct App {
@@ -41,7 +42,11 @@ pub struct App {
     pub opts: ToolOptions,
     pub primary: Rgba,
     pub secondary: Rgba,
-    pub palette: Vec<Rgba>,
+    /// Palette entries picked with Shift+click (first, last): the ramp the
+    /// shading brush and ramp gradients step through.
+    pub palette_range: Option<(usize, usize)>,
+    /// A Lospec palette being downloaded in the background.
+    pub lospec_job: Option<std::sync::mpsc::Receiver<crate::files::LospecResult>>,
 
     pub gesture: Option<Gesture>,
     pub picking_secondary: bool,
@@ -109,7 +114,7 @@ impl App {
     }
 
     pub fn with_document(doc: Document) -> Self {
-        let palette = palette::default_palette();
+        let primary = doc.palette.first().copied().unwrap_or([0, 0, 0, 255]);
         Self {
             doc,
             frame: 0,
@@ -129,9 +134,10 @@ impl App {
             title: String::new(),
             tool: Tool::Pencil,
             opts: ToolOptions::default(),
-            primary: palette[0],
+            primary,
             secondary: [0, 0, 0, 0],
-            palette,
+            palette_range: None,
+            lospec_job: None,
             gesture: None,
             picking_secondary: false,
             wait_for_release: false,
@@ -524,6 +530,15 @@ impl App {
                 {
                     self.deselect();
                 }
+                ui.separator();
+                if ui.button("Replace colour…").clicked() {
+                    self.dialog = Some(Dialog::ReplaceColour {
+                        from: self.primary,
+                        to: self.secondary,
+                        tolerance: 0,
+                        scope: colour::Scope::Cel,
+                    });
+                }
             });
             ui.menu_button("Image", |ui| {
                 let target = if self.selection.is_some() {
@@ -546,25 +561,52 @@ impl App {
                     });
                 }
                 ui.separator();
-                ui.menu_button("Palette", |ui| {
-                    if ui.button("Add primary colour").clicked()
-                        && !self.palette.contains(&self.primary)
-                    {
-                        self.palette.push(self.primary);
+                ui.menu_button("Colour mode", |ui| {
+                    if ui.radio(!self.doc.indexed, "RGB").clicked() {
+                        self.set_indexed(false, Dither::None);
+                        ui.close();
                     }
-                    if ui.button("Remove primary colour").clicked() {
-                        let c = self.primary;
-                        self.palette.retain(|p| *p != c);
+                    if ui
+                        .radio(self.doc.indexed, "Indexed…")
+                        .on_hover_text("Every pixel is a palette colour")
+                        .clicked()
+                        && !self.doc.indexed
+                    {
+                        self.dialog = Some(Dialog::Indexed {
+                            dither: Dither::None,
+                            changes: colour::off_palette(&self.doc),
+                        });
+                        ui.close();
+                    }
+                });
+                ui.menu_button("Palette", |ui| {
+                    let primary = self.primary;
+                    if ui.button("Add primary colour").clicked() {
+                        self.add_palette_colour(primary);
+                    }
+                    let at = self.doc.palette.iter().position(|c| *c == primary);
+                    if ui
+                        .add_enabled(at.is_some(), egui::Button::new("Remove primary colour"))
+                        .clicked()
+                    {
+                        self.remove_palette_colour(at.unwrap_or(0));
                     }
                     ui.separator();
-                    if ui.button("Load .hex…").clicked() {
+                    if ui.button("Load palette…").clicked() {
                         self.load_palette();
                     }
-                    if ui.button("Save .hex…").clicked() {
+                    if ui.button("Download from Lospec…").clicked() {
+                        self.dialog = Some(Dialog::Lospec {
+                            input: String::new(),
+                            error: None,
+                        });
+                    }
+                    if ui.button("Save palette…").clicked() {
                         self.save_palette();
                     }
+                    ui.separator();
                     if ui.button("Reset to default").clicked() {
-                        self.palette = palette::default_palette();
+                        self.set_palette(palette::default_palette());
                     }
                 });
             });
@@ -624,35 +666,89 @@ impl App {
             }
         });
         ui.add_space(4.0);
-        ui.spacing_mut().item_spacing.y = 2.0;
-        for row in self.palette.clone().chunks(8) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                for &c in row {
-                    self.swatch(ui, c);
+        let range = self.palette_range.map(|(a, b)| a.min(b)..=a.max(b));
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            let pal = self.doc.palette.clone();
+            for (r, row) in pal.chunks(8).enumerate() {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    for (k, &c) in row.iter().enumerate() {
+                        let i = r * 8 + k;
+                        let in_range = range.as_ref().is_some_and(|r| r.contains(&i));
+                        self.swatch(ui, i, c, in_range);
+                    }
+                });
+            }
+        });
+        ui.horizontal(|ui| {
+            if self.doc.indexed {
+                ui.label(RichText::new("Indexed").small().strong())
+                    .on_hover_text("Every pixel is a palette colour (Image → Colour mode)");
+            }
+            match &range {
+                Some(r) => {
+                    ui.weak(format!("Ramp: {} colours", r.end() - r.start() + 1));
+                    if ui.small_button("clear").clicked() {
+                        self.palette_range = None;
+                    }
                 }
-            });
-        }
+                None => {
+                    ui.weak(format!("{} colours", self.doc.palette.len()))
+                        .on_hover_text("Shift+click a swatch to pick a ramp for shading");
+                }
+            }
+        });
 
         ui.add_space(10.0);
         ui.heading(self.tool.label());
         self.tool_options(ui);
     }
 
-    fn swatch(&mut self, ui: &mut Ui, c: Rgba) {
+    fn swatch(&mut self, ui: &mut Ui, index: usize, c: Rgba, in_range: bool) {
         let (rect, resp) = ui.allocate_exact_size(Vec2::splat(24.0), egui::Sense::click());
         let col = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
-        ui.painter().rect_filled(rect, 2.0, col);
+        let painter = ui.painter();
+        painter.rect_filled(rect, 2.0, col);
+        if in_range {
+            // a bar under each colour of the shading ramp
+            let bar = egui::Rect::from_min_max(
+                rect.left_bottom() - egui::vec2(0.0, 4.0),
+                rect.right_bottom(),
+            );
+            painter.rect_filled(bar, 0.0, ui.visuals().selection.bg_fill);
+        }
         if c == self.primary {
-            ui.painter().rect_stroke(
+            painter.rect_stroke(
                 rect,
                 2.0,
                 egui::Stroke::new(2.0, Color32::WHITE),
                 egui::StrokeKind::Inside,
             );
         }
-        if resp.clicked() {
-            self.primary = c;
+        let resp = resp.on_hover_text(format!(
+            "#{:02x}{:02x}{:02x}  ·  index {index}\n\
+             Click: primary, right click: secondary\n\
+             Shift+click: shading ramp, double-click: edit",
+            c[0], c[1], c[2]
+        ));
+        if resp.double_clicked() {
+            self.dialog = Some(Dialog::EditColour {
+                index,
+                colour: c,
+                hex: format!("{:02x}{:02x}{:02x}", c[0], c[1], c[2]),
+            });
+        } else if resp.clicked() {
+            if ui.input(|i| i.modifiers.shift) {
+                let anchor = self
+                    .palette_range
+                    .map(|(a, _)| a)
+                    .or_else(|| self.doc.palette.iter().position(|p| *p == self.primary))
+                    .unwrap_or(index);
+                self.palette_range = Some((anchor, index));
+            } else {
+                self.primary = c;
+            }
         }
         if resp.secondary_clicked() {
             self.secondary = c;
@@ -665,9 +761,50 @@ impl App {
         if t.uses_brush() && !filled_shape {
             ui.add(egui::Slider::new(&mut self.opts.brush, 1..=8).text("size  [ ]"));
         }
+        if t == Tool::Pencil {
+            ui.horizontal(|ui| {
+                ui.label("Ink");
+                ui.selectable_value(&mut self.opts.ink, Ink::Simple, "Simple");
+                ui.selectable_value(&mut self.opts.ink, Ink::Shading, "Shading")
+                    .on_hover_text(
+                        "Steps each pixel along the palette ramp:\n\
+                         left click forward, right click back",
+                    );
+            });
+            if self.opts.ink == Ink::Shading {
+                ui.weak(format!(
+                    "Left: next colour in the ramp, right: previous.\n\
+                     Ramp: {}.",
+                    if self.palette_range.is_some() {
+                        "the Shift+clicked range"
+                    } else {
+                        "the whole palette (Shift+click to pick)"
+                    }
+                ));
+            }
+        }
         if matches!(t, Tool::Pencil | Tool::Eraser) {
             ui.checkbox(&mut self.opts.pixel_perfect, "Pixel perfect")
                 .on_hover_text("Removes L-shaped corners from 1px strokes");
+        }
+        if t == Tool::Gradient {
+            ui.horizontal(|ui| {
+                ui.label("Dither");
+                egui::ComboBox::from_id_salt("dither")
+                    .selected_text(self.opts.dither.label())
+                    .show_ui(ui, |ui| {
+                        for d in Dither::ALL {
+                            ui.selectable_value(&mut self.opts.dither, d, d.label());
+                        }
+                    });
+            });
+            ui.checkbox(&mut self.opts.gradient_ramp, "Through the palette ramp")
+                .on_hover_text("Step through every ramp colour instead of primary → secondary");
+            ui.weak(
+                "Drag across the area to fill:\n\
+                 the selection, or the region you\n\
+                 start in (as Fill would). Shift: 45°.",
+            );
         }
         if matches!(t, Tool::Rect | Tool::Ellipse) {
             ui.checkbox(&mut self.opts.shape_filled, "Filled");
@@ -708,6 +845,9 @@ impl App {
                     let i = (y as u32 * self.doc.width + x as u32) as usize;
                     let c = self.doc.composite(self.frame)[i];
                     ui.monospace(format!("#{:02x}{:02x}{:02x}{:02x}", c[0], c[1], c[2], c[3]));
+                    if let Some(k) = self.doc.palette.iter().position(|p| *p == c) {
+                        ui.monospace(format!("index {k}"));
+                    }
                 }
                 None => {
                     ui.monospace("   –, –   ");

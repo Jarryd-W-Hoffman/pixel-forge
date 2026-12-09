@@ -1,6 +1,6 @@
 # Fills and shapes
 
-Fill floods an area with colour. Line, rectangle and ellipse draw clean geometric shapes, previewed live while you drag.
+Fill floods an area with colour, and Gradient floods it with a dithered blend. Line, rectangle and ellipse draw clean geometric shapes, previewed live while you drag.
 
 ![An ellipse outline split by a line, with the top half filled yellow and the fill options in the side panel.](images/fill.png)
 
@@ -45,6 +45,39 @@ flood_fill(start):
 ```
 
 If there's a [selection](08-selections.md), only pixels inside it are filled.
+
+## Gradient
+
+Press <kbd>D</kbd> and drag across the area to fill. The gradient runs from where you press (the primary colour) to where you let go (the secondary). Right-drag runs the other way.
+
+![A dithered sky behind the potion: a gradient through the five-colour blue ramp, dragged from top to bottom around the bottle.](images/gradient.png)
+
+- **What gets filled:** the [selection](08-selections.md), if there is one, otherwise the region under the press, chosen exactly as [Fill](#fill) chooses it (contiguous, with Fill's tolerance). So a gradient can fill a sky around a sprite without touching the sprite.
+- **Dither** decides how colours meet. **Ordered 2×2, 4×4 and 8×8** use only your colours, mixed in a regular checker-like pattern: the classic pixel art look, and 8×8 gives the most in-between steps. **Smooth** blends to new colours instead (in [indexed mode](07-colour.md#indexed-mode) each blend snaps to the palette).
+- **Through the palette ramp** steps through every colour of the [ramp you Shift+clicked](07-colour.md#the-palette) instead of just primary to secondary, dithering between each neighbouring pair.
+- Hold <kbd>Shift</kbd> to snap the direction to horizontal, vertical or 45°. <kbd>Esc</kbd> cancels, and the whole gradient is one undo step.
+
+### How it works
+
+Each pixel's position along the drag is its projection onto the line from start to end. Ordered dithering then compares that position with a fixed threshold pattern, the **Bayer matrix**:
+
+```text
+t(p) = clamp( (p − start) · (end − start) / |end − start|², 0, 1 )
+
+colour(p, stops):                          // stops = [primary, secondary] or the ramp
+    s    = t(p) × (len(stops) − 1)
+    seg  = floor(s);  frac = s − seg        // between stops[seg] and stops[seg + 1]
+    smooth:  mix(stops[seg], stops[seg + 1], frac)
+    dither:  stops[seg + 1] if frac > bayer(n, x, y) else stops[seg]
+
+bayer(n, x, y):                            // n = 2, 4 or 8; built recursively
+    M2 = [0 2]
+         [3 1]
+    M(2n)[y][x] = 4 · M2[y mod 2][x mod 2] + M(n)[y div 2][x div 2]
+    threshold = (M(n)[y mod n][x mod n] + ½) / n²
+```
+
+Every level from 0 to n² − 1 appears once in an n×n Bayer matrix, spread as evenly as possible. So at 25% of the way between two colours, exactly a quarter of each n×n block takes the second colour, in a pattern that reads as an even tone.
 
 ## Line
 
@@ -96,6 +129,7 @@ ellipse(box, filled):
 ## Tips
 
 - **Press Esc mid-drag** to cancel a shape.
-- **Fill recolours a whole sprite** in one click: turn **Contiguous** off and click a colour.
+- **Fill recolours a whole sprite** in one click: turn **Contiguous** off and click a colour. To change a colour across every frame, use [Replace colour](07-colour.md#replace-colour).
+- **Gradients for skies and lighting:** select a region first to keep the gradient inside it, and use a ramp with 8×8 dither for the smoothest look.
 - A little **tolerance** helps when filling over an imported image with slight colour noise.
 - Shapes and lines honour [mirror drawing](06-mirror.md) and the [selection](08-selections.md).

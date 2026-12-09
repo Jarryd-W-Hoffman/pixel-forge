@@ -59,7 +59,64 @@ pub enum Dialog {
         use_json: bool,
         has_json: bool,
     },
+    ReplaceColour {
+        from: crate::document::Rgba,
+        to: crate::document::Rgba,
+        tolerance: u8,
+        scope: crate::colour::Scope,
+    },
+    /// Convert to indexed mode.
+    Indexed {
+        dither: crate::colour::Dither,
+        /// Pixels that aren't palette colours yet.
+        changes: usize,
+    },
+    EditColour {
+        index: usize,
+        colour: crate::document::Rgba,
+        /// The hex field as typed.
+        hex: String,
+    },
+    /// Download a palette from Lospec.
+    Lospec {
+        input: String,
+        error: Option<String>,
+    },
     About,
+}
+
+/// A downloaded Lospec palette (name, author, colours), or why not.
+pub type LospecResult = Result<(String, String, Vec<crate::document::Rgba>), String>;
+
+/// Download a palette from lospec.com (blocking: run it on a thread).
+pub fn fetch_lospec(slug: &str) -> LospecResult {
+    // ring builds everywhere with just a C compiler (aws-lc-rs needs cmake).
+    // Its deprecation is about post-quantum key exchange, which doesn't
+    // matter for fetching a public palette.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(20)))
+        .build()
+        .new_agent();
+    let mut resp = agent
+        .get(palette::lospec_url(slug))
+        .header(
+            "User-Agent",
+            concat!("pixel-forge/", env!("CARGO_PKG_VERSION")),
+        )
+        .call()
+        .map_err(|e| match e {
+            ureq::Error::StatusCode(404) => format!("Lospec has no palette called \"{slug}\""),
+            e => format!("couldn't reach Lospec ({e})"),
+        })?;
+    let body = resp
+        .body_mut()
+        .read_to_vec()
+        .map_err(|e| format!("the download stopped ({e})"))?;
+    let json: serde_json::Value = serde_json::from_slice(&body)
+        .map_err(|_| format!("Lospec has no palette called \"{slug}\""))?;
+    palette::parse_lospec(&json)
 }
 
 pub fn display_name(path: &Path) -> String {
@@ -169,15 +226,17 @@ impl App {
 
     pub fn new_document(&mut self, width: u32, height: u32) {
         let (w, h) = (width.clamp(1, io::MAX_SIZE), height.clamp(1, io::MAX_SIZE));
-        self.set_document(Document::new(w, h), None, "Untitled".into());
+        let mut doc = Document::new(w, h);
+        doc.palette = self.doc.palette.clone(); // your palette carries over
+        self.set_document(doc, None, "Untitled".into());
     }
 
     /// Open a `.pxf` project, or import any other image as a new document.
     pub fn open_path(&mut self, path: &Path) {
         match crate::import::open_any(path) {
-            Ok(loaded) => {
-                if !loaded.palette.is_empty() {
-                    self.palette = loaded.palette;
+            Ok(mut loaded) => {
+                if !loaded.own_palette {
+                    loaded.doc.palette = self.doc.palette.clone();
                 }
                 // anything but a project has no file of ours yet: Save asks where
                 let file = loaded.project.then(|| path.to_path_buf());
@@ -227,7 +286,7 @@ impl App {
 
     pub fn save_to(&mut self, path: &Path) -> bool {
         self.commit_floating();
-        match io::save_pxf(path, &self.doc, &self.palette) {
+        match io::save_pxf(path, &self.doc) {
             Ok(()) => {
                 self.path = Some(path.to_path_buf());
                 self.name = display_name(path);
@@ -298,9 +357,6 @@ impl App {
             .as_deref()
             .map(display_name)
             .unwrap_or_else(|| "Untitled".into());
-        if !r.palette.is_empty() {
-            self.palette = r.palette;
-        }
         self.set_document(r.doc, r.path, name);
         // still unsaved: the autosave isn't the user's file
         self.mark_modified();
@@ -323,9 +379,7 @@ impl App {
             return; // wait for the stroke to finish
         }
         if let Some(st) = &self.storage {
-            if let Err(e) =
-                settings::write_autosave(st, &self.doc, &self.palette, self.path.as_deref())
-            {
+            if let Err(e) = settings::write_autosave(st, &self.doc, self.path.as_deref()) {
                 self.notify(format!("Autosave failed: {e}"));
             }
         }
@@ -335,33 +389,56 @@ impl App {
 
     pub fn load_palette(&mut self) {
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("Palette", &["hex"])
+            .add_filter("Palette", &["hex", "gpl", "pal", "png", "gif"])
+            .add_filter("Hex list", &["hex"])
+            .add_filter("GIMP palette", &["gpl"])
+            .add_filter("JASC palette", &["pal"])
+            .add_filter("Palette image", &["png", "gif"])
             .pick_file()
         else {
             return;
         };
-        match std::fs::read_to_string(&path)
-            .map_err(|e| e.to_string())
-            .and_then(|t| palette::parse_hex(&t))
-        {
-            Ok(p) if !p.is_empty() => {
-                self.notify(format!("Loaded {} colours", p.len()));
-                self.palette = p;
-            }
-            Ok(_) => self.notify("That palette has no colours"),
+        match palette::load(&path) {
+            Ok(p) => self.use_palette(p, &display_name(&path)),
             Err(e) => self.notify(format!("Couldn't load palette: {e}")),
         }
     }
 
+    /// Switch to a loaded palette, saying what happened to the art.
+    pub fn use_palette(&mut self, p: Vec<crate::document::Rgba>, name: &str) {
+        let n = p.len();
+        self.set_palette(p);
+        if self.doc.indexed {
+            self.notify(format!(
+                "Swapped to {name} ({n} colours): the art follows by index"
+            ));
+        } else {
+            self.notify(format!("Loaded {name} ({n} colours)"));
+        }
+    }
+
+    /// Start downloading a Lospec palette in the background.
+    pub fn start_lospec(&mut self, slug: String) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(fetch_lospec(&slug));
+        });
+        self.lospec_job = Some(rx);
+    }
+
     pub fn save_palette(&mut self) {
-        let Some(path) = rfd::FileDialog::new()
-            .add_filter("Palette", &["hex"])
-            .set_file_name("palette.hex")
+        let Some(mut path) = rfd::FileDialog::new()
+            .add_filter("GIMP palette", &["gpl"])
+            .add_filter("Hex list", &["hex"])
+            .set_file_name("palette.gpl")
             .save_file()
         else {
             return;
         };
-        match io::write_atomic(&path, palette::to_hex(&self.palette).as_bytes()) {
+        if path.extension().is_none() {
+            path.set_extension("gpl");
+        }
+        match palette::save(&path, &self.doc.palette) {
             Ok(()) => self.notify(format!("Saved {}", path.display())),
             Err(e) => self.notify(format!("Couldn't save palette: {e}")),
         }
@@ -371,6 +448,17 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Talks to lospec.com: run with `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn lospec_download() {
+        let (name, _, colours) = fetch_lospec("pico-8").unwrap();
+        assert_eq!(name, "PICO-8");
+        assert_eq!(colours.len(), 16);
+        let missing = fetch_lospec("no-such-palette-pixel-forge").unwrap_err();
+        assert!(missing.contains("no palette"), "{missing}");
+    }
     use crate::settings::temp_storage;
 
     fn app_with_storage(name: &str) -> App {
@@ -459,7 +547,7 @@ mod tests {
         let mut a = app_with_storage("recover");
         scribble(&mut a);
         let st = a.storage.clone().unwrap();
-        settings::write_autosave(&st, &a.doc, &a.palette, None).unwrap();
+        settings::write_autosave(&st, &a.doc, None).unwrap();
         let r = settings::read_autosave(&st).unwrap();
         let mut b = app_with_storage("recover-2");
         b.recover(r);

@@ -13,8 +13,8 @@ use crate::io::{self, MAX_SIZE};
 /// A file opened as a document.
 pub struct Loaded {
     pub doc: Document,
-    /// The file's palette, if it has one.
-    pub palette: Vec<Rgba>,
+    /// The file brought its own palette (otherwise keep the current one).
+    pub own_palette: bool,
     /// Things that didn't come across exactly.
     pub warnings: Vec<String>,
     /// A Pixel Forge project (saving writes back to it); anything else is
@@ -26,7 +26,7 @@ impl Loaded {
     fn imported(doc: Document) -> Self {
         Self {
             doc,
-            palette: Vec::new(),
+            own_palette: false,
             warnings: Vec::new(),
             project: false,
         }
@@ -42,20 +42,17 @@ fn extension(path: &Path) -> String {
 /// Open any file Pixel Forge reads, choosing by its extension.
 pub fn open_any(path: &Path) -> Result<Loaded, String> {
     match extension(path).as_str() {
-        "pxf" => {
-            let (doc, palette) = io::load_pxf(path)?;
-            Ok(Loaded {
-                doc,
-                palette,
-                warnings: Vec::new(),
-                project: true,
-            })
-        }
+        "pxf" => Ok(Loaded {
+            doc: io::load_pxf(path)?,
+            own_palette: true,
+            warnings: Vec::new(),
+            project: true,
+        }),
         "aseprite" | "ase" => {
             let f = crate::ase::load_ase(path)?;
             Ok(Loaded {
                 doc: f.doc,
-                palette: f.palette,
+                own_palette: f.has_palette,
                 warnings: f.warnings,
                 project: false,
             })
@@ -522,7 +519,7 @@ mod tests {
         assert!(!l.project);
         assert!(!l.doc.tags.is_empty());
         let pxf = temp("p.pxf");
-        io::save_pxf(&pxf, &animated(), &[]).unwrap();
+        io::save_pxf(&pxf, &animated()).unwrap();
         assert!(open_any(&pxf).unwrap().project);
         std::fs::remove_file(pxf).unwrap();
     }

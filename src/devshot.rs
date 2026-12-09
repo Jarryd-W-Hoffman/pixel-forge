@@ -19,7 +19,7 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 21] = [
+pub const SCENES: [&str; 26] = [
     "workspace",
     "zoomed-out",
     "brushes",
@@ -41,6 +41,11 @@ pub const SCENES: [&str; 21] = [
     "tag-dialog",
     "preview",
     "import-sheet",
+    "shading",
+    "gradient",
+    "replace-dialog",
+    "edit-colour",
+    "lospec-dialog",
 ];
 
 pub fn demo_requested() -> bool {
@@ -82,6 +87,16 @@ pub fn scene_requested() -> Option<String> {
 fn gesture(app: &mut App, pts: &[raster::Point]) {
     let m = egui::Modifiers::NONE;
     app.press(pts[0], false, m);
+    for p in &pts[1..] {
+        app.drag(*p, m);
+    }
+    app.release();
+}
+
+/// A stroke with the right mouse button.
+fn gesture_secondary(app: &mut App, pts: &[raster::Point]) {
+    let m = egui::Modifiers::NONE;
+    app.press(pts[0], true, m);
     for p in &pts[1..] {
         app.drag(*p, m);
     }
@@ -206,7 +221,8 @@ pub fn scene(name: &str) -> App {
         "shapes" => App::with_document(Document::new(48, 32)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
-        | "unsaved-dialog" | "recover-dialog" | "layers" => App::with_document(demo_document()),
+        | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "gradient"
+        | "replace-dialog" | "edit-colour" | "lospec-dialog" => App::with_document(demo_document()),
         _ => App::with_document(Document::new(32, 32)),
     };
     match name {
@@ -324,11 +340,51 @@ pub fn scene(name: &str) -> App {
         "recover-dialog" => {
             app.dialog = Some(Dialog::Recover(Box::new(Recovery {
                 doc: demo_document(),
-                palette: Vec::new(),
                 path: None,
             })));
         }
         "about" => app.dialog = Some(Dialog::About),
+        "shading" => {
+            // the purple ramp of the default palette: dark to light
+            app.palette_range = Some((26, 29));
+            app.tool = Tool::Pencil;
+            app.opts.ink = crate::tools::Ink::Shading;
+            app.opts.brush = 3;
+            gesture_secondary(&mut app, &arc(15.5, 19.5, 6.0, -0.6, 2.4));
+            app.opts.brush = 1;
+            gesture(&mut app, &arc(15.5, 19.5, 5.0, 3.5, 4.3));
+            app.primary = rgb(0x9a48b0);
+        }
+        "gradient" => {
+            // a dithered sky through the blue ramp, around the potion
+            app.palette_range = Some((21, 25));
+            app.tool = Tool::Gradient;
+            app.opts.gradient_ramp = true;
+            gesture(&mut app, &[(16, 0), (16, 31)]);
+        }
+        "replace-dialog" => {
+            app.dialog = Some(Dialog::ReplaceColour {
+                from: rgb(0x9a48b0),
+                to: rgb(0x2e8a3c),
+                tolerance: 0,
+                scope: crate::colour::Scope::All,
+            });
+        }
+        "edit-colour" => {
+            app.set_indexed(true, crate::colour::Dither::None);
+            app.edit_palette_colour(28, rgb(0x2e8a3c)); // liquid → green
+            app.dialog = Some(Dialog::EditColour {
+                index: 29,
+                colour: rgb(0x8ad86a),
+                hex: "8ad86a".into(),
+            });
+        }
+        "lospec-dialog" => {
+            app.dialog = Some(Dialog::Lospec {
+                input: "endesga-32".into(),
+                error: None,
+            });
+        }
         "import-sheet" => {
             app.dialog = Some(Dialog::ImportSheet {
                 path: "hero-run.png".into(),

@@ -381,7 +381,7 @@ mod tests {
     fn batch_export_writes_every_file() {
         let d = dir("batch");
         let input = d.join("hero.pxf");
-        io::save_pxf(&input, &walker(), &[]).unwrap();
+        io::save_pxf(&input, &walker()).unwrap();
         let ase = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/aseprite/basic-16x16.aseprite");
         let out = d.join("build");

@@ -67,6 +67,7 @@ Press <kbd>B</kbd>, or choose the pencil at the top of the tool strip.
 - **Left-drag** paints the primary colour, **right-drag** the secondary.
 - The pencil **replaces** pixels rather than blending into them. Painting a half-transparent colour leaves exactly that colour, which is what you want in pixel art.
 - A white-and-black outline under the pointer shows exactly which pixels the brush will cover.
+- **Ink → Shading** turns the pencil into a shading brush that steps pixels along a palette ramp instead of painting. See [Colour → Shading](07-colour.md#shading).
 
 ## Eraser
 

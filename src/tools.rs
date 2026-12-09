@@ -7,6 +7,7 @@ pub enum Tool {
     Pencil,
     Eraser,
     Fill,
+    Gradient,
     Line,
     Rect,
     Ellipse,
@@ -16,10 +17,11 @@ pub enum Tool {
 }
 
 impl Tool {
-    pub const ALL: [Tool; 9] = [
+    pub const ALL: [Tool; 10] = [
         Tool::Pencil,
         Tool::Eraser,
         Tool::Fill,
+        Tool::Gradient,
         Tool::Line,
         Tool::Rect,
         Tool::Ellipse,
@@ -33,6 +35,7 @@ impl Tool {
             Tool::Pencil => "Pencil",
             Tool::Eraser => "Eraser",
             Tool::Fill => "Fill",
+            Tool::Gradient => "Gradient",
             Tool::Line => "Line",
             Tool::Rect => "Rectangle",
             Tool::Ellipse => "Ellipse",
@@ -47,6 +50,7 @@ impl Tool {
             Tool::Pencil => Key::B,
             Tool::Eraser => Key::E,
             Tool::Fill => Key::G,
+            Tool::Gradient => Key::D,
             Tool::Line => Key::L,
             Tool::Rect => Key::U,
             Tool::Ellipse => Key::O,
@@ -100,10 +104,24 @@ impl Mirror {
     }
 }
 
+/// How the pencil changes pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Ink {
+    /// Paint the colour.
+    #[default]
+    Simple,
+    /// Step each pixel along the palette ramp (left forward, right back).
+    Shading,
+}
+
 #[derive(Clone, Debug)]
 pub struct ToolOptions {
     pub brush: u32,
     pub pixel_perfect: bool,
+    pub ink: Ink,
+    pub dither: crate::colour::Dither,
+    /// Gradients step through the palette ramp, not primary → secondary.
+    pub gradient_ramp: bool,
     pub fill_tolerance: u8,
     pub fill_contiguous: bool,
     pub shape_filled: bool,
@@ -115,6 +133,9 @@ impl Default for ToolOptions {
         Self {
             brush: 1,
             pixel_perfect: true,
+            ink: Ink::Simple,
+            dither: crate::colour::Dither::Bayer4,
+            gradient_ramp: false,
             fill_tolerance: 0,
             fill_contiguous: true,
             shape_filled: false,

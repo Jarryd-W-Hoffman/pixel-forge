@@ -19,8 +19,10 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 67] = [
+pub const SCENES: [&str; 69] = [
     "workspace",
+    "reduce-dialog",
+    "variants-dialog",
     "live-link",
     "german-dialog",
     "interface-size",
@@ -473,7 +475,7 @@ pub fn scene(name: &str) -> App {
         | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "gradient"
         | "replace-dialog" | "edit-colour" | "lospec-dialog" | "lasso" | "magic-wand"
         | "transform-dialog" | "outline" | "tabs" | "curves-dialog" | "ramp-dialog"
-        | "pixel-shape" => App::with_document(demo_document()),
+        | "pixel-shape" | "variants-dialog" => App::with_document(demo_document()),
         "big-canvas" => App::with_document(big_document()),
         "tilemap" => App::with_document(tile_world()),
         "history" | "light-theme" | "custom-theme" | "prefs-look" | "interface-size"
@@ -1163,6 +1165,58 @@ pub fn scene(name: &str) -> App {
             app.preview = Some(crate::panels::Preview::new(&app, 0.0));
             if let Some(p) = &mut app.preview {
                 p.playback.playing = false; // hold still for the screenshot
+            }
+        }
+        "reduce-dialog" => {
+            // a smoothly shaded ball: well over a hundred colours
+            let w = app.doc.width as i32;
+            let px = app.doc.buffer_mut(0, 0);
+            for y in 0..w {
+                for x in 0..w {
+                    let (dx, dy) = ((x - 15) as f32 / 13.0, (y - 16) as f32 / 13.0);
+                    let r2 = dx * dx + dy * dy;
+                    if r2 > 1.0 {
+                        continue;
+                    }
+                    let dz = (1.0 - r2).sqrt();
+                    let light = (-0.5 * dx - 0.6 * dy + 0.62 * dz).max(0.0);
+                    let shine = light.powf(24.0);
+                    let mix = |a: f32, b: f32| (a + (b - a) * light + (255.0 - b) * shine) as u8;
+                    px[(y * w + x) as usize] =
+                        [mix(30.0, 90.0), mix(60.0, 200.0), mix(110.0, 170.0), 255];
+                }
+            }
+            app.open_reduce();
+            if let Some(Dialog::Reduce { colours, .. }) = &mut app.dialog {
+                *colours = 6;
+            }
+        }
+        "variants-dialog" => {
+            use crate::variants::Variant;
+            let green = |c: u32, g: u32| (rgb(c), rgb(g));
+            app.doc.variants = vec![
+                Variant {
+                    name: "Health".into(),
+                    swaps: vec![
+                        green(0x5a2c78, 0x7a1c2c),
+                        green(0x9a48b0, 0xc8343a),
+                        green(0xd87ac8, 0xf08a7a),
+                    ],
+                },
+                Variant {
+                    name: "Poison".into(),
+                    swaps: vec![
+                        green(0x5a2c78, 0x2c5a30),
+                        green(0x9a48b0, 0x48a040),
+                        green(0xd87ac8, 0xa8e070),
+                        green(0x7a4a30, 0x3a3a44),
+                        green(0xb07a4a, 0x5c5c6a),
+                    ],
+                },
+            ];
+            app.open_variants();
+            if let Some(Dialog::Variants { selected, .. }) = &mut app.dialog {
+                *selected = Some(1);
             }
         }
         "german-dialog" | "export-dialog" => {

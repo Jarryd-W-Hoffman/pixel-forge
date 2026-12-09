@@ -190,7 +190,7 @@ Turn it on with **Image → Colour mode → Indexed…**. The dialog says how ma
 
 ```text
 to_indexed(doc, dither):
-    for each pixel p in every image:
+    for each pixel p of the art (not normal-map or reference layers; tiles too):
         if p.alpha < 128:  p = clear;  continue
         if dither: nudge p's R, G, B by (bayer(x, y) − ½) × 48
         p = nearest palette colour to p
@@ -206,6 +206,70 @@ palette swap (old → new):
 ```
 
 The "redmean" distance weights red, green and blue the way eyes do, which picks a much better match than plain RGB for little extra work.
+
+## Reduce colours
+
+**Image → Reduce colours…** keeps only the best few colours: you choose how many, and Pixel Forge picks the ones that keep the art looking most like itself. They become the palette, and every pixel takes the nearest of them. Use it on an imported painting, photo or mock-up, or to tidy art that has drifted into dozens of near-identical shades.
+
+![Reduce colours: a smoothly shaded ball of 206 colours brought down to 6, previewed on the canvas, with the new six-colour palette shown in the dialog.](images/reduce-dialog.png)
+
+| | |
+| --- | --- |
+| **Colours** | How many to keep, 2 to 256 (or as many as the art uses) |
+| **Dither** | **None**, or **Ordered 4×4** to mix neighbouring colours in a pattern where a smooth blend was |
+
+The canvas shows the result as you change them; **Cancel** puts everything back, and **Reduce** is one undo step. Only the art changes: normal-map and reference layers keep their colours, and a tilemap's tiles change with its cells. In RGB mode pixels keep their transparency; in [indexed mode](#indexed-mode) the result is indexed too.
+
+```text
+reduce(art, n):
+    count how many pixels use each colour (clear pixels left out)
+    if that's n colours or fewer: keep them all
+    median cut:
+        start with one box holding every colour
+        until there are n boxes:
+            take the box with the most (spread × pixels)
+            split it at the pixel-weighted middle of its widest channel (R, G or B)
+        each box's colour: the pixel-weighted average of its colours
+    k-means, a few rounds:
+        give each colour to its nearest box colour (redmean distance)
+        move each box colour to the weighted average of the colours it got
+    palette = the box colours, greys first, then by hue, dark to light
+    every pixel → its nearest palette colour (dithered if chosen)
+```
+
+Median cut finds where the colours are; k-means then settles each palette colour at the middle of the colours it stands for, so a small cluster of bright highlights still gets its own colour instead of being averaged away.
+
+## Colour variants
+
+**Image → Colour variants…** makes the same sprite in other colours: a red team and a blue team, a green slime and a fire slime, potions of health and poison. A variant is a list of swaps, *this colour becomes that one*, kept with the sprite. It's not a copy of the art, so when you redraw the sprite every variant follows.
+
+![The Colour variants dialog: Original, Health and Poison listed on the left with a preview of the poison potion in greens; on the right, each colour the potion uses, and what it becomes in the Poison variant, with Palette and Keep buttons.](images/variants-dialog.png)
+
+- **New**, **Duplicate** and **Delete** manage the list; pick **Original** to see the sprite as drawn. Type a **Name**: it becomes part of the file names (*Blue Team* → `…_blue-team`).
+- Every colour the art uses is listed, palette colours first. Click the colour beside **becomes** to pick its new colour, or **Palette** to choose one of the palette's. **Keep** puts a colour back as it was.
+- **Shift every hue** turns all the colours round the colour wheel at once (a quick start for team colours), then fine-tune any of them.
+- The preview in the dialog, and the canvas behind it, show the chosen variant. **OK** saves the variants with the sprite (one undo step); **Cancel** forgets the changes.
+- **Paint it into the art** recolours the sprite itself with the chosen variant, as one undo step.
+
+Variants are saved in the `.pxf` as readable pairs (`["#9a48b0", "#48a040"]`); Aseprite files don't keep them.
+
+**Exporting variants:**
+
+| Where | What you get |
+| --- | --- |
+| [Sync to game](17-git-and-game-engines.md#sync-to-game) | Every target also writes each variant beside it: `potion.tres`, `potion_health.tres`, `potion_poison.tres` (each with its own sheet) |
+| [Live preview](17-git-and-game-engines.md#live-preview-in-a-running-game) | Each variant is sent as its own sprite, `potion_poison`, so a running game updates those too |
+| **File → Export animation…** | A **Colours** choice: the original or any variant |
+| Command line | `pixel-forge --export --variant poison potion.pxf` writes `potion_poison.png` |
+
+```text
+variant(doc, swaps):
+    copy = doc
+    for each art pixel and tile pixel p (alpha > 0):
+        if swaps has p's colour:  p = (the new colour, p's own alpha)
+    swap the palette's colours the same way
+    each sync target's file name gets _<variant>
+```
 
 ## The eyedropper
 

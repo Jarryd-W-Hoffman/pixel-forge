@@ -210,6 +210,7 @@ pixel-forge --export --frame 3 --scale 8 hero.pxf
 | `-o`, `--out PATH` | A file name (one input) or a folder (created if needed). Without it, output goes beside each input |
 | `--scale N` | 1 to 16 |
 | `--tag NAME` | Only that tag's frames (the name is matched ignoring case) |
+| `--variant NAME` | A [colour variant](07-colour.md#colour-variants) instead of the original (its name ignoring case, or as in file names); files are named `FILE_VARIANT` |
 | `--split-tags` | One file per tag, named `FILE-TAG`, e.g. `hero-run-fast-sheet.png` |
 | `--trim`, `--pack`, `--extrude` | For a sheet: the [layout options](#sheet-layout) |
 | `--border N`, `--spacing N` | For a sheet: clear pixels round the sheet and between frames |

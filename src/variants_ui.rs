@@ -232,8 +232,15 @@ pub fn variants_ui(
                     }
                 }
             });
+            // the variant, at a size the dialog doesn't hide
+            ui.add_space(10.0);
+            if let Some(tex) = ui.data(|d| d.get_temp::<egui::TextureHandle>(thumb_id())) {
+                let [w, h] = tex.resolution();
+                let k = (160 / w.max(h).max(1)).max(1) as f32;
+                ui.image((tex.id(), Vec2::new(w as f32 * k, h as f32 * k)));
+            }
         });
-        ui.separator();
+        ui.add_space(16.0);
         // the selected variant's swaps
         ui.vertical(|ui| {
             let Some(i) = *selected else {
@@ -321,6 +328,16 @@ pub fn variants_ui(
         if let Some(v) = selected.and_then(|i| list.get(i)) {
             v.apply(&mut doc);
         }
+        let frame = app.frame.min(doc.frames.len() - 1);
+        let px: Vec<u8> = doc.composite(frame).into_iter().flatten().collect();
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [doc.width as usize, doc.height as usize],
+            &px,
+        );
+        let tex = ui
+            .ctx()
+            .load_texture("variant-thumb", image, egui::TextureOptions::NEAREST);
+        ui.data_mut(|d| d.insert_temp(thumb_id(), tex));
         app.doc = doc;
         app.dirty = true;
         *shown = Some(now);
@@ -365,6 +382,10 @@ pub fn variants_ui(
         }
     });
     choice
+}
+
+fn thumb_id() -> egui::Id {
+    egui::Id::unique("variant-thumb")
 }
 
 fn hex(c: Rgba) -> String {

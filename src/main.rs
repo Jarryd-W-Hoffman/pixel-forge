@@ -21,6 +21,7 @@ mod document;
 mod edit;
 mod files;
 mod groups;
+mod guides;
 mod history;
 mod icons;
 mod import;

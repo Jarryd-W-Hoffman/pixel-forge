@@ -92,6 +92,14 @@ pub struct App {
     pub slice: Option<usize>,
     /// Draw slices on the canvas (they always show with the slice tool).
     pub show_slices: bool,
+    /// Show the document's custom grid.
+    pub show_custom_grid: bool,
+    /// Snap boxes, shapes and lines to the custom grid and guides.
+    pub snap: bool,
+    /// Show rulers along the canvas (drag from them for guides).
+    pub show_rulers: bool,
+    /// A guide being dragged.
+    pub guide_drag: Option<crate::guides::GuideDrag>,
     /// Copied pixels and where they came from.
     pub clipboard: Option<(Clip, Point)>,
 
@@ -216,6 +224,10 @@ impl App {
             stroke_own_colours: false,
             slice: None,
             show_slices: true,
+            show_custom_grid: false,
+            snap: false,
+            show_rulers: false,
+            guide_drag: None,
             clipboard: None,
             view: View::default(),
             tiled: canvas::Tiled::Off,
@@ -514,7 +526,9 @@ impl App {
                 }
                 if ui
                     .button("Import reference image…")
-                    .on_hover_text("An image to trace or match, shown under your art and never exported")
+                    .on_hover_text(
+                        "An image to trace or match, shown under your art and never exported",
+                    )
                     .clicked()
                 {
                     self.import_reference();
@@ -821,6 +835,44 @@ impl App {
                 ui.checkbox(&mut self.show_grid, grid);
                 ui.checkbox(&mut self.show_slices, "Slices")
                     .on_hover_text("Show slices when another tool is in use");
+                ui.separator();
+                ui.checkbox(&mut self.show_custom_grid, "Custom grid")
+                    .on_hover_text("Lines every few pixels, set in Grid settings");
+                ui.checkbox(&mut self.snap, "Snap to grid and guides")
+                    .on_hover_text(
+                        "Selections, shapes and lines line up with the custom grid and guides",
+                    );
+                if ui.button("Grid settings…").clicked() {
+                    self.dialog = Some(Dialog::GridSettings(self.doc.aids.grid));
+                    ui.close();
+                }
+                ui.checkbox(&mut self.show_rulers, "Rulers and guides")
+                    .on_hover_text("Drag from a ruler to make a guide; drag it back to remove it");
+                if ui
+                    .add_enabled(
+                        !self.doc.aids.guides.is_empty(),
+                        egui::Button::new("Clear guides"),
+                    )
+                    .clicked()
+                {
+                    self.set_guides(Vec::new());
+                    ui.close();
+                }
+                ui.menu_button("Pixel shape", |ui| {
+                    for (r, label) in [
+                        ((1, 1), "Square (1:1)"),
+                        ((2, 1), "Wide (2:1)"),
+                        ((1, 2), "Tall (1:2)"),
+                    ] {
+                        if ui.radio(self.doc.aids.pixel_ratio == r, label).clicked() {
+                            self.set_pixel_ratio(r);
+                            ui.close();
+                        }
+                    }
+                })
+                .response
+                .on_hover_text("For art made for screens with non-square pixels");
+                ui.separator();
                 if ui
                     .add(self.item("Fit to window", Action::FitWindow))
                     .clicked()

@@ -148,9 +148,17 @@ mod tests {
     fn references_round_trip_pxf_and_aseprite() {
         let mut app = App::with_document(Document::new(4, 4));
         app.add_reference("r", vec![[1, 2, 3, 255]; 16]);
-        app.doc.aids.grid = crate::aids::Grid { x: 1, y: 2, w: 3, h: 5 };
+        app.doc.aids.grid = crate::aids::Grid {
+            x: 1,
+            y: 2,
+            w: 3,
+            h: 5,
+        };
         app.doc.aids.pixel_ratio = (2, 1);
-        app.doc.aids.guides.push(crate::aids::Guide { vertical: false, at: 3 });
+        app.doc.aids.guides.push(crate::aids::Guide {
+            vertical: false,
+            at: 3,
+        });
         let bytes = crate::io::to_pxf_as(&app.doc, crate::io::PxfLayout::Packed).unwrap();
         let pxf = crate::io::from_pxf(&bytes).unwrap();
         assert!(pxf.layers[0].reference);

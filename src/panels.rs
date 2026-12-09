@@ -746,7 +746,9 @@ impl App {
                     };
                     if ui
                         .button(label)
-                        .on_hover_text("Reference layers show under the art, and aren't exported or drawn on")
+                        .on_hover_text(
+                            "Reference layers show under the art, and aren't exported or drawn on",
+                        )
                         .clicked()
                     {
                         self.layer = l;
@@ -861,7 +863,11 @@ impl App {
                     }
                     ui.weak(format!("frame {}", frame + 1));
                 });
-                let size = Vec2::new(self.doc.width as f32, self.doc.height as f32) * p.zoom as f32;
+                let (rx, ry) = self.doc.aids.pixel_ratio;
+                let size = Vec2::new(
+                    self.doc.width as f32 * rx.max(1) as f32,
+                    self.doc.height as f32 * ry.max(1) as f32,
+                ) * p.zoom as f32;
                 let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
                 if let Some(checker) = &self.checker {
                     let uv =

@@ -28,6 +28,7 @@ pub enum Pending {
 
 pub enum Dialog {
     Unsaved(Pending),
+    GridSettings(crate::aids::Grid),
     Ramp(crate::ramp::RampOptions),
     /// A colour adjustment, previewed on `original`'s copy as it changes.
     Adjust {

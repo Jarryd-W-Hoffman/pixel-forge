@@ -149,7 +149,12 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
     r.skip(128 - r.pos)?;
     let aids = crate::aids::Aids {
         grid: if gw > 0 && gh > 0 {
-            crate::aids::Grid { x: gx, y: gy, w: gw, h: gh }
+            crate::aids::Grid {
+                x: gx,
+                y: gy,
+                w: gw,
+                h: gh,
+            }
         } else {
             Default::default()
         },

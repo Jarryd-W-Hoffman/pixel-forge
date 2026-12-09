@@ -4,7 +4,8 @@
 //! What comes across: canvas size, layers (name, visibility, opacity,
 //! lock, blend mode) and layer groups, every cel with its opacity and
 //! position, linked cels (still linked), frame durations, tags (range,
-//! direction, colour) and the palette. RGBA, grayscale and indexed files
+//! direction, colour), slices (with 9-slice centres and pivots) and the
+//! palette. RGBA, grayscale and indexed files
 //! all open as RGBA.
 //!
 //! What Pixel Forge can't represent is reported as warnings rather than
@@ -16,6 +17,7 @@ use crate::document::{
     Cel, Direction, Document, Frame, LayerInfo, Rgba, Tag, TAG_COLOURS, TRANSPARENT,
 };
 use crate::io::MAX_SIZE;
+use crate::slices::{Rect as SliceRect, Slice};
 
 /// A file read from disk: the document, its palette, and anything that
 /// didn't come across exactly.
@@ -36,6 +38,7 @@ const CHUNK_CEL: u16 = 0x2005;
 const CHUNK_TAGS: u16 = 0x2018;
 const CHUNK_PALETTE: u16 = 0x2019;
 const CHUNK_USER_DATA: u16 = 0x2020;
+const CHUNK_SLICE: u16 = 0x2022;
 
 /// A little-endian reader over a byte slice that fails instead of panicking.
 struct Bytes<'a> {
@@ -160,6 +163,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
     let mut layers: Vec<AseLayer> = Vec::new();
     let mut palette: Vec<Rgba> = Vec::new();
     let mut tags: Vec<Tag> = Vec::new();
+    let mut slices: Vec<Slice> = Vec::new();
     // cels by (frame, ase layer): image data or a link to an earlier frame
     let mut cels: Vec<Vec<Option<CelData>>> = Vec::new();
     let mut delays = Vec::with_capacity(frames);
@@ -182,6 +186,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
         cels.push(Vec::new());
         // user data chunks after a tags chunk belong to each tag in turn
         let mut tag_user_data: Option<usize> = None;
+        let mut slice_user_data: Option<usize> = None;
 
         for _ in 0..chunks {
             let start = r.pos;
@@ -295,6 +300,60 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                     }
                     tag_user_data = Some(first);
                 }
+                CHUNK_SLICE => {
+                    let keys = c.dword()?;
+                    let sflags = c.dword()?;
+                    c.skip(4)?;
+                    let name = c.string()?;
+                    // keys change it from a frame on; we keep the first
+                    let mut slice = None;
+                    for _ in 0..keys {
+                        let _frame = c.dword()?;
+                        let (x, y) = (c.dword()? as i32, c.dword()? as i32);
+                        let (w, h) = (c.dword()?, c.dword()?);
+                        let centre = if sflags & 1 != 0 {
+                            let (cx, cy) = (c.dword()? as i32, c.dword()? as i32);
+                            Some(SliceRect::new(cx, cy, c.dword()?, c.dword()?))
+                        } else {
+                            None
+                        };
+                        let pivot = if sflags & 2 != 0 {
+                            let (px, py) = (c.dword()? as i32, c.dword()? as i32);
+                            Some(crate::slices::Point { x: px, y: py })
+                        } else {
+                            None
+                        };
+                        if slice.is_none() && w > 0 && h > 0 {
+                            let mut s = Slice::new(
+                                name.clone(),
+                                SliceRect::new(x, y, w, h),
+                                [0, 0, 255, 255],
+                            );
+                            s.centre = centre;
+                            s.pivot = pivot;
+                            s.clamp();
+                            slice = Some(s);
+                        }
+                    }
+                    if keys > 1 {
+                        warn(format!(
+                            "Slice \"{name}\" changes between frames; it keeps its first shape"
+                        ));
+                    }
+                    slice_user_data = slice.as_ref().map(|_| slices.len());
+                    slices.extend(slice);
+                }
+                CHUNK_USER_DATA if slice_user_data.is_some() => {
+                    let i = slice_user_data.take().expect("checked");
+                    let uflags = c.dword()?;
+                    if uflags & 1 != 0 {
+                        c.string()?;
+                    }
+                    if uflags & 2 != 0 {
+                        let rgba = c.take(4)?;
+                        slices[i].colour = [rgba[0], rgba[1], rgba[2], rgba[3]];
+                    }
+                }
                 CHUNK_USER_DATA => {
                     if let Some(i) = tag_user_data.filter(|i| *i < tags.len()) {
                         let uflags = c.dword()?;
@@ -362,6 +421,9 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
             if kind != CHUNK_TAGS && kind != CHUNK_USER_DATA {
                 tag_user_data = None;
             }
+            if kind != CHUNK_SLICE && kind != CHUNK_USER_DATA {
+                slice_user_data = None;
+            }
             r.pos = start + size;
         }
         r.pos = frame_start + frame_size;
@@ -403,6 +465,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
         palette: Vec::new(),
         indexed: false,
         exports: Default::default(),
+        slices,
     };
     for (f, row) in cels.iter().enumerate() {
         let mut frame_cels: Vec<Cel> = Vec::with_capacity(doc.layers.len());
@@ -590,6 +653,53 @@ mod tests {
         assert_same(&f.doc.composite(0), &expected("indexed_01.png"), "indexed");
         let g = load("grayscale.aseprite");
         assert_same(&g.doc.composite(0), &expected("grayscale.png"), "grayscale");
+    }
+
+    #[test]
+    fn slices_come_across() {
+        let mut slice = Vec::new();
+        slice.extend(2u32.to_le_bytes()); // keys
+        slice.extend(3u32.to_le_bytes()); // 9-slice and pivot
+        slice.extend(0u32.to_le_bytes());
+        string(&mut slice, "panel");
+        for (frame, x) in [(0u32, 1i32), (1, 2)] {
+            slice.extend(frame.to_le_bytes());
+            slice.extend(x.to_le_bytes());
+            slice.extend(0i32.to_le_bytes());
+            slice.extend(3u32.to_le_bytes());
+            slice.extend(2u32.to_le_bytes());
+            for v in [1i32, 0] {
+                slice.extend(v.to_le_bytes()); // centre x, y
+            }
+            for v in [1u32, 2] {
+                slice.extend(v.to_le_bytes()); // centre w, h
+            }
+            for v in [1i32, 1] {
+                slice.extend(v.to_le_bytes()); // pivot
+            }
+        }
+        let mut colour = Vec::new();
+        colour.extend(2u32.to_le_bytes());
+        colour.extend([10, 20, 30, 255]);
+        let b = Builder {
+            frames: vec![vec![
+                layer(1, 0, 0, 255, "Paint"),
+                (CHUNK_SLICE, slice),
+                (CHUNK_USER_DATA, colour),
+            ]],
+        };
+        let f = from_ase(&b.build(4, 2)).unwrap();
+        let s = &f.doc.slices[0];
+        assert_eq!(s.name, "panel");
+        assert_eq!(s.bounds, SliceRect::new(1, 0, 3, 2), "the first key");
+        assert_eq!(s.centre, Some(SliceRect::new(1, 0, 1, 2)));
+        assert_eq!(s.pivot, Some(crate::slices::Point { x: 1, y: 1 }));
+        assert_eq!(s.colour, [10, 20, 30, 255]);
+        assert!(
+            f.warnings.iter().any(|w| w.contains("panel")),
+            "{:?}",
+            f.warnings
+        );
     }
 
     #[test]

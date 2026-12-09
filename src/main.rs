@@ -31,6 +31,8 @@ mod script;
 mod script_ui;
 mod selection;
 mod settings;
+mod slices;
+mod slices_ui;
 mod sync;
 mod sync_ui;
 mod tabs;

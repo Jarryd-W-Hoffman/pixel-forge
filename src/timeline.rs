@@ -508,7 +508,11 @@ mod tests {
         a.primary = [9, 9, 9, 255];
         a.press((1, 1), false, Modifiers::NONE);
         a.release();
-        assert_eq!(a.doc.composite(0)[5], [0, 0, 0, 0], "painting a group does nothing");
+        assert_eq!(
+            a.doc.composite(0)[5],
+            [0, 0, 0, 0],
+            "painting a group does nothing"
+        );
         a.add_layer(); // inside, at the top
         assert_eq!((a.layer, a.doc.layers[a.layer].depth), (2, 1));
         assert_eq!(a.doc.parent(2), Some(0));

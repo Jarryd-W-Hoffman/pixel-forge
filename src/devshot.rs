@@ -19,7 +19,7 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 41] = [
+pub const SCENES: [&str; 42] = [
     "workspace",
     "zoomed-out",
     "brushes",
@@ -36,6 +36,7 @@ pub const SCENES: [&str; 41] = [
     "recover-dialog",
     "layers",
     "groups",
+    "slices",
     "animation",
     "export-dialog",
     "about",
@@ -301,6 +302,37 @@ fn grouped(app: &mut App) {
     app.tool = Tool::Pencil;
 }
 
+/// A UI panel marked as a 9-slice and a little character with a pivot
+/// at its feet, the panel's slice picked with the slice tool.
+fn sliced(app: &mut App) {
+    use crate::slices::{Point, Rect, Slice};
+    app.opts.shape_filled = true;
+    use_tool(app, Tool::Rect, rgb(0x3a2e5a));
+    gesture(app, &[(2, 4), (25, 27)]);
+    app.opts.shape_filled = false;
+    use_tool(app, Tool::Rect, rgb(0xf6c060));
+    gesture(app, &[(2, 4), (25, 27)]);
+    use_tool(app, Tool::Rect, rgb(0x8a6a30));
+    gesture(app, &[(4, 6), (23, 25)]);
+    for (x, y) in [(2, 4), (25, 4), (2, 27), (25, 27)] {
+        use_tool(app, Tool::Pencil, rgb(0xfff2a0));
+        gesture(app, &[(x, y)]);
+    }
+    app.opts.shape_filled = true;
+    use_tool(app, Tool::Ellipse, rgb(0x5cbf4a));
+    gesture(app, &[(32, 14), (43, 26)]);
+    use_tool(app, Tool::Pencil, rgb(0x1c1c24));
+    gesture(app, &[(35, 18)]);
+    gesture(app, &[(40, 18)]);
+    let mut panel = Slice::new("panel", Rect::new(2, 4, 24, 24), [0, 0, 255, 255]);
+    panel.centre = Some(Rect::new(4, 4, 16, 16));
+    let mut hero = Slice::new("slime", Rect::new(31, 12, 14, 16), [224, 84, 58, 255]);
+    hero.pivot = Some(Point { x: 6, y: 15 });
+    app.doc.slices = vec![panel, hero];
+    app.tool = Tool::Slice;
+    app.slice = Some(0);
+}
+
 /// A six-frame bouncing ball, with a squash where it lands: the ball on
 /// its own layer, the ground drawn once and linked through every frame,
 /// and tags for the fall, the landing and the rise.
@@ -354,6 +386,7 @@ pub fn scene(name: &str) -> App {
         "shapes" => App::with_document(Document::new(48, 32)),
         "rotsprite" => App::with_document(Document::new(64, 32)),
         "tiled" => App::with_document(Document::new(16, 16)),
+        "slices" => App::with_document(Document::new(48, 32)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
         | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "gradient"
@@ -367,6 +400,7 @@ pub fn scene(name: &str) -> App {
     match name {
         "layers" => layered(&mut app),
         "groups" => grouped(&mut app),
+        "slices" => sliced(&mut app),
         "animation" | "export-dialog" | "tag-dialog" | "preview" | "import-sheet" => {
             bouncing(&mut app)
         }

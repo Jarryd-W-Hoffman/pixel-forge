@@ -351,6 +351,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         }
     }
 
+    crate::slices_ui::draw_slices(app, &painter, canvas);
+
     // mirror axes
     if app.opts.mirror != Mirror::Off && app.tool.uses_brush() {
         let guide = Stroke::new(1.0, Color32::from_rgb(80, 200, 230));

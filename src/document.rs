@@ -127,6 +127,8 @@ pub struct Document {
     pub indexed: bool,
     /// Where saving also exports (game-engine sync).
     pub exports: crate::sync::Exports,
+    /// Named rectangles for game engines (see [`crate::slices`]).
+    pub slices: Vec<crate::slices::Slice>,
 }
 
 impl Document {
@@ -144,6 +146,7 @@ impl Document {
             palette: crate::palette::default_palette(),
             indexed: false,
             exports: Default::default(),
+            slices: Vec::new(),
         };
         doc.add_layer(0, "Layer 1");
         doc

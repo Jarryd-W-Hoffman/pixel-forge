@@ -15,6 +15,7 @@ pub enum Tool {
     Select,
     Lasso,
     Wand,
+    Slice,
     Pan,
 }
 
@@ -22,7 +23,7 @@ pub enum Tool {
 pub const MAX_BRUSH: u32 = 32;
 
 impl Tool {
-    pub const ALL: [Tool; 12] = [
+    pub const ALL: [Tool; 13] = [
         Tool::Pencil,
         Tool::Eraser,
         Tool::Fill,
@@ -34,6 +35,7 @@ impl Tool {
         Tool::Select,
         Tool::Lasso,
         Tool::Wand,
+        Tool::Slice,
         Tool::Pan,
     ];
 
@@ -50,6 +52,7 @@ impl Tool {
             Tool::Select => "Select",
             Tool::Lasso => "Lasso",
             Tool::Wand => "Magic wand",
+            Tool::Slice => "Slice",
             Tool::Pan => "Pan",
         }
     }
@@ -67,6 +70,7 @@ impl Tool {
             Tool::Select => Key::M,
             Tool::Lasso => Key::Q,
             Tool::Wand => Key::W,
+            Tool::Slice => Key::C,
             Tool::Pan => Key::H,
         }
     }

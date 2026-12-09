@@ -41,6 +41,9 @@ impl FileDialog {
     pub fn save_file(self) -> Option<std::path::PathBuf> {
         None
     }
+    pub fn pick_folder(self) -> Option<std::path::PathBuf> {
+        None
+    }
 }
 
 /// What a picked file is for.

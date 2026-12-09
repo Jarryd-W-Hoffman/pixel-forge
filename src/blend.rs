@@ -93,6 +93,18 @@ impl BlendMode {
         Self::ALL.into_iter().find(|m| m.key() == s)
     }
 
+    /// The name in Aseprite's sprite-sheet JSON.
+    pub fn json_key(self) -> &'static str {
+        match self {
+            BlendMode::ColourDodge => "color_dodge",
+            BlendMode::ColourBurn => "color_burn",
+            BlendMode::HardLight => "hard_light",
+            BlendMode::SoftLight => "soft_light",
+            BlendMode::Colour => "color",
+            m => m.key(),
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             BlendMode::Normal => "Normal",

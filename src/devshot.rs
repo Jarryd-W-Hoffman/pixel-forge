@@ -19,8 +19,10 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 59] = [
+pub const SCENES: [&str; 61] = [
     "workspace",
+    "script-editor",
+    "script-error",
     "history",
     "light-theme",
     "custom-theme",
@@ -468,9 +470,8 @@ pub fn scene(name: &str) -> App {
         | "pixel-shape" => App::with_document(demo_document()),
         "big-canvas" => App::with_document(big_document()),
         "tilemap" => App::with_document(tile_world()),
-        "history" | "light-theme" | "custom-theme" | "prefs-look" => {
-            App::with_document(demo_document())
-        }
+        "history" | "light-theme" | "custom-theme" | "prefs-look" | "script-editor"
+        | "script-error" => App::with_document(demo_document()),
         "tilemap-dialog" | "script-output" | "script-params" | "sync" | "lighting"
         | "normal-map" | "normal-dialog" => App::with_document(demo_document()),
         _ => App::with_document(Document::new(32, 32)),
@@ -742,6 +743,46 @@ pub fn scene(name: &str) -> App {
             app.undo();
             app.show_history = true;
             app.toast = None;
+        }
+        "script-editor" => {
+            app.view.zoom = 8.0;
+            app.view.pan = eframe::egui::vec2(-330.0, -60.0);
+            app.view.fit_pending = false;
+            let text = crate::script_editor::TEMPLATES[2]
+                .1
+                .replace(
+                    "// param: ink colour = #3a78d0 ; Colour",
+                    "// param: ink colour = #ffe08a80 ; Colour",
+                )
+                .replace(
+                    "sprite.layer = sprite",
+                    "print(`Striping ${sprite.width}×${sprite.height}`);\nsprite.layer = sprite",
+                );
+            app.script_editor.doc = crate::script_editor::Draft {
+                name: "stripes".into(),
+                path: None,
+                saved: text.clone(),
+                text,
+            };
+            app.script_editor.open = true;
+            app.script_editor.loaded_draft = true;
+            app.run_editor_script();
+            app.script_editor.last_run = None;
+        }
+        "script-error" => {
+            app.view.zoom = 8.0;
+            app.view.pan = eframe::egui::vec2(-330.0, -60.0);
+            app.view.fit_pending = false;
+            let text = "// name: Outline\n// about: Rings the art in a colour\n// param: ink colour = #1c1c24 ; Colour\n\nfor y in 0..sprite.height {\n    for x in 0..sprite.width {\n        if alpha(sprite.get(x, y)) == 0 && touches(x, y) {\n            sprite.set(x, y, params.ink);\n        }\n    }\n}\n";
+            app.script_editor.doc = crate::script_editor::Draft {
+                name: "outline".into(),
+                path: None,
+                saved: String::new(),
+                text: text.into(),
+            };
+            app.script_editor.open = true;
+            app.script_editor.loaded_draft = true;
+            app.run_editor_script();
         }
         "light-theme" => {
             app.settings.prefs.theme = crate::look::Theme::Light;

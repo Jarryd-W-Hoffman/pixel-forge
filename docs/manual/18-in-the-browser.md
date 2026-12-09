@@ -26,7 +26,7 @@ Everything about drawing is the same: tools, layers, animation, tilemaps, script
 | **Open** | A file dialog | The browser's file picker. Pick a `.pxf`, `.aseprite`, PNG or GIF |
 | **Save** | Writes to the file | **Downloads** `name.pxf` (packed, or text if Preferences → New projects says so). Save again for a newer copy |
 | **Export** | Saves where you choose | **Downloads** the PNG, GIF, or sheet (and its JSON) |
-| **Palettes and scripts** | From files | From the file picker. Saving a palette downloads `palette.gpl` |
+| **Palettes and scripts** | From files | From the file picker. Saving a palette downloads `palette.gpl`. Scripts you save in the script editor are kept in the browser and listed in the Scripts menu |
 | **Preferences and shortcuts** | A settings file | The browser's storage for the site |
 | **Autosave and recovery** | Files in your data folder | The browser's storage, so it survives closing the tab and reloading |
 | **Leaving with unsaved work** | The Unsaved changes dialog | The browser asks "Leave site?" |

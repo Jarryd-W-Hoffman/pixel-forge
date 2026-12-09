@@ -32,6 +32,7 @@ pub struct App {
     pub preview_stale: bool,
     /// The script run last, for Scripts → Repeat.
     pub last_script: Option<crate::script::ScriptInfo>,
+    pub script_editor: crate::script_editor::ScriptEditor,
     /// The theme last put into effect (to notice changes).
     pub applied_look: Option<(crate::look::Theme, crate::look::CustomTheme)>,
     /// The undo history window is open.
@@ -217,6 +218,7 @@ impl App {
             tile: 1,
             tiles_tex: None,
             last_script: None,
+            script_editor: Default::default(),
             light: Default::default(),
             applied_look: None,
             show_history: false,
@@ -511,6 +513,7 @@ impl App {
             Action::FitWindow => self.view.fit_pending = true,
             Action::ToggleGrid => self.show_grid = !self.show_grid,
             Action::ToggleHistory => self.show_history = !self.show_history,
+            Action::ScriptEditor => self.open_script_editor(None),
             Action::TogglePanels => self.hide_panels = !self.hide_panels,
             Action::RepeatScript => self.repeat_script(),
             Action::TileFlipH => self.turn_tile(crate::tilemap::FLIP_H),
@@ -1477,6 +1480,7 @@ impl eframe::App for App {
         egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(self, ui));
         self.preview_window(&ctx);
         self.history_window(&ctx);
+        self.script_editor_window(&ctx);
         self.show_dialogs(&ctx);
     }
 }

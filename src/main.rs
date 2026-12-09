@@ -42,6 +42,7 @@ mod ramp;
 mod raster;
 mod references;
 mod script;
+mod script_editor;
 mod script_params;
 mod script_ui;
 mod selection;

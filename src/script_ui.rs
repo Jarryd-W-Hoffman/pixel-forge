@@ -31,18 +31,20 @@ impl App {
         }
     }
 
-    /// Run a script with these param values (in its params' order).
-    pub fn run_script_with(&mut self, info: &ScriptInfo, values: Vec<crate::script_params::Value>) {
+    /// Run a script on the document as one undo step named after it:
+    /// whether it changed anything and what it printed, or why it failed
+    /// and what it printed first.
+    pub fn execute_script(
+        &mut self,
+        info: &ScriptInfo,
+        values: Vec<crate::script_params::Value>,
+        event: &str,
+    ) -> Result<(bool, Vec<String>), (String, Vec<String>)> {
         self.cancel_gesture();
         self.commit_floating();
-        self.last_script = Some(info.clone());
-        let text = match info.text() {
-            Ok(t) => t,
-            Err(e) => {
-                self.notify(format!("Couldn't read {}: {e}", info.name));
-                return;
-            }
-        };
+        let text = info
+            .text()
+            .map_err(|e| (format!("Couldn't read {}: {e}", info.name), Vec::new()))?;
         let sel = self.selection.clone();
         let vars = script::Vars {
             params: info
@@ -51,18 +53,25 @@ impl App {
                 .map(|p| p.name.clone())
                 .zip(values)
                 .collect(),
-            event: String::new(),
+            event: event.to_string(),
         };
-        match script::run_with(&text, &self.doc, (self.frame, self.layer), sel, &vars) {
-            Ok(out) => {
-                let changed = out.doc.is_some();
-                if let Some(mut doc) = out.doc {
-                    for l in 0..doc.layers.len() {
-                        doc.absorb_tiles(l);
-                    }
-                    self.structural_named(Some(format!("Script: {}", info.name)), |d| *d = doc);
-                }
-                if out.log.is_empty() {
+        let out = script::run_with(&text, &self.doc, (self.frame, self.layer), sel, &vars)?;
+        let changed = out.doc.is_some();
+        if let Some(mut doc) = out.doc {
+            for l in 0..doc.layers.len() {
+                doc.absorb_tiles(l);
+            }
+            self.structural_named(Some(format!("Script: {}", info.name)), |d| *d = doc);
+        }
+        Ok((changed, out.log))
+    }
+
+    /// Run a script with these param values (in its params' order).
+    pub fn run_script_with(&mut self, info: &ScriptInfo, values: Vec<crate::script_params::Value>) {
+        self.last_script = Some(info.clone());
+        match self.execute_script(info, values, "") {
+            Ok((changed, log)) => {
+                if log.is_empty() {
                     self.notify(if changed {
                         format!("Ran {}", info.name)
                     } else {
@@ -71,7 +80,7 @@ impl App {
                 } else {
                     self.dialog = Some(Dialog::ScriptOutput {
                         title: info.name.clone(),
-                        text: out.log.join("\n"),
+                        text: log.join("\n"),
                         failed: false,
                     });
                 }
@@ -125,6 +134,18 @@ impl App {
     }
 
     pub fn scripts_menu(&mut self, ui: &mut Ui) {
+        if ui
+            .add(
+                egui::Button::new(crate::i18n::tr("Script editor…"))
+                    .shortcut_text(self.keymap.label(Action::ScriptEditor)),
+            )
+            .on_hover_text("Write, test and save your own scripts")
+            .clicked()
+        {
+            self.open_script_editor(None);
+            ui.close();
+        }
+        ui.separator();
         let again = match &self.last_script {
             Some(s) => format!("Repeat “{}”", s.name),
             None => "Repeat last script".into(),
@@ -149,8 +170,10 @@ impl App {
             ui.weak("Your scripts appear here");
         }
         for s in mine {
-            if script_button(ui, &s) {
-                self.run_script(&s);
+            match script_button(ui, &s) {
+                Some(Pick::Run) => self.run_script(&s),
+                Some(Pick::Edit) => self.edit_script(&s),
+                None => {}
             }
         }
         if !crate::platform::WEB {
@@ -177,8 +200,10 @@ impl App {
         }
         ui.menu_button("Examples", |ui| {
             for s in script::examples() {
-                if script_button(ui, &s) {
-                    self.run_script(&s);
+                match script_button(ui, &s) {
+                    Some(Pick::Run) => self.run_script(&s),
+                    Some(Pick::Edit) => self.edit_script(&s),
+                    None => {}
                 }
             }
         });
@@ -204,12 +229,53 @@ impl App {
     }
 }
 
-fn script_button(ui: &mut Ui, s: &ScriptInfo) -> bool {
-    let b = ui.button(&s.name);
-    if s.about.is_empty() {
-        b.clicked()
-    } else {
-        b.on_hover_text(&s.about).clicked()
+enum Pick {
+    Run,
+    Edit,
+}
+
+/// A script in the menu: click to run it, right-click to edit it.
+fn script_button(ui: &mut Ui, s: &ScriptInfo) -> Option<Pick> {
+    let mut tip = s.about.clone();
+    if !tip.is_empty() {
+        tip.push('\n');
+    }
+    tip.push_str("Right-click to edit");
+    let b = ui.button(&s.name).on_hover_text(tip);
+    let mut pick = b.clicked().then_some(Pick::Run);
+    b.context_menu(|ui| {
+        if ui
+            .button(crate::i18n::tr("Edit in the script editor"))
+            .clicked()
+        {
+            pick = Some(Pick::Edit);
+            ui.close();
+        }
+    });
+    pick
+}
+
+impl App {
+    /// Open a script in the editor: your own to edit in place, an
+    /// example as a copy to save under your own name.
+    fn edit_script(&mut self, s: &ScriptInfo) {
+        let Ok(text) = s.text() else {
+            return;
+        };
+        let (name, path) = match &s.source {
+            ScriptSource::File(p) => (
+                p.file_stem()
+                    .map_or(s.name.clone(), |n| n.to_string_lossy().into_owned()),
+                Some(p.clone()),
+            ),
+            _ => (crate::script_editor::file_stem(&s.name), None),
+        };
+        self.open_script_editor(Some(crate::script_editor::Draft {
+            name,
+            path,
+            saved: text.clone(),
+            text,
+        }));
     }
 }
 

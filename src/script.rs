@@ -399,6 +399,46 @@ pub fn run_limited(
     })
 }
 
+/// Something wrong with a script before it runs: a header line it can't
+/// read, or a syntax error, with the line (from 1) when known.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Problem {
+    pub line: Option<usize>,
+    pub message: String,
+}
+
+/// Look a script over without running it.
+pub fn check(source: &str) -> Vec<Problem> {
+    let info = ScriptInfo::parse(source, "", ScriptSource::Text(String::new()));
+    let mut found: Vec<Problem> = info
+        .problems
+        .into_iter()
+        .map(|message| Problem {
+            line: None,
+            message,
+        })
+        .collect();
+    let engine = engine(Rc::new(RefCell::new(Vec::new())), MAX_OPERATIONS);
+    if let Err(e) = engine.compile(source) {
+        found.push(Problem {
+            line: e.1.line(),
+            message: e.0.to_string(),
+        });
+    }
+    found
+}
+
+/// The line an error message points at (Rhai ends them “(line 3,
+/// position 5)”).
+pub fn error_line(message: &str) -> Option<usize> {
+    let at = message.rfind("line ")? + 5;
+    let digits: String = message[at..]
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
+}
+
 fn describe(e: &EvalAltResult) -> String {
     match e {
         EvalAltResult::ErrorTooManyOperations(_) => {
@@ -475,7 +515,9 @@ impl ScriptInfo {
         match &self.source {
             ScriptSource::Builtin(s) => Ok((*s).to_string()),
             ScriptSource::Text(s) => Ok(s.clone()),
-            ScriptSource::File(p) => std::fs::read_to_string(p).map_err(|e| e.to_string()),
+            ScriptSource::File(p) => crate::platform::read(p)
+                .ok_or_else(|| format!("{} can't be read", p.display()))
+                .and_then(|b| String::from_utf8(b).map_err(|_| "it isn't text".to_string())),
         }
     }
 }
@@ -507,17 +549,15 @@ pub fn examples() -> Vec<ScriptInfo> {
     .collect()
 }
 
-/// The `.rhai` files in `dir`, by name.
+/// The `.rhai` files in `dir`, by name (in the browser, the ones saved
+/// in its storage).
 pub fn scan(dir: &Path) -> Vec<ScriptInfo> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut found: Vec<ScriptInfo> = entries
-        .flatten()
-        .map(|e| e.path())
+    let mut found: Vec<ScriptInfo> = crate::platform::list(dir)
+        .into_iter()
+        .map(|n| dir.join(n))
         .filter(|p| p.extension().is_some_and(|x| x == "rhai"))
         .filter_map(|p| {
-            let text = std::fs::read_to_string(&p).ok()?;
+            let text = String::from_utf8(crate::platform::read(&p)?).ok()?;
             let stem = p.file_stem()?.to_string_lossy().into_owned();
             Some(ScriptInfo::parse(&text, &stem, ScriptSource::File(p)))
         })

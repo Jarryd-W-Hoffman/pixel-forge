@@ -1451,6 +1451,12 @@ impl App {
         if t == Tool::Text {
             self.text_options(ui);
         }
+        if matches!(t, Tool::Line | Tool::Curve | Tool::Polygon | Tool::Gradient) {
+            ui.checkbox(&mut self.opts.iso_lines, tr("Isometric lines"))
+                .on_hover_text(tr(
+                    "Shift snaps to 2:1 angles too, drawn in even steps of two pixels",
+                ));
+        }
         if t == Tool::Eyedropper {
             ui.weak(tr(
                 "Left: primary, right: secondary.\nAlt+click with any tool.",
@@ -1463,6 +1469,14 @@ impl App {
                     ui.selectable_value(&mut self.opts.mirror, m, m.label());
                 }
             });
+            if self.opts.mirror == Mirror::Radial {
+                ui.horizontal(|ui| {
+                    ui.label(tr("Spokes"));
+                    ui.add(egui::Slider::new(&mut self.opts.spokes, 2..=16));
+                });
+                ui.checkbox(&mut self.opts.kaleidoscope, tr("Kaleidoscope"))
+                    .on_hover_text(tr("Reflect in each spoke too, like a snowflake"));
+            }
         }
     }
 

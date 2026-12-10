@@ -177,10 +177,18 @@ pub enum Mirror {
     X,
     Y,
     Both,
+    /// Turned copies around the centre (`ToolOptions::spokes` of them).
+    Radial,
 }
 
 impl Mirror {
-    pub const ALL: [Mirror; 4] = [Mirror::Off, Mirror::X, Mirror::Y, Mirror::Both];
+    pub const ALL: [Mirror; 5] = [
+        Mirror::Off,
+        Mirror::X,
+        Mirror::Y,
+        Mirror::Both,
+        Mirror::Radial,
+    ];
 
     pub fn label(self) -> &'static str {
         crate::i18n::tr(match self {
@@ -188,10 +196,12 @@ impl Mirror {
             Mirror::X => "X",
             Mirror::Y => "Y",
             Mirror::Both => "Both",
+            Mirror::Radial => "Radial",
         })
     }
 
-    /// The point plus its mirror images on a `w`×`h` canvas.
+    /// The point plus its mirror images on a `w`×`h` canvas (radial:
+    /// see [`radial_points`]).
     pub fn points(self, (x, y): (i32, i32), w: u32, h: u32) -> Vec<(i32, i32)> {
         let mx = w as i32 - 1 - x;
         let my = h as i32 - 1 - y;
@@ -200,10 +210,45 @@ impl Mirror {
             Mirror::X => vec![(x, y), (mx, y)],
             Mirror::Y => vec![(x, y), (x, my)],
             Mirror::Both => vec![(x, y), (mx, y), (x, my), (mx, my)],
+            Mirror::Radial => radial_points((x, y), w, h, 6, false),
         };
         v.dedup();
         v
     }
+}
+
+/// `p` turned around the centre of a `w`×`h` canvas `spokes` times
+/// (and, as a kaleidoscope, also reflected in each spoke). Quarter turns
+/// land exactly on pixels; other angles round to the nearest.
+pub fn radial_points(
+    p: (i32, i32),
+    w: u32,
+    h: u32,
+    spokes: u8,
+    kaleidoscope: bool,
+) -> Vec<(i32, i32)> {
+    let n = spokes.max(1) as usize;
+    let (cx, cy) = ((w as f64 - 1.0) / 2.0, (h as f64 - 1.0) / 2.0);
+    let (dx, dy) = (p.0 as f64 - cx, p.1 as f64 - cy);
+    let mut out = Vec::with_capacity(n * 2);
+    for k in 0..n {
+        let a = std::f64::consts::TAU * k as f64 / n as f64;
+        let (s, c) = a.sin_cos();
+        let mut turn = |dx: f64, dy: f64| {
+            let q = (
+                (cx + dx * c - dy * s).round() as i32,
+                (cy + dx * s + dy * c).round() as i32,
+            );
+            if !out.contains(&q) {
+                out.push(q);
+            }
+        };
+        turn(dx, dy);
+        if kaleidoscope {
+            turn(dx, -dy);
+        }
+    }
+    out
 }
 
 /// How painting changes the pixels it touches.
@@ -347,11 +392,27 @@ pub struct ToolOptions {
     pub fill_contiguous: bool,
     pub shape_filled: bool,
     pub mirror: Mirror,
+    /// Radial mirror: how many copies around the centre.
+    pub spokes: u8,
+    /// Radial mirror: reflect in each spoke too.
+    pub kaleidoscope: bool,
+    /// Shift snaps lines to the 2:1 isometric angles too.
+    pub iso_lines: bool,
     /// On a tilemap layer: draw with whole tiles instead of pixels.
     pub tile_mode: bool,
     /// On a tilemap layer, drawing pixels on a tile changes every copy
     /// (or makes a new tile).
     pub tile_edit: crate::tilemap::TileEdit,
+}
+
+impl ToolOptions {
+    /// `p` and its mirror images, by the mirror setting.
+    pub fn mirror_points(&self, p: (i32, i32), w: u32, h: u32) -> Vec<(i32, i32)> {
+        match self.mirror {
+            Mirror::Radial => radial_points(p, w, h, self.spokes, self.kaleidoscope),
+            m => m.points(p, w, h),
+        }
+    }
 }
 
 impl Default for ToolOptions {
@@ -372,6 +433,9 @@ impl Default for ToolOptions {
             fill_contiguous: true,
             shape_filled: false,
             mirror: Mirror::Off,
+            spokes: 6,
+            kaleidoscope: false,
+            iso_lines: false,
             tile_mode: false,
             tile_edit: crate::tilemap::TileEdit::Everywhere,
         }
@@ -381,6 +445,24 @@ impl Default for ToolOptions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn radial_copies_turn_around_the_centre() {
+        // quarter turns on an 8×8 canvas land exactly
+        let pts = radial_points((1, 0), 8, 8, 4, false);
+        assert_eq!(pts, vec![(1, 0), (7, 1), (6, 7), (0, 6)]);
+        // a kaleidoscope reflects each copy too
+        assert_eq!(radial_points((1, 0), 8, 8, 4, true).len(), 8);
+        // the centre pixel of an odd canvas is one point
+        assert_eq!(radial_points((4, 4), 9, 9, 6, true), vec![(4, 4)]);
+        // six spokes: six copies, all the same distance out
+        let six = radial_points((4, 0), 9, 9, 6, false);
+        assert_eq!(six.len(), 6);
+        for (x, y) in six {
+            let r = (((x - 4).pow(2) + (y - 4).pow(2)) as f64).sqrt();
+            assert!((r - 4.0).abs() < 0.8, "{x},{y}");
+        }
+    }
 
     #[test]
     fn mirror_points() {

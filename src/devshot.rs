@@ -24,7 +24,9 @@ use crate::tools::{Mirror, Tool};
 pub const RECORDINGS: [&str; 3] = ["animation", "tween", "preview"];
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 71] = [
+pub const SCENES: [&str; 73] = [
+    "radial",
+    "isometric",
     "dither",
     "text",
     "workspace",
@@ -479,6 +481,8 @@ pub fn scene(name: &str) -> App {
         "tween" | "tween-dialog" => App::with_document(Document::new(64, 32)),
         "text" => App::with_document(Document::new(64, 40)),
         "dither" => App::with_document(Document::new(48, 32)),
+        "radial" => App::with_document(Document::new(33, 33)),
+        "isometric" => App::with_document(Document::new(64, 48)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
         | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "gradient"
@@ -504,6 +508,66 @@ pub fn scene(name: &str) -> App {
         _ => {}
     }
     match name {
+        "radial" => {
+            // a snowflake: a few strokes, copied round eight kaleidoscope spokes
+            use_tool(&mut app, Tool::Pencil, rgb(0x9fd3ff));
+            app.opts.mirror = Mirror::Radial;
+            app.opts.spokes = 8;
+            app.opts.kaleidoscope = true;
+            gesture(&mut app, &[(16, 15), (16, 3)]);
+            gesture(&mut app, &[(16, 8), (13, 5)]);
+            gesture(&mut app, &[(16, 11), (19, 8)]);
+            app.primary = rgb(0xffffff);
+            gesture(&mut app, &[(16, 2), (16, 1)]);
+            gesture(&mut app, &[(14, 12), (12, 13)]);
+            app.primary = rgb(0x3a78d0);
+            gesture(&mut app, &[(16, 16), (16, 16)]);
+            app.primary = rgb(0x9fd3ff);
+            app.name = "snowflake".into();
+        }
+        "isometric" => {
+            // an isometric grid and a cube drawn with Shift-snapped 2:1 lines
+            app.show_custom_grid = true;
+            app.doc.aids.grid = crate::aids::Grid {
+                x: 0,
+                y: 0,
+                w: 16,
+                h: 8,
+            };
+            app.doc.aids.iso = true;
+            app.opts.iso_lines = true;
+            app.set_tool(Tool::Line);
+            let shift = egui::Modifiers::SHIFT;
+            let top = rgb(0xf0c070);
+            let left = rgb(0xb07a48);
+            let right = rgb(0x6b4a2e);
+            app.primary = top;
+            // top face: a diamond 32 wide, 16 tall, centred at (32, 16)
+            for (a, b) in [
+                ((16, 16), (32, 8)),
+                ((32, 8), (48, 16)),
+                ((48, 16), (32, 24)),
+                ((32, 24), (16, 16)),
+            ] {
+                gesture_with(&mut app, &[a, b], shift);
+            }
+            app.primary = left;
+            gesture_with(&mut app, &[(16, 16), (16, 32)], shift);
+            gesture_with(&mut app, &[(16, 32), (32, 40)], shift);
+            gesture_with(&mut app, &[(32, 24), (32, 40)], shift);
+            app.primary = right;
+            gesture_with(&mut app, &[(48, 16), (48, 32)], shift);
+            gesture_with(&mut app, &[(48, 32), (32, 40)], shift);
+            // fill the faces
+            app.set_tool(Tool::Fill);
+            for (p, c) in [((32, 16), top), ((24, 28), left), ((40, 28), right)] {
+                app.primary = c;
+                gesture(&mut app, &[p]);
+            }
+            app.set_tool(Tool::Line);
+            app.primary = top;
+            app.name = "crate".into();
+        }
         "dither" => {
             // three bands, each a filled rectangle with the Dither ink
             use crate::dither::{Dither, Pattern};

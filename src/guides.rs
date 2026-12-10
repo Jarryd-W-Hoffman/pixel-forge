@@ -327,6 +327,10 @@ pub fn draw_custom_grid(app: &App, painter: &Painter, viewport: Rect, canvas: Re
         return;
     }
     let stroke = Stroke::new(1.0, Color32::from_rgba_unmultiplied(120, 150, 255, 150));
+    if app.doc.aids.iso {
+        draw_iso_grid(app, painter, viewport, canvas, stroke);
+        return;
+    }
     crate::canvas::draw_grid_lines(
         painter,
         viewport,
@@ -337,6 +341,30 @@ pub fn draw_custom_grid(app: &App, painter: &Painter, viewport: Rect, canvas: Re
         (g.x, g.y),
         stroke,
     );
+}
+
+/// The custom grid as isometric diamonds: lines rising and falling at
+/// the cell's slope (h/w), through every `w` along the grid's top line.
+fn draw_iso_grid(app: &App, painter: &Painter, viewport: Rect, canvas: Rect, stroke: Stroke) {
+    let g = app.doc.aids.grid;
+    let cell = app.view.cell();
+    let (w, h) = (g.w.max(1) as f32, g.h.max(1) as f32);
+    let (dw, dh) = (app.doc.width as f32, app.doc.height as f32);
+    let painter = painter.with_clip_rect(viewport.intersect(canvas));
+    let to_screen = |x: f32, y: f32| canvas.min + Vec2::new(x * cell.x, y * cell.y);
+    // y = oy ± (x − ox − k·w)·h/w: the lines cross the top edge (y = 0)
+    // anywhere from −dh·w/h to dw + dh·w/h
+    let reach = dh * w / h;
+    let first = ((-reach - g.x as f32) / w).floor() as i32 - 1;
+    let last = ((dw + reach - g.x as f32) / w).ceil() as i32 + 1;
+    for k in first..=last {
+        let x0 = g.x as f32 + k as f32 * w;
+        for slope in [h / w, -h / w] {
+            // through (x0, oy): at y = 0 and y = dh
+            let at = |y: f32| x0 + (y - g.y as f32) / slope;
+            painter.line_segment([to_screen(at(0.0), 0.0), to_screen(at(dh), dh)], stroke);
+        }
+    }
 }
 
 pub(crate) fn grid_ui(
@@ -392,6 +420,18 @@ pub(crate) fn grid_ui(
             }
         }
     });
+    let mut iso = app.doc.aids.iso;
+    if ui
+        .checkbox(&mut iso, tr("Isometric"))
+        .on_hover_text(tr("Diamonds as wide and tall as a cell (try 32×16)"))
+        .changed()
+    {
+        app.doc.aids.iso = iso;
+        app.modified = true;
+        if iso && g.w == g.h {
+            g.h = (g.w / 2).max(1);
+        }
+    }
     ui.weak(tr("Saved with the file. Aseprite files keep it too."));
     ui.add_space(12.0);
     let mut choice = Choice::Keep;

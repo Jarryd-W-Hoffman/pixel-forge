@@ -72,6 +72,7 @@
 - **Dither ink:** paint, fill and draw shapes in a pattern of your two colours: ordered dither at any density from 1/16 to 15/16, stripes, hatching or dots. A clear secondary dithers one colour over existing art, and patterns line up across strokes.
 - **Dithered gradients:** drag across a region or selection for an ordered-dither blend (2×2, 4×4 or 8×8 Bayer) between two colours or through a whole palette ramp.
 - **Line, rectangle and ellipse:** previewed live as you drag. Hold <kbd>Shift</kbd> to snap lines to 45° or make perfect squares and circles. Rectangles and ellipses can be outlined or filled.
+- **Isometric:** a diamond grid (32×16 and the like), and Shift-snapping to 2:1 lines drawn in even two-pixel steps.
 
 <p align="center">
     <img src="docs/manual/images/shapes.png" alt="A little house scene built from filled rectangles, an ellipse sun and two thick lines for the roof." width="700">
@@ -80,9 +81,11 @@
 ### 🦋 Symmetry
 
 - **Mirror drawing** on the X axis, the Y axis or both. Dashed guides show the mirror lines, and the pencil, eraser and shapes all follow them.
+- **Radial symmetry:** 2 to 16 copies round the centre, and **Kaleidoscope** reflects each one too, for snowflakes, mandalas and round emblems.
 
 <p align="center">
-    <img src="docs/manual/images/mirror.png" alt="A butterfly drawn with X mirroring: one half is drawn, the other appears automatically, with a dashed guide down the middle." width="700">
+    <img src="docs/manual/images/mirror.png" alt="A butterfly drawn with X mirroring: one half is drawn, the other appears automatically, with a dashed guide down the middle." width="340">
+    <img src="docs/manual/images/radial.png" alt="A snowflake drawn with radial symmetry, 8 spokes with kaleidoscope: five short strokes became the whole flake." width="340">
 </p>
 
 ### ⬚ Selections

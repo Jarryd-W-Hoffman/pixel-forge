@@ -4,7 +4,7 @@
 
 use crate::app::App;
 use crate::document::Rgba;
-use crate::edit::{constrain_line, Gesture};
+use crate::edit::Gesture;
 use crate::raster;
 use crate::raster::Point;
 use crate::tools::Tool;
@@ -158,7 +158,7 @@ impl App {
             Tool::Curve => match d.stage {
                 0 => {
                     let p = if mods.shift {
-                        constrain_line(d.points[0], p)
+                        self.constrain(d.points[0], p)
                     } else {
                         p
                     };
@@ -175,7 +175,7 @@ impl App {
             _ => {
                 let n = d.points.len();
                 let p = if mods.shift && n >= 2 {
-                    constrain_line(d.points[n - 2], p)
+                    self.constrain(d.points[n - 2], p)
                 } else {
                     p
                 };

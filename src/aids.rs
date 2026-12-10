@@ -41,6 +41,9 @@ pub struct Aids {
     /// How wide and tall each pixel shows: (1, 1) square, (2, 1) wide.
     #[serde(default = "square")]
     pub pixel_ratio: (u8, u8),
+    /// Show the custom grid as isometric diamonds, `w` wide and `h` tall.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub iso: bool,
 }
 
 fn square() -> (u8, u8) {
@@ -53,6 +56,7 @@ impl Default for Aids {
             grid: Grid::default(),
             guides: Vec::new(),
             pixel_ratio: (1, 1),
+            iso: false,
         }
     }
 }

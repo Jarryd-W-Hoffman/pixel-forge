@@ -15,6 +15,8 @@ mod brushes;
 mod canvas;
 mod cels;
 mod cli;
+mod collab;
+mod collab_ui;
 mod colour;
 mod devshot;
 mod dialogs;

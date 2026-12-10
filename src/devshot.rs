@@ -24,7 +24,8 @@ use crate::tools::{Mirror, Tool};
 pub const RECORDINGS: [&str; 3] = ["animation", "tween", "preview"];
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 73] = [
+pub const SCENES: [&str; 74] = [
+    "collaborate",
     "radial",
     "isometric",
     "dither",
@@ -482,6 +483,7 @@ pub fn scene(name: &str) -> App {
         "text" => App::with_document(Document::new(64, 40)),
         "dither" => App::with_document(Document::new(48, 32)),
         "radial" => App::with_document(Document::new(33, 33)),
+        "collaborate" => App::with_document(Document::new(40, 28)),
         "isometric" => App::with_document(Document::new(64, 48)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
@@ -508,6 +510,47 @@ pub fn scene(name: &str) -> App {
         _ => {}
     }
     match name {
+        "collaborate" => {
+            // a real session over localhost: Alex hosts, Sam joins and paints
+            let shapes = |a: &mut App, tool, c, pts: &[raster::Point]| {
+                use_tool(a, tool, rgb(c));
+                a.opts.shape_filled = true;
+                gesture(a, pts);
+            };
+            shapes(&mut app, Tool::Rect, 0x2b3a67, &[(0, 0), (39, 27)]);
+            shapes(&mut app, Tool::Rect, 0x3f7d3a, &[(0, 21), (39, 27)]);
+            shapes(&mut app, Tool::Rect, 0xd9a066, &[(6, 12), (19, 21)]);
+            app.settings.collab_name = "Alex".into();
+            app.host_session_with("K7PX4M".into());
+            app.collab.lan = Some("192.168.1.20".into());
+            app.collab.port = crate::collab::PORT;
+            let mut sam = App::with_document(Document::new(1, 1));
+            sam.settings.collab_name = "Sam".into();
+            sam.collab.address = format!("127.0.0.1:{}", app.collab.net.as_ref().unwrap().port);
+            sam.collab.code = "K7PX4M".into();
+            sam.join_session();
+            let step = |a: &mut App, b: &mut App| {
+                for i in 0..40 {
+                    a.tick_collab(i as f64);
+                    b.tick_collab(i as f64);
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            };
+            step(&mut app, &mut sam);
+            // Sam adds a roof and a moon
+            shapes(&mut sam, Tool::Rect, 0xac3232, &[(5, 9), (20, 11)]);
+            use_tool(&mut sam, Tool::Ellipse, rgb(0xfbf236));
+            sam.opts.shape_filled = true;
+            gesture(&mut sam, &[(28, 3), (34, 9)]);
+            sam.hover_px = Some((30, 13));
+            step(&mut app, &mut sam);
+            app.hover_px = None;
+            app.set_tool(Tool::Pencil);
+            app.collab.open = true;
+            app.name = "village".into();
+            // Sam stays connected for the screenshot
+            Box::leak(Box::new(sam));
+        }
         "radial" => {
             // a snowflake: a few strokes, copied round eight kaleidoscope spokes
             use_tool(&mut app, Tool::Pencil, rgb(0x9fd3ff));

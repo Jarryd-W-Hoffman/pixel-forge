@@ -217,6 +217,14 @@
     <img src="docs/manual/images/sync.png" alt="The Sync to game dialog: a Godot SpriteFrames target and a 4× sprite sheet, with live export on." width="700">
 </p>
 
+### 🤝 Live collaboration
+
+- **Draw together** on the local network: host a document from **File → Collaborate…**, and others join with your address and a six-character code. Each finished stroke, and every layer, frame, tag or palette change, reaches everyone at once, and everyone's pointer shows with their name. The host's order settles any clash, so everyone always ends up with the same picture.
+
+<p align="center">
+    <img src="docs/manual/images/collaborate.png" alt="A shared session: Sam's roof and moon arrived over the network on Alex's canvas, Sam's pointer shows with a name tag, and the Collaborate window lists both with the session code." width="700">
+</p>
+
 ### 🌐 In the browser
 
 - **The same editor, compiled to WebAssembly**, with nothing to install. Open files with the browser's picker, and Save or Export downloads them.
@@ -350,6 +358,7 @@ flowchart TD
     main --> cli["cli.rs<br/>--export batch export,<br/>--script, --sync, --layout"]
     files --> sync["sync.rs + sync_ui.rs<br/>export on save, Godot SpriteFrames,<br/>Unity importer"]
     sync --> live["live.rs + live_ui.rs<br/>live link to running games<br/>(Godot add-on)"]
+    app --> collab["collab.rs + collab_ui.rs<br/>live collaboration: host/join,<br/>pixel runs, snapshots, pointers"]
     app --> variants["variants.rs + variants_ui.rs<br/>reduce colours, colour variants"]
     document --> parallel["parallel.rs<br/>compositing and exports<br/>on every core"]
     sync --> variants
@@ -462,7 +471,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M29 | Real Aseprite files: 39 files from open-source projects in the tests, checked against Aseprite's renders; Aseprite tilemap layers open and save as tilemaps; animated GIFs in the manual | ✅ Done |
 | v1.0 | Release: every test runs on Linux, Windows and macOS before publishing; version 1.0.0 | ✅ Done |
 | M30 | Drawing extras: Text tool (pixel fonts, .bdf/.ttf/.otf), Dither ink, radial and kaleidoscope symmetry, isometric grid and 2:1 lines, smooth Scale2x/3x export | 🚧 In progress |
-| M31 | Live collaboration: two people editing one document over the network | ⏳ Planned |
+| M31 | Live collaboration: host or join a session on the local network with a code; strokes, layers and pointers shared live | 🚧 In progress |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

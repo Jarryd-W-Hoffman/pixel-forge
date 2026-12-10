@@ -587,7 +587,8 @@ mod tests {
 
     /// The manual's picture: the bouncing ball synced into a Godot game,
     /// then recoloured in Pixel Forge; the game, before and after, side by
-    /// side. `PF_GODOT=… PF_SHOT=out.png cargo test godot_screenshot -- --ignored`
+    /// side, and `out.gif`, a clip of it running through the update.
+    /// `PF_GODOT=… PF_SHOT=out.png cargo test godot_screenshot -- --ignored`
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     #[ignore = "makes a screenshot with Godot: PF_GODOT and PF_SHOT"]
@@ -599,6 +600,8 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
         let game = dir.join("game");
         std::fs::create_dir_all(&game).unwrap();
+        let clip = dir.join("clip");
+        std::fs::create_dir_all(&clip).unwrap();
         std::fs::write(
             game.join("project.godot"),
             "config_version=5\n\n[application]\n\nconfig/name=\"Bounce\"\nrun/main_scene=\"res://main.tscn\"\n\n\
@@ -642,6 +645,7 @@ mod tests {
             .arg(&game)
             .env("PIXEL_FORGE_LIVE_PORT", &port)
             .env("PF_SHOT", &shot)
+            .env("PF_CLIP", &clip)
             .spawn()
             .unwrap();
         // the "before" picture is taken first: send a moment later
@@ -649,6 +653,22 @@ mod tests {
         link.send("ball".into(), "ball".into(), Some(project), doc);
         assert!(child.wait().unwrap().success());
         assert!(shot.is_file());
+        // the clip, as a GIF beside the picture
+        let mut frames = Vec::new();
+        for i in 0.. {
+            let Ok(img) = image::open(clip.join(format!("{i:03}.png"))) else {
+                break;
+            };
+            let img = img.to_rgba8();
+            frames.push(crate::devshot::GifFrame {
+                width: img.width(),
+                height: img.height(),
+                pixels: img.pixels().map(|p| p.0).collect(),
+                delay_ms: 80,
+            });
+        }
+        assert!(frames.len() > 40, "only {} frames", frames.len());
+        crate::devshot::write_gif(&shot.with_extension("gif"), &frames).unwrap();
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -681,18 +701,31 @@ theme_override_font_sizes/font_size = 18
 "#;
 
     const SHOT_SCRIPT: &str = r#"extends Node2D
-## Two pictures of the running game: as synced, then live-updated.
+## Two pictures of the running game (as synced, then live-updated), and
+## a clip of it running through the update (frames into PF_CLIP).
 
+const STEP := 0.08
 var before: Image
+var clip: Array[Image] = []
+var recording := true
 
 func _ready() -> void:
 	$Caption.text = "The running game: art as last synced"
 	PixelForgeLive.updated.connect(_on_updated)
+	_record()
 	await get_tree().create_timer(1.5).timeout
 	await RenderingServer.frame_post_draw
 	before = get_viewport().get_texture().get_image()
 
+func _record() -> void:
+	while recording:
+		await get_tree().create_timer(STEP).timeout
+		await RenderingServer.frame_post_draw
+		clip.append(get_viewport().get_texture().get_image())
+
 func _on_updated(_name: String, _frames: SpriteFrames, _sheet: Texture2D) -> void:
+	# the clip starts two seconds before the update
+	var start := maxi(0, clip.size() - int(2.0 / STEP))
 	$Caption.text = "Still running: recoloured in Pixel Forge"
 	$Ball.frame = 0
 	await get_tree().create_timer(0.05).timeout
@@ -704,6 +737,12 @@ func _on_updated(_name: String, _frames: SpriteFrames, _sheet: Texture2D) -> voi
 	both.blit_rect(before, Rect2i(Vector2i.ZERO, before.get_size()), Vector2i.ZERO)
 	both.blit_rect(after, Rect2i(Vector2i.ZERO, after.get_size()), Vector2i(before.get_width() + gap, 0))
 	both.save_png(OS.get_environment("PF_SHOT"))
+	await get_tree().create_timer(2.5).timeout
+	recording = false
+	var dir := OS.get_environment("PF_CLIP")
+	if dir != "":
+		for i in range(start, clip.size()):
+			clip[i].save_png(dir.path_join("%03d.png" % (i - start)))
 	get_tree().quit()
 "#;
 

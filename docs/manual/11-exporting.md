@@ -219,7 +219,7 @@ pixel-forge --export --frame 3 --scale 8 hero.pxf
 | `--columns N` | For a sheet: frames per row (default: one row) |
 | `--json` | For a sheet: Aseprite-format JSON beside the PNG |
 
-Each file written is printed on its own line, so the output can feed other tools. A file that can't be read is reported and skipped and the rest carry on. The exit code is 0 when every input worked, 1 when any failed and 2 for bad options. Anything that didn't come across exactly (such as an Aseprite tilemap layer) is printed as a note.
+Each file written is printed on its own line, so the output can feed other tools. A file that can't be read is reported and skipped and the rest carry on. The exit code is 0 when every input worked, 1 when any failed and 2 for bad options. Anything that didn't come across exactly (such as a slice that changes between frames) is printed as a note.
 
 ### How it works
 

@@ -19,8 +19,14 @@ for scene in $scenes; do
     echo "  $scene"
     PF_SCENE="$scene" PF_SCREENSHOT="$out/$scene.png" "${run[@]}" ./target/debug/pixel-forge
 done
-# The running-game picture needs Godot 4: PF_GODOT=/path/to/godot
+# Scenes with movement are also recorded as animated GIFs
+recordings=$(sed -n '/pub const RECORDINGS/,/;/p' src/devshot.rs | grep -o '"[a-z-]*"' | tr -d '"')
+for scene in $recordings; do
+    echo "  $scene.gif"
+    PF_SCENE="$scene" PF_RECORD="$out/$scene.gif" "${run[@]}" ./target/debug/pixel-forge
+done
+# The running-game picture and clip need Godot 4: PF_GODOT=/path/to/godot
 if [ -n "${PF_GODOT:-}" ]; then
-    echo "  live-game (Godot)"
+    echo "  live-game.png + .gif (Godot)"
     PF_SHOT="$out/live-game.png" "${run[@]}" cargo test --quiet godot_screenshot -- --ignored
 fi

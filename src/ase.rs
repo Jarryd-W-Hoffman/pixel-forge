@@ -8,8 +8,12 @@
 //! palette. RGBA, grayscale and indexed files
 //! all open as RGBA.
 //!
+//! Tilemap layers come across as Pixel Forge tilemap layers: their tiles
+//! are drawn into the layer's pixels and the tileset goes with them.
+//!
 //! What Pixel Forge can't represent is reported as warnings rather than
-//! refusing the file: tilemap layers are skipped.
+//! refusing the file: a tileset kept in another file, a tilemap moved off
+//! the tile grid, or a slice that changes between frames.
 
 use std::io::Read;
 
@@ -42,6 +46,7 @@ const CHUNK_USER_DATA: u16 = 0x2020;
 /// The user-data text that marks a layer as a normal map.
 pub const NORMAL_MARK: &str = "pixel-forge:normal";
 const CHUNK_SLICE: u16 = 0x2022;
+const CHUNK_TILESET: u16 = 0x2023;
 
 /// A little-endian reader over a byte slice that fails instead of panicking.
 struct Bytes<'a> {
@@ -120,6 +125,17 @@ struct AseLayer {
     image: bool,
     group: bool,
     background: bool,
+    /// A tilemap layer: the id of its tileset.
+    tileset: Option<u32>,
+}
+
+/// A tileset chunk, as read: `count` tiles stacked in one column, in the
+/// file's colour depth (`None` when they live in another file).
+struct AseTileset {
+    w: u32,
+    h: u32,
+    count: usize,
+    raw: Option<Vec<u8>>,
 }
 
 /// Read an Aseprite file from bytes.
@@ -186,6 +202,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
     let mut palette: Vec<Rgba> = Vec::new();
     let mut tags: Vec<Tag> = Vec::new();
     let mut slices: Vec<Slice> = Vec::new();
+    let mut tilesets: std::collections::HashMap<u32, AseTileset> = Default::default();
     // cels by (frame, ase layer): image data or a link to an earlier frame
     let mut cels: Vec<Vec<Option<CelData>>> = Vec::new();
     let mut delays = Vec::with_capacity(frames);
@@ -229,9 +246,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                     let opacity = c.byte()?;
                     c.skip(3)?;
                     let name = c.string()?;
-                    if ltype == 2 {
-                        warn(format!("tilemap layer \"{name}\" was skipped"));
-                    }
+                    let tileset = if ltype == 2 { Some(c.dword()?) } else { None };
                     let group_passes = ltype == 1 && !groups_composite;
                     let blend = if group_passes { 0 } else { blend };
                     let opacity = if group_passes { 255 } else { opacity };
@@ -253,9 +268,10 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                             reference: lflags & 64 != 0,
                             ..LayerInfo::new(name)
                         },
-                        image: ltype == 0,
+                        image: ltype == 0 || ltype == 2,
                         group: ltype == 1,
                         background: lflags & 8 != 0,
+                        tileset,
                     });
                     layer_user_data = Some(layers.len() - 1);
                 }
@@ -290,7 +306,40 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                             })
                         }
                         1 => Some(CelData::Link(c.word()? as usize, opacity)),
-                        3 => None, // tilemap cel: its layer is skipped
+                        3 => {
+                            let (cols, rows) = (c.word()? as usize, c.word()? as usize);
+                            let bits = c.word()?;
+                            if bits != 32 {
+                                return Err(format!(
+                                    "frame {}: tiles of {bits} bits aren't supported",
+                                    f + 1
+                                ));
+                            }
+                            let masks = [c.dword()?, c.dword()?, c.dword()?, c.dword()?];
+                            c.skip(10)?;
+                            let mut out = Vec::with_capacity(cols * rows * 4);
+                            flate2::read::ZlibDecoder::new(c.rest())
+                                .read_to_end(&mut out)
+                                .map_err(|e| format!("frame {}: bad tile data ({e})", f + 1))?;
+                            if out.len() < cols * rows * 4 {
+                                return Err(format!("frame {}: a tilemap is missing tiles", f + 1));
+                            }
+                            let tiles = out
+                                .as_chunks::<4>()
+                                .0
+                                .iter()
+                                .take(cols * rows)
+                                .map(|b| u32::from_le_bytes(*b))
+                                .collect();
+                            Some(CelData::Tiles {
+                                x,
+                                y,
+                                cols,
+                                tiles,
+                                masks,
+                                opacity,
+                            })
+                        }
                         t => return Err(format!("frame {}: unknown cel type {t}", f + 1)),
                     };
                     let row = cels.last_mut().expect("pushed above");
@@ -449,7 +498,36 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                         palette = old;
                     }
                 }
-                _ => {} // colour profile, slices, tilesets, external files…
+                CHUNK_TILESET => {
+                    let id = c.dword()?;
+                    let tflags = c.dword()?;
+                    let count = c.dword()? as usize;
+                    let (w, h) = (c.word()? as u32, c.word()? as u32);
+                    c.skip(2 + 14)?; // base index, reserved
+                    let name = c.string()?;
+                    if tflags & 1 != 0 {
+                        c.skip(8)?; // external file and tileset ids
+                    }
+                    let raw = if tflags & 2 != 0 {
+                        let _len = c.dword()?;
+                        let mut out = Vec::new();
+                        flate2::read::ZlibDecoder::new(c.rest())
+                            .read_to_end(&mut out)
+                            .map_err(|e| format!("tileset \"{name}\": bad data ({e})"))?;
+                        if w == 0 || h == 0 || out.len() < (w * h) as usize * count * depth.bytes()
+                        {
+                            return Err(format!("tileset \"{name}\" is missing pixels"));
+                        }
+                        Some(out)
+                    } else {
+                        warn(format!(
+                            "tileset \"{name}\" is kept in another file; its tiles are left clear"
+                        ));
+                        None
+                    };
+                    tilesets.insert(id, AseTileset { w, h, count, raw });
+                }
+                _ => {} // colour profile, external files…
             }
             if kind != CHUNK_TAGS && kind != CHUNK_USER_DATA {
                 tag_user_data = None;
@@ -468,8 +546,8 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
         }
     }
 
-    // image layers and groups, in the same order and nesting (skipped
-    // tilemap layers leave no gap: nothing is nested in a tilemap layer)
+    // image and tilemap layers and groups, in the same order and nesting
+    let mut doc_tilesets = Vec::new();
     let mut keep: Vec<Option<usize>> = Vec::new(); // ase layer -> our layer
     let mut infos: Vec<LayerInfo> = Vec::new();
     for l in &layers {
@@ -490,6 +568,62 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
         }
         palette.get(i as usize).copied().unwrap_or([0, 0, 0, 255])
     };
+    let colour = |p: &[u8], background: bool| -> Rgba {
+        match depth {
+            Depth::Rgba => [p[0], p[1], p[2], p[3]],
+            Depth::Grayscale => [p[0], p[0], p[0], p[1]],
+            Depth::Indexed => palette_colour(p[0], background),
+        }
+    };
+
+    // each tileset's tiles as RGBA (tile 0 clear when the file has none)
+    let tile_images: std::collections::HashMap<u32, Vec<Vec<Rgba>>> = tilesets
+        .iter()
+        .map(|(&id, t)| {
+            let n = (t.w * t.h) as usize;
+            let tiles = (0..t.count)
+                .map(|k| match &t.raw {
+                    Some(raw) => raw[k * n * depth.bytes()..(k + 1) * n * depth.bytes()]
+                        .chunks_exact(depth.bytes())
+                        .map(|p| colour(p, false))
+                        .collect(),
+                    None => vec![TRANSPARENT; n],
+                })
+                .collect();
+            (id, tiles)
+        })
+        .collect();
+    for (ai, l) in layers.iter().enumerate() {
+        let Some(id) = l.tileset else { continue };
+        let Some(t) = tilesets.get(&id) else {
+            return Err(format!(
+                "tilemap layer \"{}\" uses a tileset the file doesn't have",
+                l.info.name
+            ));
+        };
+        let mut set = crate::tilemap::Tileset::new(t.w, t.h);
+        for tile in &tile_images[&id] {
+            if !set.tiles.contains(tile) {
+                set.tiles.push(tile.clone());
+            }
+        }
+        let offset = cels.iter().any(|row| {
+            matches!(row.get(ai), Some(Some(CelData::Tiles { x, y, .. }))
+                if x.rem_euclid(t.w as i32) != 0 || y.rem_euclid(t.h as i32) != 0)
+        });
+        if offset {
+            warn(format!(
+                "tilemap layer \"{}\" is moved off Pixel Forge's tile grid, which starts at the top left; its cells show as new tiles",
+                l.info.name
+            ));
+        }
+        set.flips = cels.iter().any(|row| {
+            matches!(row.get(ai), Some(Some(CelData::Tiles { tiles, masks, .. }))
+                if tiles.iter().any(|v| v & (masks[1] | masks[2] | masks[3]) != 0))
+        });
+        let ours = keep[ai].expect("tilemap layers are kept");
+        doc_tilesets.push((ours, set));
+    }
 
     let mut doc = Document {
         width,
@@ -538,12 +672,57 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                                 continue;
                             }
                             let i = (cy * w + cx) * depth.bytes();
-                            let p = &raw[i..i + depth.bytes()];
-                            img[(py as u32 * width + px as u32) as usize] = match depth {
-                                Depth::Rgba => [p[0], p[1], p[2], p[3]],
-                                Depth::Grayscale => [p[0], p[0], p[0], p[1]],
-                                Depth::Indexed => palette_colour(p[0], l.background),
-                            };
+                            img[(py as u32 * width + px as u32) as usize] =
+                                colour(&raw[i..i + depth.bytes()], l.background);
+                        }
+                    }
+                    doc.images.push(img.into());
+                    Cel {
+                        image: doc.images.len() - 1,
+                        opacity: *opacity,
+                    }
+                }
+                Some(CelData::Tiles {
+                    x,
+                    y,
+                    cols,
+                    tiles,
+                    masks,
+                    opacity,
+                }) => {
+                    let id = l.tileset.expect("tile cels are on tilemap layers");
+                    let (tw, th) = (tilesets[&id].w, tilesets[&id].h);
+                    let images = &tile_images[&id];
+                    let mut img = vec![TRANSPARENT; len];
+                    for (k, v) in tiles.iter().enumerate() {
+                        let Some(tile) = images.get((v & masks[0]) as usize) else {
+                            continue;
+                        };
+                        let mut o = 0;
+                        for (mask, flag) in [
+                            (masks[3], crate::tilemap::FLIP_D),
+                            (masks[1], crate::tilemap::FLIP_H),
+                            (masks[2], crate::tilemap::FLIP_V),
+                        ] {
+                            if v & mask != 0 {
+                                o |= flag;
+                            }
+                        }
+                        let tile = crate::tilemap::orient(tile, tw, th, o);
+                        let (cx, cy) = ((k % cols) as i32, (k / cols) as i32);
+                        for ty in 0..th as i32 {
+                            let py = y + cy * th as i32 + ty;
+                            if py < 0 || py >= height as i32 {
+                                continue;
+                            }
+                            for tx in 0..tw as i32 {
+                                let px = x + cx * tw as i32 + tx;
+                                if px < 0 || px >= width as i32 {
+                                    continue;
+                                }
+                                img[(py as u32 * width + px as u32) as usize] =
+                                    tile[(ty * tw as i32 + tx) as usize];
+                            }
                         }
                     }
                     doc.images.push(img.into());
@@ -579,6 +758,11 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
             t
         })
         .collect();
+    for (layer, set) in doc_tilesets {
+        doc.layers[layer].tileset = Some(set);
+        // cells off the tile grid become tiles of their own
+        doc.absorb_tiles(layer);
+    }
     doc.compact();
     // indexed files carry their palette; RGBA files may too
     let palette: Vec<Rgba> = palette.into_iter().filter(|c| c[3] > 0).take(256).collect();
@@ -606,6 +790,16 @@ enum CelData {
     },
     /// Linked to the same layer's cel in an earlier frame.
     Link(usize, u8),
+    /// A tilemap cel: tile references (id and flip bits, picked out by
+    /// `masks`: id, x flip, y flip, diagonal flip), `cols` across.
+    Tiles {
+        x: i32,
+        y: i32,
+        cols: usize,
+        tiles: Vec<u32>,
+        masks: [u32; 4],
+        opacity: u8,
+    },
 }
 
 #[cfg(test)]
@@ -757,6 +951,102 @@ mod tests {
                 assert_same(&f.doc.composite(0), &expected(png), name);
             }
         }
+    }
+
+    /// Every real file in the fixtures (from asefile, aseprite-loader,
+    /// godot-aseprite-wizard and peachy) opens, and lists what didn't
+    /// come across.
+    #[test]
+    fn every_real_file_opens() {
+        let root = fixture("");
+        let mut files = Vec::new();
+        let mut dirs = vec![root.clone()];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    if path.file_name().is_some_and(|n| n != "blend") {
+                        dirs.push(path);
+                    }
+                } else if path.extension().is_some_and(|e| e == "aseprite") {
+                    files.push(path);
+                }
+            }
+        }
+        files.sort();
+        assert!(files.len() >= 39, "only {} files", files.len());
+        let mut failures = Vec::new();
+        for path in &files {
+            let name = path.strip_prefix(&root).unwrap().display().to_string();
+            match load_ase(path) {
+                Ok(f) => {
+                    for w in &f.warnings {
+                        eprintln!("{name}: {w}");
+                    }
+                }
+                Err(e) => failures.push(format!("{name}: {e}")),
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+    }
+
+    #[test]
+    fn tilemaps_match_aseprites_render() {
+        for name in [
+            "tilemap",
+            "tilemap_indexed",
+            "tilemap_grayscale",
+            "tilemap_multi",
+        ] {
+            let f = load(&format!("{name}.aseprite"));
+            assert!(f.warnings.is_empty(), "{name}: {:?}", f.warnings);
+            assert_same(&f.doc.composite(0), &expected(&format!("{name}.png")), name);
+            // the layers are tilemaps, and every cell is one of their tiles
+            assert!(f.doc.layers.iter().any(|l| l.tileset.is_some()), "{name}");
+            for (l, info) in f.doc.layers.iter().enumerate() {
+                let Some(set) = &info.tileset else { continue };
+                let img = &f.doc.images[f.doc.frames[0].cels[l].image];
+                let cells = set.map(img, f.doc.width, f.doc.height);
+                assert!(cells.iter().all(Option::is_some), "{name}: {}", info.name);
+            }
+        }
+        // one tilemap layer on its own
+        let f = load("tilemap_multi.aseprite");
+        for (layer, png) in [
+            ("Tilemap 1", "tilemap_multi_map1.png"),
+            ("Tilemap 2", "tilemap_multi_map2.png"),
+        ] {
+            let l = f.doc.layers.iter().position(|i| i.name == layer).unwrap();
+            let img = &f.doc.images[f.doc.frames[0].cels[l].image];
+            assert_same(img, &expected(png), layer);
+        }
+    }
+
+    #[test]
+    fn tilesets_keep_aseprites_tiles_in_order() {
+        let f = load("tileset.aseprite");
+        let set = f.doc.layers[0].tileset.as_ref().unwrap();
+        let want = expected("tileset_1.png");
+        assert_eq!(set.tiles[1], want, "tile 1");
+        let f = load("tilemap_empty_edges.aseprite");
+        let set = f.doc.layers[0].tileset.as_ref().unwrap();
+        let img = &f.doc.images[f.doc.frames[0].cels[0].image];
+        let (w, h) = (f.doc.width, f.doc.height);
+        assert_eq!(
+            set.read_cell(img, w, h, (0, 0)),
+            expected("tilemap_empty_edges_0_0.png")
+        );
+        assert_eq!(
+            set.read_cell(img, w, h, (0, 1)),
+            expected("tilemap_empty_edges_0_1.png")
+        );
+    }
+
+    #[test]
+    fn transparency_matches_aseprites_render() {
+        let f = load("transparency.aseprite");
+        assert_same(&f.doc.composite(0), &expected("transparency_01.png"), "1");
+        assert_same(&f.doc.composite(1), &expected("transparency_02.png"), "2");
     }
 
     /// Builds small Aseprite files for cases the fixtures don't cover.

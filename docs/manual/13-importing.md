@@ -4,7 +4,7 @@ Bring existing work into Pixel Forge: **Aseprite files**, **animated GIFs** and 
 
 | File | What comes across |
 | --- | --- |
-| `.aseprite` / `.ase` | Layers (names, visibility, opacity, lock, **blend mode**) and **layer groups**, every frame with its duration, cels with their opacity and position, **linked cels (still linked)**, tags with their direction and colour, **slices**, and the palette |
+| `.aseprite` / `.ase` | Layers (names, visibility, opacity, lock, **blend mode**) and **layer groups**, every frame with its duration, cels with their opacity and position, **linked cels (still linked)**, tags with their direction and colour, **slices**, **tilemap layers with their tilesets**, and the palette |
 | `.gif` | Every frame and its timing |
 | Sprite sheet + `.json` | Frames (trimmed frames go back in place), durations and tags, from JSON in Aseprite's format, "array" or "hash" layout |
 | Sprite sheet image alone | Frames cut by a grid you choose |
@@ -20,9 +20,49 @@ A few things in Aseprite have no equivalent in Pixel Forge yet. The file still o
 
 | In Aseprite | In Pixel Forge |
 | --- | --- |
-| Tilemap layers | Skipped |
 | A slice that changes from frame to frame | Kept with its first shape |
+| A tileset kept in another file | Its tiles are left clear |
+| A tilemap moved so its grid doesn't start at the top left | Its cells become tiles of their own |
 | User data, colour profiles | Ignored |
+
+### Tilemaps
+
+An Aseprite tilemap layer opens as a Pixel Forge [tilemap layer](15-tilemaps.md), with Aseprite's tileset (its tiles in the same order) and every cell showing the same tile, flipped the same way. Saving as `.aseprite` writes it back as a tilemap layer that Aseprite opens as one, with its own tileset.
+
+The two keep tilemaps differently. Aseprite stores a tilemap as tile numbers and draws the pixels from them. Pixel Forge stores the pixels and looks the tile numbers up. So on the way in the tiles are drawn into the layer, and on the way out each cell is looked up again:
+
+```mermaid
+flowchart LR
+    subgraph aseprite[".aseprite"]
+        ts["tileset chunk<br/>tiles stacked in a column"]
+        tc["tilemap cel<br/>tile number + flip bits per cell"]
+    end
+    subgraph pf["Pixel Forge"]
+        px["layer pixels<br/>(the truth)"]
+        set["Tileset<br/>tile 0 = empty"]
+    end
+    ts -- "same order" --> set
+    tc -- "draw each tile, flipped" --> px
+    px -- "look each cell up" --> tc2["tilemap cel"]
+    set --> ts2["tileset chunk"]
+```
+
+```
+open:
+    for each tile number t in the tilemap cel (row by row):
+        tile = tileset[t & id_mask], flipped by its x/y/diagonal bits
+        draw tile at (cel.x + column × tile_w, cel.y + row × tile_h)
+save:
+    tileset = layer tileset + any cell drawn outside tile mode
+    for each cell: (tile, flips) = look up the cell's pixels in tileset
+    write tileset chunk, then a tilemap cel of those numbers
+```
+
+A cell cut off by the right or bottom edge of the canvas (when the canvas isn't a whole number of tiles) still counts as its tile: only the part on the canvas is compared.
+
+### Tested against real files
+
+Pixel Forge's tests open 39 real Aseprite files from four open-source projects: the asefile and aseprite-loader Rust crates, the Godot Aseprite Wizard plugin and the peachy LÖVE library. They cover RGB, grayscale and indexed files, groups, linked cels, tags, slices, user data and tilemaps. Each one must open, and wherever Aseprite's own render of a file is available, every pixel must match it. Files with tilemaps and some of the others are also saved as `.aseprite`, opened again and checked against the first opening.
 
 ### How it works
 
@@ -37,8 +77,9 @@ flowchart LR
     chunks --> cel["cel<br/>x, y, opacity,<br/>pixels or a link"]
     chunks --> tags["tags + their colours"]
     chunks --> slices["slices<br/>bounds, centre, pivot"]
+    chunks --> tilesets["tilesets"]
     chunks --> pal["palette"]
-    layer & cel & tags & slices & pal --> doc["Document<br/>layers × frames,<br/>image pool, tags"]
+    layer & cel & tags & slices & tilesets & pal --> doc["Document<br/>layers × frames,<br/>image pool, tags"]
 ```
 
 A cel in Aseprite only covers the pixels it uses, at an offset. Pixel Forge cels cover the whole canvas, so each one is placed on a clear image, clipping anything that hangs off the edge. A linked cel points at an earlier frame, and becomes a cel sharing that frame's image, just as when you [link cels](09-layers-and-animation.md) yourself:

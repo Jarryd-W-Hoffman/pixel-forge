@@ -2,7 +2,7 @@
 
 Stack your art on **layers**, so you can change the outline without touching the colours, or hide a sketch. Gather layers into **groups**, and light or shade with **blend modes**. Add **frames** to animate it, mark the parts of the animation with **tags** (walk, attack, idle), link cels that don't change, check your timing in the **preview** window, and [export](11-exporting.md#export-an-animation) a GIF or a sprite sheet with data for your game engine.
 
-![The bouncing ball in the timeline: Ground and Ball layers as rows, six frames as columns, the ground linked through every frame, and Fall, Land and Rise tags above.](images/animation.png)
+![The bouncing ball played through its six frames. The timeline has Ground and Ball layers as rows and six frames as columns, the ground linked through every frame, and Fall, Land and Rise tags above; the highlighted frame moves along as the ball falls, squashes and rises.](images/animation.gif)
 
 ## How it fits together
 
@@ -210,7 +210,7 @@ move_cels(layers, from..=to, d):
 
 Tweening fills the frames between two **key frames**: the art moves from where it is in the first to where it is in the last, and the cel opacity fades from one to the other.
 
-![A kite tweened across seven frames with ease in-out. Onion skin shows it speeding up and slowing down, its shadow sliding along the ground, and the Glide tag repeats twice.](images/tween.png)
+![A kite tweened across seven frames with ease in-out. Onion skin shows it speeding up and slowing down, its shadow sliding along the ground, and the Glide tag repeats twice.](images/tween.gif)
 
 1. Draw the first and last key, on frames that are next to each other or with frames between them. Select the layers to tween by <kbd>Shift</kbd>-clicking cels, or just stay on one layer.
 2. Click **Tween** in the frame bar, or right-click a cel or frame number and choose **Tween…**.
@@ -285,7 +285,7 @@ advance(step, started, now):
 
 ## The preview window
 
-![The preview window playing the Fall tag at 4×, floating over the editor.](images/preview.png)
+![The preview window playing the Fall tag at 4×, floating over the editor.](images/preview.gif)
 
 Click **Preview** in the timeline (or **View → Preview window**) to open a small window that plays the chosen loop on its own, while you keep drawing on any frame. It updates as you paint, so you can see a change in motion straight away.
 

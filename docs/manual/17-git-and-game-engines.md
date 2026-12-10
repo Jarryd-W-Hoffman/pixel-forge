@@ -178,7 +178,7 @@ Clips are updated, not replaced, and the controller is only made once, so transi
 
 Run your game, keep drawing, and the sprite changes in the game a moment later. You don't save, re-export or restart, and the animation that's playing keeps playing.
 
-![A Godot game running, twice: on the left the bouncing ball as last synced, red; on the right the same game, still running, a moment after the ball was recoloured blue in Pixel Forge.](images/live-game.png)
+![A Godot game running: the red ball bounces, then turns blue mid-bounce when it's recoloured in Pixel Forge. The caption changes from "art as last synced" to "still running", and the game never stops.](images/live-game.gif)
 
 **Set it up once:**
 

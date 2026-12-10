@@ -1516,6 +1516,7 @@ impl eframe::App for App {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
         }
         devshot::tick(&ctx, &mut self.frame_no);
+        devshot::record(&ctx, self);
         self.apply_look(&ctx);
 
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));

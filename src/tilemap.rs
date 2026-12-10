@@ -193,8 +193,45 @@ impl Tileset {
         let (cols, rows) = self.grid(w, h);
         (0..rows)
             .flat_map(|cy| (0..cols).map(move |cx| (cx, cy)))
-            .map(|c| lookup.get(&self.read_cell(img, w, h, c)).copied())
+            .map(|c| {
+                lookup
+                    .get(&self.read_cell(img, w, h, c))
+                    .copied()
+                    .or_else(|| self.clipped_match(img, w, h, c))
+            })
             .collect()
+    }
+
+    /// For a cell cut off by the right or bottom edge of the canvas: the
+    /// tile (and orientation) whose part on the canvas matches the cell.
+    fn clipped_match(
+        &self,
+        img: &[Rgba],
+        w: u32,
+        h: u32,
+        c: (u32, u32),
+    ) -> Option<(usize, Orient)> {
+        let (vw, vh) = (
+            w.saturating_sub(c.0 * self.tile_w).min(self.tile_w),
+            h.saturating_sub(c.1 * self.tile_h).min(self.tile_h),
+        );
+        if vw == self.tile_w && vh == self.tile_h {
+            return None;
+        }
+        let px = self.read_cell(img, w, h, c);
+        let same = |t: &[Rgba]| {
+            (0..vh).all(|y| {
+                (0..vw).all(|x| {
+                    t[(y * self.tile_w + x) as usize] == px[(y * self.tile_w + x) as usize]
+                })
+            })
+        };
+        self.orients().into_iter().find_map(|o| {
+            self.tiles
+                .iter()
+                .position(|t| same(&self.orient(t, o)))
+                .map(|k| (k, o))
+        })
     }
 
     /// Which tile each cell of `img` shows, row by row (`None` for a cell
@@ -215,10 +252,13 @@ impl Tileset {
         c: (u32, u32),
     ) -> Option<(usize, Orient)> {
         let px = self.read_cell(img, w, h, c);
-        self.orients().into_iter().find_map(|o| {
-            let plain = self.unorient(&px, o);
-            self.tiles.iter().position(|t| *t == plain).map(|k| (k, o))
-        })
+        self.orients()
+            .into_iter()
+            .find_map(|o| {
+                let plain = self.unorient(&px, o);
+                self.tiles.iter().position(|t| *t == plain).map(|k| (k, o))
+            })
+            .or_else(|| self.clipped_match(img, w, h, c))
     }
 
     /// Add every cell of `img` that isn't in the tileset as a new tile.
@@ -230,7 +270,7 @@ impl Tileset {
         for cy in 0..rows {
             for cx in 0..cols {
                 let cell = self.read_cell(img, w, h, (cx, cy));
-                if !known.contains_key(&cell) {
+                if !known.contains_key(&cell) && self.clipped_match(img, w, h, (cx, cy)).is_none() {
                     let k = self.tiles.len();
                     for o in self.orients() {
                         known.entry(self.orient(&cell, o)).or_insert((k, o));

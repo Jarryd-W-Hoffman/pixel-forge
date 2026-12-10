@@ -4,6 +4,8 @@
 //! * `PF_SCENE=name` sets up one of the documentation scenes in [`scene`],
 //!   driving the real tools so screenshots show real behaviour.
 //! * `PF_SCREENSHOT=out.png` saves the window after a few frames and exits.
+//! * `PF_RECORD=out.gif` plays one of the [`RECORDINGS`] scenes a frame at
+//!   a time, saves the window at each frame as an animated GIF and exits.
 //!
 //! `scripts/screenshots.sh` renders every scene into `docs/manual/images/`.
 
@@ -17,6 +19,9 @@ use crate::raster;
 use crate::selection::Sel;
 use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
+
+/// Scenes that are also recorded as animated GIFs (`PF_RECORD`).
+pub const RECORDINGS: [&str; 3] = ["animation", "tween", "preview"];
 
 /// Every documentation scene, in the order the script renders them.
 pub const SCENES: [&str; 69] = [
@@ -1286,9 +1291,215 @@ pub fn tick(ctx: &egui::Context, frame_no: &mut u32) {
     }
 }
 
+/// The frames a recording steps through, and how long each shows (ms).
+fn recording_steps(name: &str, app: &App) -> Vec<(usize, u32)> {
+    let seq = match name {
+        "preview" => app
+            .preview
+            .as_ref()
+            .map(|p| p.playback.sequence.clone())
+            .unwrap_or_default(),
+        "tween" => crate::anim::sequence(
+            &app.doc,
+            app.doc.tags.iter().position(|t| t.name == "Glide"),
+        ),
+        _ => crate::anim::sequence(&app.doc, None),
+    };
+    seq.into_iter()
+        .map(|f| (f, app.doc.frames[f].delay_ms))
+        .collect()
+}
+
+/// A recording in progress.
+struct Recording {
+    steps: Vec<(usize, u32)>,
+    next: usize,
+    /// Each step's picture, as the screenshots come back.
+    shots: std::sync::Arc<std::sync::Mutex<Vec<std::sync::Arc<egui::ColorImage>>>>,
+}
+
+thread_local! {
+    static RECORDING: std::cell::RefCell<Option<Recording>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Call once per frame, before drawing. When `PF_RECORD` is set, waits
+/// for the window to settle, then shows each step of the scene's
+/// animation in turn and saves a picture of it; at the end writes the GIF
+/// and exits.
+pub fn record(ctx: &egui::Context, app: &mut App) {
+    const SETTLE_SECS: f64 = 1.0;
+    let Some(path) = std::env::var_os("PF_RECORD") else {
+        return;
+    };
+    ctx.request_repaint();
+    if ctx.input(|i| i.time) < SETTLE_SECS {
+        return;
+    }
+    let name = std::env::var("PF_SCENE").unwrap_or_default();
+    if !RECORDINGS.contains(&name.as_str()) {
+        eprintln!(
+            "{name:?} isn't a recording; recordings: {}",
+            RECORDINGS.join(", ")
+        );
+        std::process::exit(2);
+    }
+    RECORDING.with_borrow_mut(|rec| {
+        let rec = rec.get_or_insert_with(|| Recording {
+            steps: recording_steps(&name, app),
+            next: 0,
+            shots: Default::default(),
+        });
+        let have = rec.shots.lock().expect("not poisoned").len();
+        if have < rec.next {
+            return; // waiting for the last picture
+        }
+        if rec.next == rec.steps.len() {
+            let shots = rec.shots.lock().expect("not poisoned");
+            let frames: Vec<GifFrame> = shots
+                .iter()
+                .zip(&rec.steps)
+                .map(|(img, &(_, delay))| {
+                    let [w, h] = img.resolution();
+                    let px = img
+                        .pixels()
+                        .iter()
+                        .map(|c| c.to_srgba_unmultiplied())
+                        .collect();
+                    GifFrame {
+                        pixels: px,
+                        width: w as u32,
+                        height: h as u32,
+                        delay_ms: delay,
+                    }
+                })
+                .collect();
+            if let Err(e) = write_gif(std::path::Path::new(&path), &frames) {
+                eprintln!("recording failed: {e}");
+            }
+            std::process::exit(0);
+        }
+        let (frame, _) = rec.steps[rec.next];
+        match &mut app.preview {
+            Some(p) if name == "preview" => {
+                // shown playing, but each step is held until it's saved
+                p.playback.playing = true;
+                p.playback.step = rec.next;
+                p.playback.step_started = ctx.input(|i| i.time);
+            }
+            _ => app.set_frame(frame),
+        }
+        rec.next += 1;
+        let shots = rec.shots.clone();
+        ctx.request_screenshot(move |img| shots.lock().expect("not poisoned").push(img));
+    });
+}
+
+/// One picture of an animated GIF.
+pub struct GifFrame {
+    pub pixels: Vec<Rgba>,
+    pub width: u32,
+    pub height: u32,
+    pub delay_ms: u32,
+}
+
+/// Write `frames` (all the same size) as a looping GIF. After the first,
+/// each frame only holds the rectangle that changed, and a frame that
+/// changes nothing lengthens the one before.
+pub fn write_gif(path: &std::path::Path, frames: &[GifFrame]) -> Result<(), String> {
+    let Some(first) = frames.first() else {
+        return Err("nothing to record".into());
+    };
+    let (w, h) = (first.width, first.height);
+    // (left, top, width, height, delay) of each frame to write
+    let mut parts: Vec<(u32, u32, u32, u32, u32, usize)> = vec![(0, 0, w, h, first.delay_ms, 0)];
+    for (i, pair) in frames.windows(2).enumerate() {
+        let (a, b) = (&pair[0].pixels, &pair[1].pixels);
+        if b.len() != a.len() {
+            return Err("the window changed size while recording".into());
+        }
+        let changed = (0..h as usize).flat_map(|y| (0..w as usize).map(move |x| (x, y)));
+        let mut bounds: Option<(usize, usize, usize, usize)> = None;
+        for (x, y) in changed.filter(|&(x, y)| a[y * w as usize + x] != b[y * w as usize + x]) {
+            bounds = Some(match bounds {
+                None => (x, y, x, y),
+                Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+            });
+        }
+        match bounds {
+            Some((x0, y0, x1, y1)) => parts.push((
+                x0 as u32,
+                y0 as u32,
+                (x1 - x0 + 1) as u32,
+                (y1 - y0 + 1) as u32,
+                pair[1].delay_ms,
+                i + 1,
+            )),
+            None => parts.last_mut().expect("never empty").4 += pair[1].delay_ms,
+        }
+    }
+    let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    let mut enc = gif::Encoder::new(file, w as u16, h as u16, &[]).map_err(|e| e.to_string())?;
+    enc.set_repeat(gif::Repeat::Infinite)
+        .map_err(|e| e.to_string())?;
+    for (left, top, pw, ph, delay, i) in parts {
+        let src = &frames[i].pixels;
+        let mut rgba: Vec<u8> = (top..top + ph)
+            .flat_map(|y| {
+                let start = (y * w + left) as usize;
+                src[start..start + pw as usize].iter().flatten().copied()
+            })
+            .collect();
+        let mut f = gif::Frame::from_rgba_speed(pw as u16, ph as u16, &mut rgba, 10);
+        f.left = left as u16;
+        f.top = top as u16;
+        f.delay = (delay / 10).max(2) as u16;
+        f.dispose = gif::DisposalMethod::Keep;
+        enc.write_frame(&f).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recordings_only_hold_what_changed() {
+        let frame = |px: Vec<Rgba>, delay_ms| GifFrame {
+            pixels: px,
+            width: 4,
+            height: 4,
+            delay_ms,
+        };
+        let a = vec![[10, 20, 30, 255]; 16];
+        let mut b = a.clone();
+        b[5] = [200, 0, 0, 255];
+        b[10] = [200, 0, 0, 255];
+        let path = std::env::temp_dir().join(format!("pf-rec-{}.gif", std::process::id()));
+        write_gif(
+            &path,
+            &[frame(a.clone(), 100), frame(b.clone(), 100), frame(b, 100)],
+        )
+        .unwrap();
+        let mut opts = gif::DecodeOptions::new();
+        opts.set_color_output(gif::ColorOutput::RGBA);
+        let mut dec = opts.read_info(std::fs::File::open(&path).unwrap()).unwrap();
+        let mut got = Vec::new();
+        while let Some(f) = dec.read_next_frame().unwrap() {
+            got.push((f.left, f.top, f.width, f.height, f.delay));
+        }
+        std::fs::remove_file(&path).ok();
+        // the unchanged last frame lengthened the second
+        assert_eq!(got, vec![(0, 0, 4, 4, 10), (1, 1, 2, 2, 20)]);
+    }
+
+    #[test]
+    fn recordings_have_steps() {
+        for name in RECORDINGS {
+            let app = scene(name);
+            assert!(recording_steps(name, &app).len() > 2, "{name}");
+        }
+    }
 
     #[test]
     fn every_scene_builds_with_clean_history() {

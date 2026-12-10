@@ -46,4 +46,14 @@ The screenshots are rendered by Pixel Forge itself, from scenes that drive the r
 ./scripts/screenshots.sh
 ```
 
-That writes every image into [`images/`](images).
+That writes every image into [`images/`](images). Scenes where something moves are also **recorded as animated GIFs**: the scene's animation is stepped one frame at a time, the window is saved at each step, and each GIF frame keeps only the rectangle that changed, so the files stay small.
+
+```mermaid
+flowchart LR
+    scene["scene<br/>(real tools)"] --> step["show step k<br/>(frame of the animation)"]
+    step --> shot["save the window"]
+    shot -- "next step" --> step
+    shot --> gif["GIF: first picture whole,<br/>then only what changed"]
+```
+
+With `PF_GODOT=/path/to/godot` set, the script also runs a small Godot game, live-updates it from Pixel Forge, and records the game itself for the running-game clip.

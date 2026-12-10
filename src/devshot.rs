@@ -24,7 +24,8 @@ use crate::tools::{Mirror, Tool};
 pub const RECORDINGS: [&str; 3] = ["animation", "tween", "preview"];
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 70] = [
+pub const SCENES: [&str; 71] = [
+    "dither",
     "text",
     "workspace",
     "reduce-dialog",
@@ -477,6 +478,7 @@ pub fn scene(name: &str) -> App {
         "terrain" => App::with_document(Document::new(80, 56)),
         "tween" | "tween-dialog" => App::with_document(Document::new(64, 32)),
         "text" => App::with_document(Document::new(64, 40)),
+        "dither" => App::with_document(Document::new(48, 32)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
         | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "gradient"
@@ -502,6 +504,38 @@ pub fn scene(name: &str) -> App {
         _ => {}
     }
     match name {
+        "dither" => {
+            // three bands, each a filled rectangle with the Dither ink
+            use crate::dither::{Dither, Pattern};
+            app.opts.ink = crate::tools::Ink::Dither;
+            app.opts.shape_filled = true;
+            app.set_tool(Tool::Rect);
+            for (y0, y1, pattern, level, a, b) in [
+                (0, 11, Pattern::Ordered, 4, 0x9fd3ff, 0x3a78d0),
+                (12, 21, Pattern::Ordered, 8, 0x5fb04a, 0x2e6b2e),
+                (22, 31, Pattern::Diagonal, 3, 0x6b4a2e, 0xb07a48),
+            ] {
+                app.opts.pattern = Dither { pattern, level };
+                app.primary = rgb(a);
+                app.secondary = rgb(b);
+                gesture(&mut app, &[(0, y0), (47, y1)]);
+            }
+            // a cloud of dots over the sky, keeping the sky between
+            app.opts.pattern = Dither {
+                pattern: Pattern::Ordered,
+                level: 12,
+            };
+            app.primary = rgb(0xffffff);
+            app.secondary = [0, 0, 0, 0];
+            app.opts.shape_filled = true;
+            app.set_tool(Tool::Ellipse);
+            gesture(&mut app, &[(8, 2), (24, 8)]);
+            app.set_tool(Tool::Pencil);
+            app.opts.pattern = Dither::default();
+            app.primary = rgb(0x9fd3ff);
+            app.secondary = rgb(0x3a78d0);
+            app.name = "hills".into();
+        }
         "text" => {
             // a sign: a wooden board, then text typed on it
             let w = app.doc.width as i32;

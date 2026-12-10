@@ -69,6 +69,7 @@
 
 - **Curves and polygons:** a Bézier curve bent in two clicks, and polygons clicked corner by corner, outline or filled.
 - **Fill:** fills the connected area, or every matching pixel on the layer, with a tolerance for near-matches.
+- **Dither ink:** paint, fill and draw shapes in a pattern of your two colours: ordered dither at any density from 1/16 to 15/16, stripes, hatching or dots. A clear secondary dithers one colour over existing art, and patterns line up across strokes.
 - **Dithered gradients:** drag across a region or selection for an ordered-dither blend (2×2, 4×4 or 8×8 Bayer) between two colours or through a whole palette ramp.
 - **Line, rectangle and ellipse:** previewed live as you drag. Hold <kbd>Shift</kbd> to snap lines to 45° or make perfect squares and circles. Rectangles and ellipses can be outlined or filled.
 

@@ -123,6 +123,7 @@ The side panel shows a picture of it; **Back to a shape brush** forgets it. Cust
 | **Lock alpha** | Only pixels that are already there, keeping their transparency. Recolour or shade inside a sprite without going over its edge |
 | **Behind** | Only where it shows: clear pixels take the colour, see-through ones get it behind them, solid ones don't change. Add a background or an outline behind finished art |
 | **Shading** | (Pencil) Steps pixels along a palette ramp. See [Colour → Shading](07-colour.md#shading) |
+| **Dither** | A pattern in your two colours: the primary where the pattern is on, the secondary where it's off. See [Dither ink](#dither-ink) below |
 
 ```text
 apply(ink, dst, src):
@@ -130,6 +131,39 @@ apply(ink, dst, src):
     Blend:           src over dst
     Lock alpha:      dst clear ? dst : (src over opaque dst) with dst's alpha
     Behind:          dst over src
+```
+
+### Dither ink
+
+Dithering mixes two colours into a pattern so the eye sees a shade between them: skies, shadows, textures and soft edges in pixel art. With the **Dither** ink every pixel you paint, fill or draw a shape over takes the **primary** colour where the pattern is on and the **secondary** where it's off.
+
+![A 48×32 landscape painted with filled rectangles in the Dither ink: a light sky (ordered, 4/16) over blue, a checkerboard of greens for hills, diagonal brown lines for the ground, and a white cloud dithered over the sky with a clear secondary, so the sky shows through. The tool options show the Dither ink, the Ordered pattern at 8/16, and a swatch of it.](images/dither.png)
+
+| Pattern | Density | Looks like |
+| --- | --- | --- |
+| **Ordered** | 1/16 to 15/16 | Pixels spread as evenly as possible (a 4×4 Bayer matrix). 8/16 is a checkerboard, 4/16 and 12/16 the classic quarter tones |
+| **Rows**, **Columns** | Every 2 to 8 px | Stripes: scanlines, planks, rain |
+| **Diagonal /**, **Diagonal \** | Every 2 to 8 px | Hatching: shadows, glass, slopes |
+| **Dots** | Every 2 to 8 px | A grid of dots: stars, sparkles, a light texture |
+
+- **Right click** paints with the colours swapped, so the same pattern gives the inverse shade.
+- **A clear secondary** (transparent) makes the off pixels leave whatever is there: dither one colour *over* existing art, as the cloud in the picture does.
+- The pattern is fixed to the **canvas**, not to each stroke: two fills, or a stroke and a fill, that meet join up with no seam.
+- It works with the pencil and its brushes, the spray, lines, curves, rectangles, ellipses, polygons, contours and the fill. For a blend across a whole area, from one colour to another, use the [gradient](05-fills-and-shapes.md) instead.
+
+```text
+paint pixel (x, y) with colour, other:
+    if ink is Dither and not pattern.on(x, y):
+        if other is clear: leave the pixel
+        else: colour = other
+    pixel = colour
+
+pattern.on(x, y):
+    Ordered:   bayer4(x, y) rank < density        // rank 0..15
+    Rows:      y mod every == 0
+    Columns:   x mod every == 0
+    Diagonal:  (x + y) mod every == 0
+    Dots:      x mod every == 0 and y mod every == 0
 ```
 
 ## Spray

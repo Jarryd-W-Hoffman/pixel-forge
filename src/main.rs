@@ -18,6 +18,7 @@ mod cli;
 mod colour;
 mod devshot;
 mod dialogs;
+mod dither;
 mod document;
 mod edit;
 mod files;

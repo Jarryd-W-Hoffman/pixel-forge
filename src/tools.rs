@@ -220,15 +220,19 @@ pub enum Ink {
     Behind,
     /// Step each pixel along the palette ramp (left forward, right back).
     Shading,
+    /// A pattern: the colour where it's on, the other colour where it's
+    /// off (or what's there, when the other colour is clear).
+    Dither,
 }
 
 impl Ink {
-    pub const ALL: [Ink; 5] = [
+    pub const ALL: [Ink; 6] = [
         Ink::Simple,
         Ink::Blend,
         Ink::LockAlpha,
         Ink::Behind,
         Ink::Shading,
+        Ink::Dither,
     ];
 
     pub fn label(self) -> &'static str {
@@ -238,6 +242,7 @@ impl Ink {
             Ink::LockAlpha => "Lock alpha",
             Ink::Behind => "Behind",
             Ink::Shading => "Shading",
+            Ink::Dither => "Dither",
         })
     }
 
@@ -252,13 +257,16 @@ impl Ink {
             Ink::Shading => {
                 "Steps each pixel along the palette ramp: left click forward, right click back"
             }
+            Ink::Dither => {
+                "Paints a pattern: the primary colour where it's on, the secondary where it's off (a clear secondary leaves the art showing)"
+            }
         }
     }
 
     /// The new colour of a pixel that was `dst`, painted with `src`.
     pub fn apply(self, dst: Rgba, src: Rgba) -> Rgba {
         match self {
-            Ink::Simple | Ink::Shading => src,
+            Ink::Simple | Ink::Shading | Ink::Dither => src,
             Ink::Blend => crate::blend::normal(dst, src, 255),
             Ink::LockAlpha if dst[3] == 0 => dst,
             Ink::LockAlpha => {
@@ -331,6 +339,8 @@ pub struct ToolOptions {
     pub spray_speed: u32,
     pub ink: Ink,
     pub dither: crate::colour::Dither,
+    /// The Dither ink's pattern.
+    pub pattern: crate::dither::Dither,
     /// Gradients step through the palette ramp, not primary → secondary.
     pub gradient_ramp: bool,
     pub fill_tolerance: u8,
@@ -356,6 +366,7 @@ impl Default for ToolOptions {
             spray_speed: 4,
             ink: Ink::Simple,
             dither: crate::colour::Dither::Bayer4,
+            pattern: Default::default(),
             gradient_ramp: false,
             fill_tolerance: 0,
             fill_contiguous: true,

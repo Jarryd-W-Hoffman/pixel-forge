@@ -144,6 +144,7 @@ impl App {
         };
         let own = self.stroke_own_colours;
         let ink = self.stroke_ink;
+        let (pattern, other) = (self.opts.pattern, self.stroke_other);
         let mask = self.mask();
         let (w, h) = (self.doc.width, self.doc.height);
         let (frame, layer) = (self.frame, self.layer);
@@ -155,7 +156,13 @@ impl App {
                     continue;
                 }
                 if let Some(i) = self.doc.index(q.0, q.1) {
-                    let paint = if own { c.unwrap_or(colour) } else { colour };
+                    let mut paint = if own { c.unwrap_or(colour) } else { colour };
+                    if ink == Ink::Dither && !pattern.on(q.0, q.1) {
+                        if other[3] == 0 {
+                            continue; // the art shows through
+                        }
+                        paint = other;
+                    }
                     let buf = self.doc.buffer_mut(frame, layer);
                     let new = ink.apply(buf[i], paint);
                     if buf[i] != new {
@@ -365,6 +372,7 @@ impl App {
             self.opts.ink
         };
         self.stroke_own_colours = false;
+        self.stroke_other = self.paint_colour(other);
         if self.tile_mode() {
             if matches!(tool, Tool::Pencil | Tool::Eraser) {
                 let tile = if tool == Tool::Eraser { 0 } else { self.tile };
@@ -739,11 +747,20 @@ impl App {
         );
         let (frame, layer) = (self.frame, self.layer);
         let ink = self.stroke_ink;
+        let (pattern, other) = (self.opts.pattern, self.stroke_other);
         let buf = self.doc.buffer_mut(frame, layer);
         for i in idx {
             let q = ((i as u32 % w) as i32, (i as u32 / w) as i32);
             if mask.as_ref().is_none_or(|s| s.contains(q)) {
-                buf[i] = ink.apply(buf[i], colour);
+                let paint = if ink == Ink::Dither && !pattern.on(q.0, q.1) {
+                    if other[3] == 0 {
+                        continue;
+                    }
+                    other
+                } else {
+                    colour
+                };
+                buf[i] = ink.apply(buf[i], paint);
             }
         }
         self.dirty = true;

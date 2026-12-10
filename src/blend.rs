@@ -156,14 +156,41 @@ pub fn normal(dst: Rgba, src: Rgba, opacity: u8) -> Rgba {
     if src[3] == 0 {
         return dst;
     }
+    if src[3] == 255 && opacity == 255 {
+        return src; // solid paint covers whatever is there
+    }
     let sa = mul8(src[3] as i32, opacity as i32);
     let ba = dst[3] as i32;
     let ra = sa + ba - mul8(ba, sa);
     let ch = |k: usize| {
         let (b, s) = (dst[k] as i32, src[k] as i32);
-        (b + (s - b) * sa / ra) as u8
+        (b + div_by((s - b) * sa, ra)) as u8
     };
     [ch(0), ch(1), ch(2), ra as u8]
+}
+
+/// `ceil(2³² / d)` for d in 1..=255: dividing by d becomes a multiply.
+static RECIPROCALS: [u64; 256] = {
+    let mut t = [0u64; 256];
+    let mut d = 1;
+    while d < 256 {
+        t[d] = (1u64 << 32).div_ceil(d as u64);
+        d += 1;
+    }
+    t
+};
+
+/// `n / d` rounded toward zero, as Rust's `/` does, for |n| ≤ 255 × 255
+/// and d in 1..=255, by multiplying: the blend's hot path (a test checks
+/// every case).
+#[inline]
+fn div_by(n: i32, d: i32) -> i32 {
+    let q = ((n.unsigned_abs() as u64 * RECIPROCALS[d as usize]) >> 32) as i32;
+    if n < 0 {
+        -q
+    } else {
+        q
+    }
 }
 
 /// Mix `src` into `dst` by `amount` (colour and alpha both).
@@ -325,6 +352,15 @@ fn set_sat(c: [f64; 3], s: f64) -> [f64; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dividing_by_multiplying_is_exact() {
+        for d in 1..=255 {
+            for n in -65025..=65025 {
+                assert_eq!(div_by(n, d), n / d, "{n} / {d}");
+            }
+        }
+    }
     use BlendMode::*;
 
     const RED: Rgba = [200, 40, 40, 255];

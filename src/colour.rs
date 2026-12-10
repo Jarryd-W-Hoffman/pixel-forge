@@ -117,7 +117,10 @@ pub fn replace_in(
 ) -> usize {
     let mut n = 0;
     for &img in images {
-        for (i, p) in doc.images[img].iter_mut().enumerate() {
+        for (i, p) in crate::document::Image::make_mut(&mut doc.images[img])
+            .iter_mut()
+            .enumerate()
+        {
             // fully clear pixels all count as the same colour
             let matches = if from[3] == 0 {
                 p[3] == 0
@@ -147,7 +150,7 @@ pub fn quantise(doc: &mut Document, dither: Dither) {
 pub fn off_palette(doc: &Document) -> usize {
     doc.images
         .iter()
-        .flatten()
+        .flat_map(|i| i.iter())
         .filter(|p| p[3] > 0 && !doc.palette.contains(&[p[0], p[1], p[2], 255]))
         .count()
 }
@@ -183,7 +186,7 @@ impl App {
         self.structural(|d| {
             if d.indexed {
                 for img in &mut d.images {
-                    palette::remap(img, &old, &new);
+                    palette::remap(crate::document::Image::make_mut(img), &old, &new);
                 }
             }
             d.palette = new;
@@ -206,8 +209,11 @@ impl App {
         self.structural(|d| {
             d.palette[index] = colour;
             if d.indexed {
-                for img in &mut d.images {
-                    for p in img.iter_mut().filter(|p| **p == old) {
+                for img in d.images.iter_mut().filter(|i| i.contains(&old)) {
+                    for p in crate::document::Image::make_mut(img)
+                        .iter_mut()
+                        .filter(|p| **p == old)
+                    {
                         *p = colour;
                     }
                 }
@@ -235,8 +241,13 @@ impl App {
             let gone = d.palette.remove(index);
             if d.indexed {
                 let pal = d.palette.clone();
-                for p in d.images.iter_mut().flatten().filter(|p| **p == gone) {
-                    *p = palette::snap(&pal, gone);
+                for img in d.images.iter_mut().filter(|i| i.contains(&gone)) {
+                    for p in crate::document::Image::make_mut(img)
+                        .iter_mut()
+                        .filter(|p| **p == gone)
+                    {
+                        *p = palette::snap(&pal, gone);
+                    }
                 }
             }
         });

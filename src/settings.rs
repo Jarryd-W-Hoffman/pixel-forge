@@ -267,6 +267,131 @@ pub fn clear_all_autosaves(storage: &Storage) {
     }
 }
 
+/// Something for the [`Autosaver`] to do.
+enum Job {
+    Write {
+        storage: Storage,
+        slot: String,
+        doc: Box<Document>,
+        path: Option<PathBuf>,
+    },
+    Clear(Storage, String),
+    ClearAll(Storage),
+    /// Answer once everything before it is done.
+    Flush(std::sync::mpsc::Sender<()>),
+}
+
+impl Job {
+    /// Do it; a write's error, if any.
+    fn run(self) -> Option<String> {
+        match self {
+            Job::Write {
+                storage,
+                slot,
+                doc,
+                path,
+            } => write_autosave(&storage, &slot, &doc, path.as_deref()).err(),
+            Job::Clear(storage, slot) => {
+                clear_autosave(&storage, &slot);
+                None
+            }
+            Job::ClearAll(storage) => {
+                clear_all_autosaves(&storage);
+                None
+            }
+            Job::Flush(done) => {
+                done.send(()).ok();
+                None
+            }
+        }
+    }
+}
+
+/// Writes and clears autosaves on a thread of its own, one after another
+/// in the order asked, so compressing a big document never stalls drawing
+/// and a clear never overtakes a write. In the browser it does each at
+/// once.
+#[derive(Default)]
+pub struct Autosaver {
+    jobs: Option<std::sync::mpsc::Sender<Job>>,
+    errors: Option<std::sync::mpsc::Receiver<String>>,
+    /// Errors from jobs done at once (no thread).
+    failed: Vec<String>,
+}
+
+impl Autosaver {
+    fn send(&mut self, job: Job) {
+        if cfg!(target_arch = "wasm32") {
+            self.failed.extend(job.run());
+            return;
+        }
+        let job = match &self.jobs {
+            Some(tx) => match tx.send(job) {
+                Ok(()) => return,
+                Err(std::sync::mpsc::SendError(job)) => job, // the thread is gone
+            },
+            None => job,
+        };
+        let (tx, rx) = std::sync::mpsc::channel::<Job>();
+        let (etx, erx) = std::sync::mpsc::channel();
+        let started = std::thread::Builder::new()
+            .name("autosave".into())
+            .spawn(move || {
+                for job in rx {
+                    if let Some(e) = job.run() {
+                        etx.send(e).ok();
+                    }
+                }
+            });
+        if started.is_err() {
+            self.failed.extend(job.run());
+            return;
+        }
+        tx.send(job).ok();
+        self.jobs = Some(tx);
+        self.errors = Some(erx);
+    }
+
+    /// Save `doc` as the autosave in `slot`, soon.
+    pub fn write(&mut self, storage: &Storage, slot: String, doc: Document, path: Option<PathBuf>) {
+        self.send(Job::Write {
+            storage: storage.clone(),
+            slot,
+            doc: Box::new(doc),
+            path,
+        });
+    }
+
+    /// Remove the autosave in `slot`, after any writes asked for before.
+    pub fn clear(&mut self, storage: &Storage, slot: String) {
+        self.send(Job::Clear(storage.clone(), slot));
+    }
+
+    /// Remove every autosave, after any writes asked for before.
+    pub fn clear_all(&mut self, storage: &Storage) {
+        self.send(Job::ClearAll(storage.clone()));
+    }
+
+    /// Wait until everything asked for is done (before quitting, say).
+    pub fn flush(&mut self) {
+        if self.jobs.is_none() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.send(Job::Flush(tx));
+        rx.recv().ok();
+    }
+
+    /// Writes that failed since the last call.
+    pub fn errors(&mut self) -> Vec<String> {
+        let mut out = std::mem::take(&mut self.failed);
+        if let Some(rx) = &self.errors {
+            out.extend(rx.try_iter());
+        }
+        out
+    }
+}
+
 #[cfg(test)]
 pub fn temp_storage(name: &str) -> Storage {
     let root = std::env::temp_dir().join(format!("pf-storage-{}-{name}", std::process::id()));
@@ -280,6 +405,38 @@ pub fn temp_storage(name: &str) -> Storage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn autosaves_are_written_in_the_background_in_order() {
+        let st = temp_storage("autosaver");
+        let mut a = Autosaver::default();
+        // a clear asked for after a write never comes first
+        for _ in 0..3 {
+            a.write(&st, "s".into(), Document::new(256, 256), None);
+            a.clear(&st, "s".into());
+        }
+        a.write(&st, "t".into(), Document::new(3, 3), Some("/x.pxf".into()));
+        a.flush();
+        let left = read_autosaves(&st);
+        assert_eq!(left.len(), 1, "only t is left");
+        assert_eq!(left[0].slot, "t");
+        assert_eq!(left[0].path.as_deref(), Some(Path::new("/x.pxf")));
+        a.clear_all(&st);
+        a.flush();
+        assert!(read_autosaves(&st).is_empty());
+        assert!(a.errors().is_empty());
+
+        // a write that can't happen is reported
+        let blocked = Storage {
+            config: st.config.clone(),
+            data: st.config.join("settings-file-in-the-way"),
+        };
+        std::fs::create_dir_all(&st.config).unwrap();
+        std::fs::write(&blocked.data, b"not a folder").unwrap();
+        a.write(&blocked, "u".into(), Document::new(2, 2), None);
+        a.flush();
+        assert_eq!(a.errors().len(), 1);
+    }
 
     #[test]
     fn recent_list_dedupes_caps_and_persists() {

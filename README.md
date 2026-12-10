@@ -104,7 +104,7 @@
 
 - **Save and open projects** (`.pxf`): a small, documented format that keeps pixels, layers, frames and your palette. Saves are atomic, so a crash mid-save can't corrupt a file.
 - **Tabs:** work on several files at once, each with its own undo history and view.
-- **Any canvas size** up to 4096×4096, with presets, and **resize** later with an anchor for which edge stays put. Painting redraws only what changed, so big canvases stay quick.
+- **Any canvas size** up to 4096×4096, with presets, and **resize** later with an anchor for which edge stays put. Drawing takes about 1 ms a frame even on a 4096×4096 canvas: painting and undo redraw only what changed, big redraws and exports use every core, undo snapshots share unchanged pixels, and autosave runs in the background ([speed on big canvases](docs/manual/22-speed.md)).
 - **Open PNGs** to edit them. You can drag and drop files onto the window or pass them on the command line, and **Open recent** remembers your last 10 files.
 - **Never lose work:** you're asked before unsaved changes are discarded, and an autosave for every tab brings your work back after a crash.
 - **Preferences:** rebind any shortcut, set autosave, undo memory, the grid, the checkerboard and the mouse wheel, and use **pen pressure** for brush size.
@@ -336,6 +336,7 @@ flowchart TD
     files --> sync["sync.rs + sync_ui.rs<br/>export on save, Godot SpriteFrames,<br/>Unity importer"]
     sync --> live["live.rs + live_ui.rs<br/>live link to running games<br/>(Godot add-on)"]
     app --> variants["variants.rs + variants_ui.rs<br/>reduce colours, colour variants"]
+    document --> parallel["parallel.rs<br/>compositing and exports<br/>on every core"]
     sync --> variants
     canvas --> normals["normals.rs<br/>normal maps, lighting preview"]
     app --> tilemap["tilemap.rs + tilemap_ui.rs<br/>tilesets, flips, tile mode,<br/>Tiled export"]
@@ -441,6 +442,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M25 | Finishing touches: every tooltip, dialog and message translated (German, Spanish, French), interface size, Enter and Tab in dialogs | ✅ Done |
 | M26 | Live preview in a running game: a live link and a Godot add-on that swaps in the art as you draw | ✅ Done |
 | M27 | Reduce colours (median cut + k-means) and colour variants: named swaps saved with the sprite and exported beside it | ✅ Done |
+| M28 | Speed pass: a frame-by-frame speed report, parallel compositing and exports, copy-on-write undo snapshots, background autosave, partial redraw on undo | ✅ Done |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

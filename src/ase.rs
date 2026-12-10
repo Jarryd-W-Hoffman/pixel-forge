@@ -546,14 +546,14 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                             };
                         }
                     }
-                    doc.images.push(img);
+                    doc.images.push(img.into());
                     Cel {
                         image: doc.images.len() - 1,
                         opacity: *opacity,
                     }
                 }
                 _ => {
-                    doc.images.push(vec![TRANSPARENT; len]);
+                    doc.images.push(vec![TRANSPARENT; len].into());
                     Cel {
                         image: doc.images.len() - 1,
                         opacity: 255,

@@ -52,20 +52,24 @@ pub fn onion_region(
     } else {
         Vec::new()
     };
-    let mut out = Vec::with_capacity((rw * rh) as usize);
-    for y in y0..y0 + rh {
-        for x in x0..x0 + rw {
+    let mut out = vec![TRANSPARENT; (rw * rh) as usize];
+    let at = doc.compositor();
+    // a big area (undoing a fill, say) is shared out over every core
+    crate::parallel::fill(&mut out, |start, piece| {
+        for (k, out) in piece.iter_mut().enumerate() {
+            let j = (start + k) as u32;
+            let (x, y) = (x0 + j % rw, y0 + j / rw);
             let i = (y * doc.width + x) as usize;
             let mut px = TRANSPARENT;
             for (f, tint) in &neighbours {
-                let src = doc.composite_at(*f, i);
+                let src = at(*f, i);
                 if src[3] > 0 {
                     px = blend(px, tinted(src, *tint), ONION_ALPHA);
                 }
             }
-            out.push(blend(px, doc.composite_at(frame, i), 255));
+            *out = blend(px, at(frame, i), 255);
         }
-    }
+    });
     out
 }
 
@@ -324,7 +328,7 @@ mod tests {
         d.add_frame(2);
         for (f, i) in [(0, 3), (1, 7), (2, 7), (2, 18)] {
             let img = d.cel(f, 0).image;
-            d.images[img][i] = [200, 40, 90, 255];
+            crate::document::Image::make_mut(&mut d.images[img])[i] = [200, 40, 90, 255];
         }
         for onion in [false, true] {
             let whole = onion_composite(&d, 1, onion, true);

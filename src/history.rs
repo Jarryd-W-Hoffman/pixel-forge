@@ -89,11 +89,12 @@ pub enum Edit {
 }
 
 impl Edit {
-    /// Approximate memory held by this edit.
+    /// Approximate memory held by this edit, not counting the images of
+    /// its snapshots (see [`History::bytes`]).
     fn byte_size(&self) -> usize {
         match self {
             Edit::Pixels(p) => (p.before.len() + p.after.len()) * 4,
-            Edit::Document { before, after } => before.byte_size() + after.byte_size(),
+            Edit::Document { .. } => 1024,
             Edit::Slices { before, after, .. } => (before.len() + after.len()) * 64,
         }
     }
@@ -237,15 +238,30 @@ impl History {
         self.budget = budget;
     }
 
-    fn bytes(&self) -> usize {
-        self.undo
-            .iter()
-            .chain(&self.redo)
-            .map(|s| s.edit.byte_size())
-            .sum()
+    /// The memory the history keeps that `live` (the document as it is)
+    /// doesn't: snapshots share images with each other and with the
+    /// document, so each image counts once, and not at all if the
+    /// document still has it.
+    fn bytes(&self, live: &Document) -> usize {
+        let mut seen: std::collections::HashSet<*const Vec<crate::document::Rgba>> =
+            live.images.iter().map(std::sync::Arc::as_ptr).collect();
+        let mut total = 0;
+        for step in self.undo.iter().chain(&self.redo) {
+            total += step.edit.byte_size();
+            if let Edit::Document { before, after } = &step.edit {
+                for img in before.images.iter().chain(&after.images) {
+                    if seen.insert(std::sync::Arc::as_ptr(img)) {
+                        total += img.len() * 4;
+                    }
+                }
+            }
+        }
+        total
     }
 
-    pub fn push(&mut self, edit: Edit) {
+    /// Add a step; `live` is the document after it (to see what memory
+    /// the history really adds).
+    pub fn push(&mut self, edit: Edit, live: &Document) {
         let label = self.next_label.take().unwrap_or_else(|| edit.describe());
         if let Edit::Slices {
             after,
@@ -275,7 +291,7 @@ impl History {
             self.undo.remove(0);
         }
         // keep at least the newest step, however big
-        while self.undo.len() > 1 && self.bytes() > self.budget {
+        while self.undo.len() > 1 && self.bytes(live) > self.budget {
             self.undo.remove(0);
         }
     }
@@ -304,6 +320,23 @@ impl History {
         e.edit.redo(doc);
         self.undo.push(e);
         true
+    }
+
+    /// Where the next undo (or redo) changes pixels, if that's all it
+    /// does: its frame, layer and [x0, y0, x1, y1] (so only that part of
+    /// the canvas needs drawing again).
+    pub fn next_patch(&self, redo: bool) -> Option<(usize, usize, [u32; 4])> {
+        let step = if redo {
+            self.redo.last()
+        } else {
+            self.undo.last()
+        }?;
+        match &step.edit {
+            Edit::Pixels(p) if p.w > 0 && p.h > 0 => {
+                Some((p.frame, p.layer, [p.x, p.y, p.x + p.w - 1, p.y + p.h - 1]))
+            }
+            _ => None,
+        }
     }
 
     pub fn clear(&mut self) {
@@ -336,7 +369,10 @@ mod tests {
         doc.buffer_mut(0, 0)[7] = [9, 9, 9, 255];
         let after = doc.buffer(0, 0).to_vec();
         let mut h = History::default();
-        h.push(Edit::Pixels(Patch::diff(4, 0, 0, &before, &after).unwrap()));
+        h.push(
+            Edit::Pixels(Patch::diff(4, 0, 0, &before, &after).unwrap()),
+            &doc,
+        );
         assert!(h.undo(&mut doc));
         assert_eq!(doc.buffer(0, 0), &before[..]);
         assert!(h.redo(&mut doc));
@@ -346,19 +382,51 @@ mod tests {
 
     #[test]
     fn byte_budget_drops_oldest_steps() {
-        let mut doc = Document::new(8, 8); // 256 bytes per snapshot
-        let mut h = History::with_budget(200, 1200);
-        for _ in 0..5 {
+        let mut doc = Document::new(8, 8); // 256 bytes an image
+        let mut h = History::with_budget(200, 1200 + 5 * 1024);
+        for k in 0..5 {
+            // every pixel changes: the old image is the history's alone
             let before = doc.clone();
-            doc.add_frame(0);
-            h.push(Edit::Document {
-                before: Box::new(before),
-                after: Box::new(doc.clone()),
-            });
+            doc.buffer_mut(0, 0).fill([k, 0, 0, 255]);
+            h.push(
+                Edit::Document {
+                    before: Box::new(before),
+                    after: Box::new(doc.clone()),
+                },
+                &doc,
+            );
         }
-        assert!(h.bytes() <= 1200 || h.undo.len() == 1);
-        assert!(h.undo.len() < 5);
+        assert!(h.bytes(&doc) <= 1200 + 5 * 1024);
+        assert!(h.undo.len() < 5, "{}", h.undo.len());
         assert!(h.undo(&mut doc));
+    }
+
+    #[test]
+    fn snapshots_share_the_images_they_dont_change() {
+        // 8 images of 16 KB each; adding layers changes none of them
+        let mut doc = Document::new(64, 64);
+        for l in 1..8 {
+            doc.add_layer(l, "layer");
+        }
+        let mut h = History::with_budget(200, 64 * 1024);
+        for _ in 0..20 {
+            let before = doc.clone();
+            let at = doc.layers.len();
+            doc.add_layer(at, "more");
+            h.push(
+                Edit::Document {
+                    before: Box::new(before),
+                    after: Box::new(doc.clone()),
+                },
+                &doc,
+            );
+        }
+        assert_eq!(h.undo.len(), 20, "none dropped: the snapshots cost little");
+        assert!(h.bytes(&doc) < 64 * 1024);
+        for _ in 0..20 {
+            assert!(h.undo(&mut doc));
+        }
+        assert_eq!(doc.layers.len(), 8);
     }
 
     #[test]
@@ -368,16 +436,22 @@ mod tests {
         let before = doc.clone();
         doc.add_frame(1);
         doc.add_frame(1);
-        h.push(Edit::Document {
-            before: Box::new(before),
-            after: Box::new(doc.clone()),
-        });
+        h.push(
+            Edit::Document {
+                before: Box::new(before),
+                after: Box::new(doc.clone()),
+            },
+            &doc,
+        );
         let before = doc.clone();
         doc.add_layer(1, "Shading");
-        h.push(Edit::Document {
-            before: Box::new(before),
-            after: Box::new(doc.clone()),
-        });
+        h.push(
+            Edit::Document {
+                before: Box::new(before),
+                after: Box::new(doc.clone()),
+            },
+            &doc,
+        );
         let before = doc.clone();
         doc.tags.push(crate::document::Tag {
             name: "t".into(),
@@ -388,10 +462,13 @@ mod tests {
             repeat: 0,
         });
         h.name_next("Tween");
-        h.push(Edit::Document {
-            before: Box::new(before),
-            after: Box::new(doc.clone()),
-        });
+        h.push(
+            Edit::Document {
+                before: Box::new(before),
+                after: Box::new(doc.clone()),
+            },
+            &doc,
+        );
         assert_eq!(
             h.labels(),
             (vec!["Add 2 frames", "Add layer “Shading”", "Tween"], vec![])
@@ -411,10 +488,13 @@ mod tests {
         for i in 0..3 {
             let before = doc.clone();
             doc.add_layer(doc.layers.len(), format!("L{i}"));
-            h.push(Edit::Document {
-                before: Box::new(before),
-                after: Box::new(doc.clone()),
-            });
+            h.push(
+                Edit::Document {
+                    before: Box::new(before),
+                    after: Box::new(doc.clone()),
+                },
+                &doc,
+            );
         }
         assert_eq!(doc.layers.len(), 4);
         assert!(h.undo(&mut doc));

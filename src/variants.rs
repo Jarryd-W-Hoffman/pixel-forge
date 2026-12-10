@@ -33,7 +33,10 @@ pub fn art_images(doc: &Document) -> BTreeSet<usize> {
 pub fn recolour(doc: &mut Document, mut f: impl FnMut(Rgba, u32, u32) -> Rgba) {
     let w = doc.width;
     for i in art_images(doc) {
-        for (k, p) in doc.images[i].iter_mut().enumerate() {
+        for (k, p) in crate::document::Image::make_mut(&mut doc.images[i])
+            .iter_mut()
+            .enumerate()
+        {
             *p = f(*p, k as u32 % w, k as u32 / w);
         }
     }
@@ -57,7 +60,7 @@ pub fn recolour(doc: &mut Document, mut f: impl FnMut(Rgba, u32, u32) -> Rgba) {
 pub fn colour_counts(doc: &Document) -> HashMap<[u8; 3], u32> {
     let mut counts = HashMap::new();
     for i in art_images(doc) {
-        for p in &doc.images[i] {
+        for p in doc.images[i].iter() {
             if p[3] > 0 {
                 *counts.entry([p[0], p[1], p[2]]).or_insert(0) += 1;
             }

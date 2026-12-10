@@ -79,6 +79,8 @@ pub struct App {
     pub dirty_since: Option<f64>,
     /// Where settings and autosaves live; `None` in tests and scenes.
     pub storage: Option<Storage>,
+    /// Writes autosaves without holding up the frame.
+    pub autosaver: crate::settings::Autosaver,
     pub settings: Settings,
     pub dialog: Option<Dialog>,
     /// Quit was confirmed: close the window on the next frame.
@@ -228,6 +230,7 @@ impl App {
             applied_look: None,
             applied_scale: 1.0,
             live: Default::default(),
+            autosaver: Default::default(),
             show_history: false,
             hide_panels: false,
             script_params: Default::default(),
@@ -354,9 +357,9 @@ impl App {
         self.finish_path();
         self.cancel_gesture();
         self.commit_floating();
+        let patch = self.history.next_patch(false);
         if self.history.undo(&mut self.doc) {
-            self.after_structural_change();
-            self.mark_modified();
+            self.after_step(patch);
         }
     }
 
@@ -364,10 +367,36 @@ impl App {
         self.finish_path();
         self.cancel_gesture();
         self.commit_floating();
+        let patch = self.history.next_patch(true);
         if self.history.redo(&mut self.doc) {
-            self.after_structural_change();
-            self.mark_modified();
+            self.after_step(patch);
         }
+    }
+
+    /// After an undo or redo: a pixel patch redraws just its rectangle
+    /// (a big canvas needn't be drawn again for a small stroke); anything
+    /// else may have changed everything.
+    fn after_step(&mut self, patch: Option<(usize, usize, [u32; 4])>) {
+        match patch {
+            Some((frame, layer, [x0, y0, x1, y1])) if self.texture.is_some() => {
+                if frame == self.frame {
+                    self.damage_px((x0 as i32, y0 as i32));
+                    self.damage_px((x1 as i32, y1 as i32));
+                }
+                // the timeline's filled marks: that cel's, unless it's the
+                // current one (which the redraw refreshes)
+                if (frame, layer) != (self.frame, self.layer) {
+                    self.image_filled.clear();
+                }
+                // other frames show through onion skin and the preview
+                if self.onion && frame != self.frame {
+                    self.dirty = true;
+                }
+                self.preview_stale = true;
+            }
+            _ => self.after_structural_change(),
+        }
+        self.mark_modified();
     }
 
     pub fn set_tool(&mut self, tool: Tool) {
@@ -1411,7 +1440,7 @@ impl App {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.request(Pending::Quit);
             } else if let Some(st) = &self.storage {
-                settings::clear_all_autosaves(st);
+                self.autosaver.clear_all(st);
             }
         }
         if self.close_now {
@@ -1462,6 +1491,10 @@ impl App {
 }
 
 impl eframe::App for App {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.autosaver.flush(); // don't lose an autosave, or leave a stale one
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         crate::platform::set_context(&ctx);

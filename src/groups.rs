@@ -201,7 +201,7 @@ impl Document {
                 let image = match copies.iter().find(|(o, _)| *o == cel.image) {
                     Some((_, c)) => *c,
                     None => {
-                        let c = self.new_image(self.images[cel.image].clone()).image;
+                        let c = self.new_image(self.images[cel.image].to_vec()).image;
                         copies.push((cel.image, c));
                         c
                     }

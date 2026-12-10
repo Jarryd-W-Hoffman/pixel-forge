@@ -219,7 +219,7 @@ impl App {
         self.autosaved_revision = self.revision;
         self.dirty_since = None;
         if let Some(st) = &self.storage {
-            settings::clear_autosave(st, &crate::tabs::slot(self.tab_id));
+            self.autosaver.clear(st, crate::tabs::slot(self.tab_id));
         }
     }
 
@@ -262,7 +262,7 @@ impl App {
     pub fn discard_and_run(&mut self, action: Pending) {
         self.modified = false;
         if let Some(st) = &self.storage {
-            settings::clear_autosave(st, &crate::tabs::slot(self.tab_id));
+            self.autosaver.clear(st, crate::tabs::slot(self.tab_id));
         }
         self.run(action);
     }
@@ -504,10 +504,13 @@ impl App {
         self.commit_floating();
         let before = Box::new(self.doc.clone());
         self.doc.resize(w, h, anchor);
-        self.history.push(Edit::Document {
-            before,
-            after: Box::new(self.doc.clone()),
-        });
+        self.history.push(
+            Edit::Document {
+                before,
+                after: Box::new(self.doc.clone()),
+            },
+            &self.doc,
+        );
         self.after_structural_change();
         self.mark_modified();
         self.view.fit_pending = true;
@@ -546,7 +549,7 @@ impl App {
             self.open_tab(r.doc, r.path, name);
             // carry on in the same autosave slot: it's this tab's now
             if let Some(st) = &self.storage {
-                settings::clear_autosave(st, &crate::tabs::slot(self.tab_id));
+                self.autosaver.clear(st, crate::tabs::slot(self.tab_id));
             }
             self.tab_id =
                 u64::from_str_radix(&r.slot, 16).unwrap_or_else(|_| crate::tabs::fresh_id());
@@ -563,6 +566,12 @@ impl App {
     /// Write an autosave a while (a minute, unless changed in Preferences)
     /// after the first unsaved change.
     pub fn tick_autosave(&mut self, ctx: &egui::Context) {
+        for e in self.autosaver.errors() {
+            self.notify(crate::i18n::trf(
+                "Autosave failed: {error}",
+                &[("error", &e)],
+            ));
+        }
         let every = self.settings.prefs.autosave_secs;
         if self.revision == self.autosaved_revision || self.storage.is_none() || every == 0 {
             return;

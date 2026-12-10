@@ -36,7 +36,10 @@ mod look;
 mod normals;
 mod palette;
 mod panels;
+mod parallel;
 mod paths;
+#[cfg(test)]
+mod perf;
 mod platform;
 mod plugins;
 mod prefs;

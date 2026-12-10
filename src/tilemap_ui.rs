@@ -85,10 +85,13 @@ impl App {
         self.doc.absorb_tiles(layer);
         self.history
             .name_next(format!("{} (tiles)", self.tool.label()));
-        self.history.push(Edit::Document {
-            before: Box::new(prior),
-            after: Box::new(self.doc.clone()),
-        });
+        self.history.push(
+            Edit::Document {
+                before: Box::new(prior),
+                after: Box::new(self.doc.clone()),
+            },
+            &self.doc,
+        );
         self.mark_modified();
         self.dirty = true; // other cells (and frames) may have changed too
     }

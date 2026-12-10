@@ -370,7 +370,10 @@ pub fn to_pxf_as(doc: &Document, layout: PxfLayout) -> Result<Vec<u8>, String> {
             .flat_map(|t| t.tiles.iter().skip(1));
         ColourKey::build(
             &doc.palette,
-            doc.images.iter().chain(tiles).map(|i| i.as_slice()),
+            doc.images
+                .iter()
+                .map(|i| i.as_slice())
+                .chain(tiles.map(|t| t.as_slice())),
         )
     });
     let image = |pixels: &[Rgba], w: u32| match &key {
@@ -501,10 +504,14 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
     let key = file.key.as_ref().map(parse_key).transpose()?;
     let (w, h) = (file.width, file.height);
     let decode = |img: &PxfImage, what: &str| decode_image(img, w, h, key.as_ref(), what);
-    let mut images = Vec::new();
-    for (i, data) in file.images.iter().enumerate() {
-        images.push(decode(data, &format!("image {}", i + 1))?);
-    }
+    // decoding a big document's images is real work: all at once
+    let indices: Vec<usize> = (0..file.images.len()).collect();
+    let mut images: Vec<crate::document::Image> = crate::parallel::map(&indices, |i| {
+        decode(&file.images[i], &format!("image {}", i + 1))
+    })
+    .into_iter()
+    .map(|r| r.map(Into::into))
+    .collect::<Result<_, _>>()?;
     let mut frames = Vec::with_capacity(file.frames.len());
     for (fi, f) in file.frames.into_iter().enumerate() {
         let cels = if file.version < 2 {
@@ -513,10 +520,7 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
             }
             let mut cels = Vec::new();
             for (li, data) in f.layers.iter().enumerate() {
-                images.push(decode(
-                    data,
-                    &format!("frame {}, layer {}", fi + 1, li + 1),
-                )?);
+                images.push(decode(data, &format!("frame {}, layer {}", fi + 1, li + 1))?.into());
                 cels.push(Cel {
                     image: images.len() - 1,
                     opacity: 255,
@@ -795,17 +799,23 @@ pub fn to_gif(doc: &Document, frames: &[usize], scale: u32) -> Result<Vec<u8>, S
         let mut enc = gif::Encoder::new(&mut out, w16, h16, &[]).map_err(|e| e.to_string())?;
         enc.set_repeat(gif::Repeat::Infinite)
             .map_err(|e| e.to_string())?;
-        for &i in frames {
+        // choosing each frame's colours is the slow part: many frames at once
+        let quantised = |i: usize| {
             let mut rgba = upscale(&doc.composite(i), doc.width, doc.height, s);
             for px in rgba.as_chunks_mut::<4>().0 {
                 px[3] = if px[3] >= 128 { 255 } else { 0 };
             }
             let mut frame = gif::Frame::from_rgba_speed(w16, h16, &mut rgba, 10);
+            frame.make_lzw_pre_encoded(); // and compressing it
+            frame
+        };
+        crate::parallel::each(frames, quantised, |i, mut frame| {
             // GIF delays are in hundredths of a second
             frame.delay = (doc.frames[i].delay_ms / 10).clamp(1, u16::MAX as u32) as u16;
             frame.dispose = gif::DisposalMethod::Background;
-            enc.write_frame(&frame).map_err(|e| e.to_string())?;
-        }
+            enc.write_lzw_pre_encoded_frame(&frame)
+                .map_err(|e| e.to_string())
+        })?;
     }
     Ok(out)
 }
@@ -875,15 +885,14 @@ pub fn to_apng(doc: &Document, frames: &[usize], scale: u32) -> Result<Vec<u8>, 
         enc.set_animated(frames.len().max(1) as u32, 0)
             .map_err(|e| e.to_string())?;
         let mut writer = enc.write_header().map_err(|e| e.to_string())?;
-        for &i in frames {
+        let image = |i: usize| upscale(&doc.composite(i), doc.width, doc.height, s);
+        crate::parallel::each(frames, image, |i, rgba| {
             let delay = doc.frames[i].delay_ms.clamp(1, u16::MAX as u32) as u16;
             writer
                 .set_frame_delay(delay, 1000)
                 .map_err(|e| e.to_string())?;
-            writer
-                .write_image_data(&upscale(&doc.composite(i), doc.width, doc.height, s))
-                .map_err(|e| e.to_string())?;
-        }
+            writer.write_image_data(&rgba).map_err(|e| e.to_string())
+        })?;
         writer.finish().map_err(|e| e.to_string())?;
     }
     Ok(out)
@@ -937,8 +946,9 @@ pub fn to_webp(doc: &Document, frames: &[usize], scale: u32) -> Result<Vec<u8>, 
     u24(&mut vp8x, h - 1);
     riff_chunk(&mut body, b"VP8X", &vp8x);
     riff_chunk(&mut body, b"ANIM", &[0, 0, 0, 0, 0, 0]); // clear background, loop forever
-    for &i in frames {
-        let rgba = upscale(&doc.composite(i), doc.width, doc.height, s);
+    let encoded =
+        |i: usize| webp_frame(&upscale(&doc.composite(i), doc.width, doc.height, s), w, h);
+    crate::parallel::each(frames, encoded, |i, data| {
         let mut anmf = Vec::new();
         u24(&mut anmf, 0);
         u24(&mut anmf, 0);
@@ -946,9 +956,10 @@ pub fn to_webp(doc: &Document, frames: &[usize], scale: u32) -> Result<Vec<u8>, 
         u24(&mut anmf, h - 1);
         u24(&mut anmf, doc.frames[i].delay_ms.min(0xFF_FFFF));
         anmf.push(0b10); // don't blend onto the previous frame: replace it
-        anmf.extend(webp_frame(&rgba, w, h)?);
+        anmf.extend(data?);
         riff_chunk(&mut body, b"ANMF", &anmf);
-    }
+        Ok(())
+    })?;
     let mut out = Vec::with_capacity(body.len() + 8);
     riff_chunk(&mut out, b"RIFF", &body);
     Ok(out)

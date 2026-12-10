@@ -144,6 +144,10 @@ The map's grid uses the first tilemap layer's tile size. Layers with a different
 
 To export the art itself, use the usual [PNG, GIF and sprite sheet exports](11-exporting.md): a tilemap layer is just pixels there.
 
+## Aseprite tilemaps
+
+Open an `.aseprite` file with tilemap layers and they come across as tilemap layers, with the same tiles in the same order and flipped cells still flipped. Saving as `.aseprite` writes them back as tilemaps for Aseprite. See [Importing: tilemaps](13-importing.md#tilemaps).
+
 ## In the `.pxf` file
 
 A tilemap layer stores its tileset with the layer, and tile 0 isn't stored:

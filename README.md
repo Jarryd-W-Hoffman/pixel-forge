@@ -140,7 +140,7 @@
 
 ### 🔁 Coming from Aseprite
 
-- **Open and save `.aseprite` and `.ase` files** directly: layers and groups with their blend modes, frames, timing, cel opacity, linked cels, tags, slices and palette all come across, and every blend mode gives the same pixels as Aseprite. Anything without an equivalent (tilemap layers) is reported, not refused.
+- **Open and save `.aseprite` and `.ase` files** directly: layers and groups with their blend modes, frames, timing, cel opacity, linked cels, tags, slices, tilemaps with their tilesets and palette all come across, and every blend mode gives the same pixels as Aseprite. Tested against 39 real Aseprite files from open-source projects. Anything without an equivalent is reported, not refused.
 - **Import animated GIFs** frame by frame with their timing, and **sprite sheets** by a grid or by their Aseprite JSON.
 - **Batch export from the command line**: `pixel-forge --export --as sheet --json --split-tags -o build/ art/*.aseprite` turns a folder of art into sheets for your game, in a build script or CI.
 
@@ -192,7 +192,7 @@
 - **Live preview in a running game:** with the Godot add-on (one button installs it), the game you're running swaps in your art a moment after each stroke: no saving, no restart, the animation keeps playing.
 
 <p align="center">
-    <img src="docs/manual/images/live-game.png" alt="A Godot game running: the bouncing ball as synced (red), then, still running, a moment after it was recoloured blue in Pixel Forge." width="700">
+    <img src="docs/manual/images/live-game.gif" alt="A Godot game running: the red ball bounces, then turns blue mid-bounce when it's recoloured in Pixel Forge, and the game keeps running." width="480">
 </p>
 
 ```diff
@@ -230,13 +230,13 @@
 - **Tweening:** fill the frames between two keys with the art moving and fading, with linear or eased timing.
 
 <p align="center">
-    <img src="docs/manual/images/tween.png" alt="A kite tweened across seven frames with ease in-out, shown with onion skin." width="700">
+    <img src="docs/manual/images/tween.gif" alt="A kite tweened across seven frames with ease in-out, played back and forth with onion skin: it speeds up and slows down, its shadow sliding along the ground." width="700">
 </p>
 
 - **Playback** of any tag at real speed, a floating **preview window** that plays while you draw, and **onion skin** of the previous and next frames.
 
 <p align="center">
-    <img src="docs/manual/images/animation.png" alt="A bouncing ball in the timeline: Ground and Ball layers, six frames, the ground linked through every frame, and Fall, Land and Rise tags." width="700">
+    <img src="docs/manual/images/animation.gif" alt="A bouncing ball played through its six frames: the canvas shows each frame with onion skin, and the timeline highlights the frame under the Fall, Land and Rise tags." width="700">
 </p>
 
 ### ↩️ Undo and export
@@ -443,6 +443,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M26 | Live preview in a running game: a live link and a Godot add-on that swaps in the art as you draw | ✅ Done |
 | M27 | Reduce colours (median cut + k-means) and colour variants: named swaps saved with the sprite and exported beside it | ✅ Done |
 | M28 | Speed pass: a frame-by-frame speed report, parallel compositing and exports, copy-on-write undo snapshots, background autosave, partial redraw on undo | ✅ Done |
+| M29 | Real Aseprite files: 39 files from open-source projects in the tests, checked against Aseprite's renders; Aseprite tilemap layers open and save as tilemaps; animated GIFs in the manual | ✅ Done |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different
@@ -470,7 +471,7 @@ CI runs all three on every push and pull request. The release workflow builds an
 | `trunk serve` | Run the [browser build](docs/manual/18-in-the-browser.md#build-it-yourself) at http://localhost:8094 (needs `rustup target add wasm32-unknown-unknown` and [trunk](https://trunkrs.dev)) |
 | `PF_DEMO=1 cargo run` | Open the demo potion sprite instead of a blank canvas |
 | `PF_SCENE=mirror cargo run` | Open one of the manual's screenshot scenes ([list](src/devshot.rs)) |
-| `./scripts/screenshots.sh` | Re-render every screenshot in [`docs/manual/images`](docs/manual/images). With `xvfb` installed it renders into a virtual display, so it works with the screen locked. |
+| `./scripts/screenshots.sh` | Re-render every screenshot in [`docs/manual/images`](docs/manual/images), and record the animated GIFs (scenes listed in `RECORDINGS` in `src/devshot.rs`; with `PF_GODOT=/path/to/godot`, the running-game clip too). With `xvfb` installed it renders into a virtual display, so it works with the screen locked. |
 | `pixel-forge --export --as sheet --json -o build/ art/*.aseprite` | Batch export without a window ([options](docs/manual/11-exporting.md#batch-export-from-the-command-line)) |
 | `pixel-forge --sync art/*.pxf` | Export each project to its [game-sync targets](docs/manual/17-git-and-game-engines.md#sync-to-game) |
 | `pixel-forge --layout text art/*.pxf` | Rewrite projects as [text](docs/manual/17-git-and-game-engines.md#text-projects) (or `packed`) |

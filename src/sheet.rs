@@ -120,10 +120,9 @@ fn trimmed(px: &[Rgba], w: u32, h: u32) -> (u32, u32, u32, u32) {
 pub fn plan(doc: &Document, frames: &[usize], o: &SheetOptions) -> Plan {
     let s = o.scale.max(1);
     let (fw, fh) = (doc.width * s, doc.height * s);
-    let pixels: Vec<Vec<Rgba>> = frames
-        .iter()
-        .map(|&f| scaled(&doc.composite(f), doc.width, doc.height, s))
-        .collect();
+    let pixels: Vec<Vec<Rgba>> = crate::parallel::map(frames, |f| {
+        scaled(&doc.composite(f), doc.width, doc.height, s)
+    });
     let srcs: Vec<(u32, u32, u32, u32)> = pixels
         .iter()
         .map(|p| {
@@ -381,10 +380,7 @@ pub fn sheet_files(
         let n = doc.normals_as_art();
         let s = o.scale.max(1);
         let mut p = plan.clone();
-        p.pixels = frames
-            .iter()
-            .map(|&f| scaled(&n.composite(f), n.width, n.height, s))
-            .collect();
+        p.pixels = crate::parallel::map(frames, |f| scaled(&n.composite(f), n.width, n.height, s));
         let (w, h, rgba) = render(&p, o);
         Some(crate::io::encode_png(&rgba, w, h)?)
     } else {

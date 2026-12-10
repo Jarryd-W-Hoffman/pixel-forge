@@ -267,6 +267,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     if app.damage.is_some() && app.view_needs_full_redraw() {
         app.dirty = true;
     }
+    // most of the canvas changed (a fill, say): drawing it all is quicker
+    if let Some([x0, y0, x1, y1]) = app.damage {
+        let area = (x1 - x0 + 1) as u64 * (y1 - y0 + 1) as u64;
+        if area * 2 > w as u64 * h as u64 {
+            app.dirty = true;
+        }
+    }
     if app.dirty || app.texture.is_none() {
         app.ref_texture = app.doc.reference_image(app.frame).map(|px| {
             let bytes: Vec<u8> = px.iter().flatten().copied().collect();

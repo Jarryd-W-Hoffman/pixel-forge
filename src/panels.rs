@@ -45,7 +45,7 @@ impl App {
     /// Keep `image_filled` in step: rebuild it after structural changes,
     /// and refresh the current cel (the only one strokes touch).
     fn refresh_filled(&mut self) {
-        let filled = |img: &Vec<[u8; 4]>| img.iter().any(|p| p[3] > 0);
+        let filled = |img: &crate::document::Image| img.iter().any(|p| p[3] > 0);
         if self.image_filled.len() != self.doc.images.len() {
             self.image_filled = self.doc.images.iter().map(filled).collect();
         } else {

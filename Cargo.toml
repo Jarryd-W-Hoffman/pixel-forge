@@ -9,7 +9,7 @@ license = "MIT"
 [dependencies]
 base64 = "0.23.1"
 eframe = { version = "0.38.0", default-features = false, features = ["clipboard", "default_fonts", "glow", "wayland", "x11"] }
-flate2 = "1.1.11"
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 gif = "0.14.2"
 image = { version = "0.25.10", default-features = false, features = ["png", "gif", "webp"] }
 png = "0.18"

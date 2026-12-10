@@ -627,7 +627,7 @@ mod tests {
 
         // the ball, recoloured in Pixel Forge
         for image in &mut doc.images {
-            for p in image.iter_mut() {
+            for p in crate::document::Image::make_mut(image).iter_mut() {
                 *p = match *p {
                     [0xe0, 0x54, 0x3a, a] => [0x3a, 0x8c, 0xe0, a],
                     [0xff, 0xb0, 0xa0, a] => [0xb8, 0xe0, 0xff, a],

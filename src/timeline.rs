@@ -29,10 +29,13 @@ impl App {
         }
         let before = Box::new(self.doc.clone());
         change(&mut self.doc);
-        self.history.push(Edit::Document {
-            before,
-            after: Box::new(self.doc.clone()),
-        });
+        self.history.push(
+            Edit::Document {
+                before,
+                after: Box::new(self.doc.clone()),
+            },
+            &self.doc,
+        );
         self.after_structural_change();
         self.mark_modified();
     }

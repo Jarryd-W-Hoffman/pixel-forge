@@ -337,7 +337,13 @@ impl Document {
                 let Some((k, o)) = *cell else { continue };
                 if let Some((_, px)) = changed.iter().find(|(j, _)| *j == k) {
                     let c = (n as u32 % cols, n as u32 / cols);
-                    ts.write_cell(&mut self.images[img], w, h, c, &ts.orient(px, o));
+                    ts.write_cell(
+                        crate::document::Image::make_mut(&mut self.images[img]),
+                        w,
+                        h,
+                        c,
+                        &ts.orient(px, o),
+                    );
                 }
             }
         }

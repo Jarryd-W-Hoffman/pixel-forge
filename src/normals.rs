@@ -256,7 +256,7 @@ impl Document {
         for l in shown {
             let cel = self.cel(frame, l);
             let a = mul(self.layers[l].opacity, cel.opacity);
-            for (dst, src) in out.iter_mut().zip(&self.images[cel.image]) {
+            for (dst, src) in out.iter_mut().zip(self.images[cel.image].iter()) {
                 *dst = blend(*dst, *src, a);
             }
         }

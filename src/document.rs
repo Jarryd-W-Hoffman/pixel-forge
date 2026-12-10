@@ -5,6 +5,11 @@
 //! **Tags** name ranges of frames and say how they loop.
 
 pub type Rgba = [u8; 4];
+
+/// One image's pixels. Copies of a document (undo snapshots, autosaves)
+/// share them until one side changes them, so copying a big document is
+/// cheap and the history only pays for images that changed.
+pub type Image = std::sync::Arc<Vec<Rgba>>;
 pub const TRANSPARENT: Rgba = [0, 0, 0, 0];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -129,7 +134,7 @@ pub struct Document {
     pub layers: Vec<LayerInfo>,
     pub frames: Vec<Frame>,
     /// Pixel images that cels point at; several cels may share one.
-    pub images: Vec<Vec<Rgba>>,
+    pub images: Vec<Image>,
     pub tags: Vec<Tag>,
     /// The document's palette (saved with it; palette changes undo).
     pub palette: Vec<Rgba>,
@@ -196,13 +201,14 @@ impl Document {
     }
 
     /// The cel's pixels. Writing here changes every cel linked to it.
+    /// A cel's pixels to change (copied first if a snapshot shares them).
     pub fn buffer_mut(&mut self, frame: usize, layer: usize) -> &mut Vec<Rgba> {
         let i = self.cel(frame, layer).image;
-        &mut self.images[i]
+        Image::make_mut(&mut self.images[i])
     }
 
     pub(crate) fn new_image(&mut self, pixels: Vec<Rgba>) -> Cel {
-        self.images.push(pixels);
+        self.images.push(Image::new(pixels));
         Cel {
             image: self.images.len() - 1,
             opacity: 255,
@@ -298,8 +304,8 @@ impl Document {
                 None => {
                     let a = mul(opacity, up.opacity);
                     let mode = self.layers[at].blend;
-                    let mut out = self.images[lo.image].clone();
-                    for (dst, src) in out.iter_mut().zip(&self.images[up.image]) {
+                    let mut out = self.images[lo.image].to_vec();
+                    for (dst, src) in out.iter_mut().zip(self.images[up.image].iter()) {
                         *dst = crate::blend::blend_with(*dst, *src, a, mode);
                     }
                     let i = self.new_image(out).image;
@@ -337,7 +343,9 @@ impl Document {
     pub fn duplicate_frame(&mut self, at: usize) {
         let mut f = self.frames[at].clone();
         for c in &mut f.cels {
-            c.image = self.new_image(self.images[c.image].clone()).image;
+            // the same pixels, shared until one of them changes
+            self.images.push(self.images[c.image].clone());
+            c.image = self.images.len() - 1;
         }
         self.frames.insert(at + 1, f);
         self.tags_insert(at + 1);
@@ -385,11 +393,6 @@ impl Document {
             .rposition(|t| t.from <= frame && frame <= t.to)
     }
 
-    /// Approximate memory used by the pixel data, in bytes.
-    pub fn byte_size(&self) -> usize {
-        self.len() * 4 * self.images.len()
-    }
-
     /// Change the canvas size, keeping pixels in place relative to
     /// `anchor` (0 = left/top, 1 = centre, 2 = right/bottom). Growing adds
     /// transparency; shrinking crops.
@@ -411,7 +414,7 @@ impl Document {
                     }
                 }
             }
-            *buf = out;
+            *buf = out.into();
         }
         self.width = width;
         self.height = height;
@@ -424,17 +427,26 @@ impl Document {
     /// The composite colour of one pixel (index `i`) of `frame`: the same
     /// as `composite(frame)[i]`, without building the whole image.
     pub fn composite_at(&self, frame: usize, i: usize) -> Rgba {
-        if !self.plain_layers() {
-            return self.pixel(frame, i, 0, self.layers.len(), &self.ends());
-        }
-        let mut out = TRANSPARENT;
-        for (info, cel) in self.layers.iter().zip(&self.frames[frame].cels) {
-            let a = mul(info.opacity, cel.opacity);
-            if info.visible && !info.reference && !info.normal && a > 0 {
-                out = blend(out, self.images[cel.image][i], a);
+        self.compositor()(frame, i)
+    }
+
+    /// [`Self::composite_at`] for many pixels: the layer structure is
+    /// worked out once, not for every pixel.
+    pub fn compositor(&self) -> impl Fn(usize, usize) -> Rgba + Sync + '_ {
+        let ends = (!self.plain_layers()).then(|| self.ends());
+        move |frame, i| {
+            if let Some(ends) = &ends {
+                return self.pixel(frame, i, 0, self.layers.len(), ends);
             }
+            let mut out = TRANSPARENT;
+            for (info, cel) in self.layers.iter().zip(&self.frames[frame].cels) {
+                let a = mul(info.opacity, cel.opacity);
+                if info.visible && !info.reference && !info.normal && a > 0 {
+                    out = blend(out, self.images[cel.image][i], a);
+                }
+            }
+            out
         }
-        out
     }
 
     /// Composite visible layers of `frame` bottom-to-top (layer 0 is bottom),
@@ -443,20 +455,30 @@ impl Document {
         if !self.plain_layers() {
             let ends = self.ends();
             let n = self.layers.len();
-            return (0..self.len())
-                .map(|i| self.pixel(frame, i, 0, n, &ends))
-                .collect();
+            let mut out = vec![TRANSPARENT; self.len()];
+            crate::parallel::fill(&mut out, |start, piece| {
+                for (k, p) in piece.iter_mut().enumerate() {
+                    *p = self.pixel(frame, start + k, 0, n, &ends);
+                }
+            });
+            return out;
         }
+        let shown: Vec<(&[Rgba], u8)> = self
+            .layers
+            .iter()
+            .zip(&self.frames[frame].cels)
+            .map(|(info, cel)| (info, cel, mul(info.opacity, cel.opacity)))
+            .filter(|(info, _, a)| info.visible && !info.reference && !info.normal && *a > 0)
+            .map(|(_, cel, a)| (self.images[cel.image].as_slice(), a))
+            .collect();
         let mut out = vec![TRANSPARENT; self.len()];
-        for (info, cel) in self.layers.iter().zip(&self.frames[frame].cels) {
-            let a = mul(info.opacity, cel.opacity);
-            if !info.visible || info.reference || info.normal || a == 0 {
-                continue;
+        crate::parallel::fill(&mut out, |start, piece| {
+            for (img, a) in &shown {
+                for (dst, src) in piece.iter_mut().zip(&img[start..]) {
+                    *dst = blend(*dst, *src, *a);
+                }
             }
-            for (dst, src) in out.iter_mut().zip(&self.images[cel.image]) {
-                *dst = blend(*dst, *src, a);
-            }
-        }
+        });
         out
     }
 }
@@ -566,13 +588,20 @@ mod tests {
         d.duplicate_frame(0);
         assert_eq!(d.frames.len(), 2);
         assert_eq!(d.buffer(1, 0)[0], [1, 1, 1, 255]);
+        // the copy shares its pixels until one of them is painted
+        d.buffer_mut(1, 0)[0] = [2, 2, 2, 255];
+        assert_eq!(
+            d.buffer(0, 0)[0],
+            [1, 1, 1, 255],
+            "the original is untouched"
+        );
         d.add_frame(2);
         assert_eq!(d.frames[2].delay_ms, 80, "timed like the previous frame");
         assert!(d.buffer(2, 0).iter().all(|p| *p == TRANSPARENT));
         assert_eq!(d.frames[2].cels.len(), d.layers.len());
         d.remove_frame(0);
         assert_eq!(d.frames.len(), 2);
-        assert_eq!(d.byte_size(), 2 * 2 * 4 * 2);
+        assert_eq!(d.images.len(), 2);
     }
 
     #[test]

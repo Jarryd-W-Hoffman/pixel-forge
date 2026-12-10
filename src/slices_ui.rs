@@ -102,11 +102,14 @@ impl App {
     /// Put a slice change on the undo history (if anything changed).
     fn record_slices(&mut self, before: Vec<Slice>, merge: Option<usize>) {
         if before != self.doc.slices {
-            self.history.push(Edit::Slices {
-                before,
-                after: self.doc.slices.clone(),
-                merge,
-            });
+            self.history.push(
+                Edit::Slices {
+                    before,
+                    after: self.doc.slices.clone(),
+                    merge,
+                },
+                &self.doc,
+            );
             self.mark_modified();
         }
     }
@@ -436,11 +439,14 @@ mod tests {
         for w in 5..8 {
             let before = a.doc.slices.clone();
             a.doc.slices[0].bounds.w = w;
-            a.history.push(Edit::Slices {
-                before,
-                after: a.doc.slices.clone(),
-                merge: Some(0),
-            });
+            a.history.push(
+                Edit::Slices {
+                    before,
+                    after: a.doc.slices.clone(),
+                    merge: Some(0),
+                },
+                &a.doc,
+            );
         }
         assert!(a.history.undo(&mut a.doc));
         assert_eq!(a.doc.slices[0].bounds.w, 4, "the three edits undo together");

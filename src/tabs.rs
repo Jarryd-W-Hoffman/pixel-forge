@@ -16,7 +16,6 @@ use crate::document::Document;
 use crate::files::Pending;
 use crate::history::History;
 use crate::selection::Sel;
-use crate::settings;
 
 /// A tab you aren't working in right now.
 pub struct Tab {
@@ -153,7 +152,7 @@ impl App {
             && !self.modified
             && self.doc.frames.len() == 1
             && self.doc.layers.len() == 1
-            && self.doc.images.iter().flatten().all(|p| p[3] == 0)
+            && self.doc.images.iter().all(|i| i.iter().all(|p| p[3] == 0))
     }
 
     /// Show `doc` in a new tab (or in this one, if it's blank).
@@ -209,7 +208,7 @@ impl App {
     /// leaves an empty canvas of the same size behind.
     pub fn close_tab_now(&mut self) {
         if let Some(st) = &self.storage {
-            settings::clear_autosave(st, &slot(self.tab_id));
+            self.autosaver.clear(st, slot(self.tab_id));
         }
         if self.tabs.len() == 1 {
             let mut doc = Document::new(self.doc.width, self.doc.height);
@@ -234,13 +233,9 @@ impl App {
             return;
         }
         if let Some(st) = &self.storage {
-            let slot = slot(self.tab_id);
-            if let Err(e) = settings::write_autosave(st, &slot, &self.doc, self.path.as_deref()) {
-                self.notify(crate::i18n::trf(
-                    "Autosave failed: {error}",
-                    &[("error", &e)],
-                ));
-            }
+            // written on the autosave thread: only the copy happens here
+            self.autosaver
+                .write(st, slot(self.tab_id), self.doc.clone(), self.path.clone());
         }
         self.autosaved_revision = self.revision;
         self.dirty_since = None;
@@ -414,16 +409,18 @@ mod tests {
 
     #[test]
     fn tab_autosaves_are_separate() {
-        let st = settings::temp_storage("tab-autosave");
+        let st = crate::settings::temp_storage("tab-autosave");
         let mut a = App::with_document(Document::new(4, 4));
         a.storage = Some(st.clone());
         scribble(&mut a, (0, 0));
         a.open_tab(Document::new(8, 8), None, "b".into()); // autosaves tab 1
         scribble(&mut a, (0, 0));
         a.switch_tab(0); // autosaves tab 2
-        assert_eq!(settings::read_autosaves(&st).len(), 2);
+        a.autosaver.flush(); // (they're written on a thread of their own)
+        assert_eq!(crate::settings::read_autosaves(&st).len(), 2);
         a.close_tab_now(); // discards tab 1's work and its autosave
-        let left = settings::read_autosaves(&st);
+        a.autosaver.flush();
+        let left = crate::settings::read_autosaves(&st);
         assert_eq!(left.len(), 1);
         assert_eq!(left[0].doc.width, 8);
     }

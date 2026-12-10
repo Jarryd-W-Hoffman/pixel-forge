@@ -301,8 +301,12 @@ pub fn adjust_document(
             let new: Vec<Rgba> = old.iter().map(|&c| f(c)).collect();
             // only pixels painted with a palette colour change (remap
             // would snap the rest)
-            for img in doc.images.iter_mut() {
-                for px in img.iter_mut() {
+            for img in doc
+                .images
+                .iter_mut()
+                .filter(|i| i.iter().any(|p| old.contains(p)))
+            {
+                for px in crate::document::Image::make_mut(img).iter_mut() {
                     if let Some(i) = old.iter().position(|c| c == px) {
                         *px = new[i];
                     }
@@ -320,7 +324,10 @@ pub fn adjust_document(
             };
             let snap = doc.indexed.then(|| doc.palette.clone());
             for i in images {
-                for (p, px) in doc.images[i].iter_mut().enumerate() {
+                for (p, px) in crate::document::Image::make_mut(&mut doc.images[i])
+                    .iter_mut()
+                    .enumerate()
+                {
                     if inside.is_some_and(|ok| !ok(p)) {
                         continue;
                     }

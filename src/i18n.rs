@@ -184,7 +184,9 @@ mod tests {
             de.keys().map(|k| format!("{k:?}")).collect();
         let mut missing = Vec::new();
         for e in std::fs::read_dir("src").unwrap().flatten() {
-            let text = std::fs::read_to_string(e.path()).unwrap_or_default();
+            let text = std::fs::read_to_string(e.path())
+                .unwrap_or_default()
+                .replace("\r\n", "\n");
             // not the tests' own text
             let text = text
                 .split("#[cfg(test)]\nmod tests")
@@ -296,7 +298,11 @@ mod tests {
         let source: String = std::fs::read_dir("src")
             .unwrap()
             .flatten()
-            .map(|e| std::fs::read_to_string(e.path()).unwrap_or_default())
+            .map(|e| {
+                std::fs::read_to_string(e.path())
+                    .unwrap_or_default()
+                    .replace("\r\n", "\n")
+            })
             .collect();
         // join strings continued over lines with a trailing backslash
         let source = source

@@ -382,10 +382,11 @@ fn export_ui(
     }
     ui.horizontal(|ui| {
         ui.label(tr("Scale"));
-        for s in [1, 2, 4, 8, 16] {
+        for s in [1, 2, 3, 4, 6, 8, 16] {
             ui.selectable_value(&mut sheet.scale, s, format!("{s}×"));
         }
     });
+    crate::app::smooth_checkbox(ui, &mut app.export_smooth);
     let (fw, fh) = (app.doc.width * sheet.scale, app.doc.height * sheet.scale);
     ui.add_space(4.0);
     if kind.plays() {

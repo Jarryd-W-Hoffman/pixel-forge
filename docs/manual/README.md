@@ -18,7 +18,7 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | ⬚ | [Selections, transforms and the clipboard](08-selections.md) | Rectangle, lasso and magic wand, add and subtract, moving, RotSprite rotate and scale, outline, cut/copy/paste |
 | 🎞️ | [Layers and animation](09-layers-and-animation.md) | The timeline, layers, groups, blend modes, frames, cels and links, moving cels, tweening, tags and repeats, playback, the preview window, onion skin |
 | ↩️ | [Undo and redo](10-undo.md) | What counts as a step, the history panel, and how history stores changes |
-| 📤 | [Exporting](11-exporting.md) | PNGs at 1× to 16×, animated GIF, PNG and WebP, sprite sheets (trimmed, padded, packed), batch export from the command line |
+| 📤 | [Exporting](11-exporting.md) | PNGs at 1× to 16× (optionally smoothed with Scale2x/3x), animated GIF, PNG and WebP, sprite sheets (trimmed, padded, packed), batch export from the command line |
 | ⌨️ | [Keyboard shortcuts](12-shortcuts.md) | Every key, on one page |
 | 🔁 | [Importing from other tools](13-importing.md) | Aseprite files, animated GIFs, sprite sheets by grid or JSON |
 | ⚙️ | [Preferences, shortcuts and pen pressure](14-preferences.md) | Autosave, undo memory, grid, checkerboard, mouse wheel, themes, language, layout, rebinding any shortcut, pen pressure |

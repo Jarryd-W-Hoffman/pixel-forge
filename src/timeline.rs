@@ -444,7 +444,7 @@ impl App {
     pub fn export_animation(
         &mut self,
         kind: io::ExportKind,
-        sheet: crate::sheet::SheetOptions,
+        mut sheet: crate::sheet::SheetOptions,
         tag: Option<usize>,
         json: bool,
         variant: Option<usize>,
@@ -462,6 +462,8 @@ impl App {
             ),
             None => (self.doc.clone(), tag_name),
         };
+        let (doc, rest) = crate::upscale::prepare(&doc, sheet.scale, self.export_smooth);
+        sheet.scale = rest;
         let suffix = match kind {
             io::ExportKind::Sheet => format!("{tag_name}-sheet"),
             io::ExportKind::Apng => format!("{tag_name}-anim"),

@@ -251,7 +251,12 @@
 ### ↩️ Undo and export
 
 - **Undo everything:** every stroke, shape, fill, move, flip, resize, and layer, frame, cel or tag change is one step. The last 200 steps are kept, up to 256 MB.
-- **PNG export** at 1×, 2×, 4×, 8× or 16×, scaled with hard pixel edges and keeping transparency.
+- **PNG export** at 1× to 16×, scaled with hard pixel edges and keeping transparency.
+- **Smooth upscaling** with Scale2x/Scale3x for any export (and `--smooth`): diagonal steps rounded off, using only the colours already in the art.
+
+<p align="center">
+    <img src="docs/manual/images/upscale.png" alt="The same gem exported at 6×: blocky on the left, rounded with Smooth on the right." width="528">
+</p>
 - **Animated GIF, PNG and WebP** export of any tag, in its loop direction, with each frame's timing. APNG and WebP keep full colour and soft transparency.
 - **Sprite sheets** in a grid or packed tightly, trimmed, padded and extruded, with **JSON in Aseprite's format**, so existing importers for Godot, Unity, GameMaker and Phaser read the frames, durations, tags and slices.
 - **Slices:** named regions with 9-slice centres for stretchy UI and pivots for placing sprites, in the JSON and exported as their own PNGs.
@@ -341,6 +346,7 @@ flowchart TD
     import --> io["io.rs<br/>.pxf, PNG import/export,<br/>GIF, APNG, WebP"]
     files --> asewrite["ase_write.rs<br/>Aseprite writer"]
     io --> sheet["sheet.rs<br/>sheet layout: trim, pack,<br/>padding, Aseprite JSON"]
+    io --> upscale["upscale.rs<br/>Scale2x/Scale3x<br/>smooth export"]
     main --> cli["cli.rs<br/>--export batch export,<br/>--script, --sync, --layout"]
     files --> sync["sync.rs + sync_ui.rs<br/>export on save, Godot SpriteFrames,<br/>Unity importer"]
     sync --> live["live.rs + live_ui.rs<br/>live link to running games<br/>(Godot add-on)"]
@@ -455,6 +461,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M28 | Speed pass: a frame-by-frame speed report, parallel compositing and exports, copy-on-write undo snapshots, background autosave, partial redraw on undo | ✅ Done |
 | M29 | Real Aseprite files: 39 files from open-source projects in the tests, checked against Aseprite's renders; Aseprite tilemap layers open and save as tilemaps; animated GIFs in the manual | ✅ Done |
 | v1.0 | Release: every test runs on Linux, Windows and macOS before publishing; version 1.0.0 | ✅ Done |
+| M30 | Drawing extras: Text tool (pixel fonts, .bdf/.ttf/.otf), Dither ink, radial and kaleidoscope symmetry, isometric grid and 2:1 lines, smooth Scale2x/3x export | 🚧 In progress |
+| M31 | Live collaboration: two people editing one document over the network | ⏳ Planned |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

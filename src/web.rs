@@ -128,8 +128,11 @@ impl App {
 
     pub fn web_export_png(&mut self, scale: u32) {
         let name = format!("{}.png", self.name);
-        let result =
-            io::png_bytes(&self.doc, self.frame, scale).and_then(|b| platform::download(&name, &b));
+        let result = {
+            let (doc, rest) = crate::upscale::prepare(&self.doc, scale, self.export_smooth);
+            io::png_bytes(&doc, self.frame, rest)
+        }
+        .and_then(|b| platform::download(&name, &b));
         self.report_download(&name, result);
     }
 

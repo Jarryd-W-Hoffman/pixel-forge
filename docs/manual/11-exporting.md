@@ -4,7 +4,7 @@ Export your image as a PNG, at its real size or scaled up with hard pixel edges 
 
 ## Export a PNG
 
-1. Choose **File → Export PNG (this frame)**, then a scale: **1×**, **2×**, **4×**, **8×** or **16×**.
+1. Choose **File → Export PNG (this frame)**, then a scale: **1×**, **2×**, **3×**, **4×**, **6×**, **8×** or **16×**. Tick **Smooth** at the top of the menu first to [round off the steps](#smooth-upscaling).
 2. Pick a folder and file name in the save dialog (it suggests the project's name).
 3. The status bar confirms where the file went, or says what went wrong.
 
@@ -36,6 +36,45 @@ upscale(pixels, w, h, s):
 ```
 
 If there's a floating selection, it's committed before the export so the file matches the canvas.
+
+## Smooth upscaling
+
+Repeating pixels keeps every staircase: a circle scaled 8× is still a blocky circle, just bigger. Tick **Smooth (Scale2x/3x)** (in the Export PNG and Export slices menus and the Export animation dialog, or `--smooth` on the command line) and the scale-up rounds off diagonal steps instead, the way emulators smooth old games.
+
+![The same 16×16 gem exported at 6×: on the left by repeating pixels, blocky; on the right with Smooth, the outline is round and the diagonal facet runs cleanly.](images/upscale.png)
+
+It uses **Scale2x** and **Scale3x** (EPX / AdvMAME), which have two things going for pixel art:
+
+- **No new colours.** Every pixel of the result is a colour from the original, so the palette and the hard edges stay exactly as drawn. (hqx and xBR blend colours, which turns crisp art soft and breaks a limited palette.)
+- **It's predictable.** Each pixel looks only at its neighbours, so the same art always comes out the same.
+
+Scale2x doubles and Scale3x triples, so the scale is split into its 2s and 3s: 6× is Scale3x then Scale2x, 8× is Scale2x three times. Anything else in the scale is done by repeating pixels afterwards: 10× is Scale2x, then 5× repeated. 5× and 7× have no 2 or 3 in them, so they aren't smoothed at all.
+
+```text
+scale3x, for each pixel E with neighbours      A B C
+                                               D E F
+                                               G H I
+    if B ≠ H and D ≠ F:                       # E isn't on a straight edge
+        top-left     = D if D = B else E
+        top          = B if (D = B and E ≠ C) or (B = F and E ≠ A) else E
+        top-right    = F if B = F else E
+        left         = D if (D = B and E ≠ G) or (D = H and E ≠ A) else E
+        right        = F if (B = F and E ≠ I) or (H = F and E ≠ C) else E
+        bottom-left  = D if D = H else E
+        bottom       = H if (D = H and E ≠ I) or (H = F and E ≠ G) else E
+        bottom-right = F if H = F else E
+    else: all nine are E
+    off the canvas, a neighbour counts as E itself (edges are left alone)
+```
+
+```mermaid
+flowchart LR
+    D["document"] -->|"each frame,<br/>layers combined"| C["W×H"]
+    C -->|"Scale3x for each 3,<br/>Scale2x for each 2"| S["smoothed"]
+    S -->|"repeat pixels by<br/>what's left"| F["export as usual:<br/>PNG, GIF, sheet, slices"]
+```
+
+Each frame is smoothed on its own, and slices, tags and timing are kept (slices scale with it). Smoothing works best on clean outlines and flat colours; dithering and anti-aliased edges have fewer clean diagonals to find. A sheet's normal map isn't smoothed, so it's left out when Smooth is on.
 
 ## Export an animation
 
@@ -209,6 +248,7 @@ pixel-forge --export --frame 3 --scale 8 hero.pxf
 | `--as png\|gif\|apng\|webp\|sheet\|aseprite` | What to write. Without it, it follows `-o`'s extension (`.gif`, `.webp`, `.apng`, `.aseprite`), else a PNG of one frame; any sheet option makes it a sheet. `aseprite` converts the whole file |
 | `-o`, `--out PATH` | A file name (one input) or a folder (created if needed). Without it, output goes beside each input |
 | `--scale N` | 1 to 16 |
+| `--smooth` | Scale up with Scale2x/Scale3x, [rounding off diagonals](#smooth-upscaling) |
 | `--tag NAME` | Only that tag's frames (the name is matched ignoring case) |
 | `--variant NAME` | A [colour variant](07-colour.md#colour-variants) instead of the original (its name ignoring case, or as in file names); files are named `FILE_VARIANT` |
 | `--split-tags` | One file per tag, named `FILE-TAG`, e.g. `hero-run-fast-sheet.png` |

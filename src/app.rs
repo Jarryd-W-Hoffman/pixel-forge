@@ -144,6 +144,8 @@ pub struct App {
     pub tiled: canvas::Tiled,
     pub show_grid: bool,
     pub export_scale: u32,
+    /// Export scaled up with Scale2x/Scale3x instead of repeating pixels.
+    pub export_smooth: bool,
     /// Export animation's last choices, for next time.
     pub export_kind: crate::io::ExportKind,
     pub export_sheet: crate::sheet::SheetOptions,
@@ -294,6 +296,7 @@ impl App {
             tiled: canvas::Tiled::Off,
             show_grid: true,
             export_scale: 8,
+            export_smooth: false,
             export_kind: Default::default(),
             export_sheet: Default::default(),
             onion: true,
@@ -430,7 +433,8 @@ impl App {
         else {
             return;
         };
-        match io::export_png(&self.doc, self.frame, scale, &path) {
+        let (doc, rest) = crate::upscale::prepare(&self.doc, scale, self.export_smooth);
+        match io::export_png(&doc, self.frame, rest, &path) {
             Ok(()) => self.notify(crate::i18n::trf(
                 "Exported {file}",
                 &[("file", &path.display())],
@@ -682,7 +686,8 @@ impl App {
                 }
                 ui.separator();
                 ui.menu_button(tr("Export PNG (this frame)"), |ui| {
-                    for s in [1, 2, 4, 8, 16] {
+                    smooth_checkbox(ui, &mut self.export_smooth);
+                    for s in [1, 2, 3, 4, 6, 8, 16] {
                         if ui.button(format!("{s}×")).clicked() {
                             self.export_png(s);
                         }
@@ -690,7 +695,8 @@ impl App {
                 });
                 if !self.doc.slices.is_empty() {
                     ui.menu_button(tr("Export slices (this frame)"), |ui| {
-                        for s in [1, 2, 4, 8, 16] {
+                        smooth_checkbox(ui, &mut self.export_smooth);
+                        for s in [1, 2, 3, 4, 6, 8, 16] {
                             if ui.button(format!("{s}×")).clicked() {
                                 self.export_slices(s);
                             }
@@ -1668,4 +1674,13 @@ impl eframe::App for App {
         self.script_editor_window(&ctx);
         self.show_dialogs(&ctx);
     }
+}
+
+/// "Smooth": export scaled up with Scale2x/Scale3x.
+pub fn smooth_checkbox(ui: &mut egui::Ui, smooth: &mut bool) {
+    ui.checkbox(smooth, tr("Smooth (Scale2x/3x)"))
+        .on_hover_text(tr(
+            "Round off diagonal steps when scaling up, using only the colours already there. \
+         Works on the 2s and 3s in the scale: 2×, 3×, 4×, 6×, 8×, 16×.",
+        ));
 }

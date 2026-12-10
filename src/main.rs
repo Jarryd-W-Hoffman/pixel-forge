@@ -73,6 +73,7 @@ mod timeline;
 mod tools;
 mod transform;
 mod tween;
+mod upscale;
 mod variants;
 mod variants_ui;
 mod web;

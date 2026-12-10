@@ -64,6 +64,8 @@ mod sync;
 mod sync_ui;
 mod tabs;
 mod terrain;
+mod text;
+mod text_ui;
 mod tilemap;
 mod tilemap_ui;
 mod timeline;

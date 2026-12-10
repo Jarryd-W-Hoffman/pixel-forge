@@ -30,6 +30,7 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | 📐 | [Drawing aids](20-drawing-aids.md) | Reference layers, a custom grid with snapping, rulers and guides, non-square pixels |
 | 💡 | [Normal maps and lighting](21-normal-maps-and-lighting.md) | Normal layers, generating and painting normal maps, the lighting preview, exporting `_n.png` |
 | ⚡ | [Speed on big canvases](22-speed.md) | What to expect on big canvases, partial redraws, using every core, undo that shares pixels, background autosave, measuring it yourself |
+| 🔤 | [Text](23-text.md) | The Text tool, the built-in pixel fonts, loading `.ttf`, `.otf` and `.bdf` fonts, size, spacing and alignment |
 
 ## Conventions
 

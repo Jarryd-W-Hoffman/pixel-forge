@@ -55,6 +55,11 @@
 - **Pixel perfect:** at 1 px, the pencil removes the doubled "L" corners that make hand-drawn curves look jagged.
 - **Two colours:** left click paints the primary colour, right click the secondary. Press <kbd>X</kbd> to swap them.
 - **Eyedropper:** pick a colour from the canvas, or hold <kbd>Alt</kbd> and click with any drawing tool.
+- **Text:** click and type, and the text appears as you type. Two pixel fonts are built in, or load any `.ttf`, `.otf` or `.bdf` font; every font is drawn with hard pixel edges. Size, letter and line spacing and alignment; the text floats until you put it down, as one undo step.
+
+<p align="center">
+    <img src="docs/manual/images/text.png" alt="The Text tool: the words Pixel Forge typed on a wooden sign in the built-in Plain 5×7 font, centred, with the Text box open beside the canvas." width="700">
+</p>
 
 <p align="center">
     <img src="docs/manual/images/pixel-perfect.png" alt="Two pencil curves: the top one drawn with pixel perfect off has doubled corner pixels; the bottom one drawn with it on is a clean staircase." width="700">
@@ -365,6 +370,7 @@ flowchart TD
     selection --> document
     history --> document
     app --> tools["tools.rs<br/>tool catalogue + options"]
+    edit --> textui["text_ui.rs + text.rs<br/>Text tool, pixel fonts,<br/>.bdf/.ttf/.otf, layout"]
     app --> colour["colour.rs<br/>palette edits, indexed mode,<br/>replace colour, gradients"]
     colour --> palette["palette.rs<br/>palette files, Lospec,<br/>nearest colour, Bayer"]
     edit --> colour
@@ -372,7 +378,7 @@ flowchart TD
     main --> appicon["appicon.rs<br/>app icon, --write-icons"]
 ```
 
-The design keeps **pure logic apart from the UI**. `raster`, `document`, `groups`, `blend`, `slices`, `sheet`, `ase_write`, `brushes`, `strokes`, `paths`, `adjust`, `ramp`, `aids`, `guides`, `references`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli`, `colour`, `transform` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
+The design keeps **pure logic apart from the UI**. `raster`, `document`, `groups`, `blend`, `slices`, `sheet`, `ase_write`, `brushes`, `strokes`, `paths`, `adjust`, `ramp`, `aids`, `text`, `guides`, `references`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli`, `colour`, `transform` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
 
 Each frame works like this:
 

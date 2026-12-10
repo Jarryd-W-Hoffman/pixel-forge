@@ -55,6 +55,8 @@ pub enum Purpose {
     Reference,
     /// A script to open in the script editor.
     ScriptEdit,
+    /// A font for the Text tool.
+    Font,
 }
 
 /// A file the person picked in the browser.

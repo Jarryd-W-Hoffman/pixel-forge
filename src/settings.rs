@@ -166,6 +166,9 @@ pub struct Settings {
     /// Plugins (by name) you've switched off.
     #[serde(default)]
     pub plugins_off: Vec<String>,
+    /// Font files loaded for the Text tool, read back next time.
+    #[serde(default)]
+    pub fonts: Vec<PathBuf>,
 }
 
 impl Settings {

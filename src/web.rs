@@ -49,6 +49,9 @@ impl App {
                     )),
                 },
                 Purpose::Reference => self.import_reference_bytes(&stem(&p.name), &p.bytes),
+                Purpose::Font => {
+                    self.add_font(&p.name, p.bytes);
+                }
                 Purpose::ScriptEdit => self.open_script_bytes(&p.name, p.bytes, None),
                 Purpose::Script => match String::from_utf8(p.bytes) {
                     Ok(text) => {

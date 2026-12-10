@@ -23,6 +23,7 @@ pub enum Tool {
     Lasso,
     Wand,
     Slice,
+    Text,
     Pan,
 }
 
@@ -31,7 +32,7 @@ pub const MAX_BRUSH: u32 = 32;
 
 /// The tool strip: one button per group, showing the group's last-used
 /// tool; right-click a button for the others.
-pub const GROUPS: [&[Tool]; 13] = [
+pub const GROUPS: [&[Tool]; 14] = [
     &[Tool::Pencil, Tool::Spray],
     &[Tool::Eraser],
     &[Tool::Fill],
@@ -44,11 +45,12 @@ pub const GROUPS: [&[Tool]; 13] = [
     &[Tool::Eyedropper],
     &[Tool::Select, Tool::Lasso, Tool::Wand],
     &[Tool::Slice],
+    &[Tool::Text],
     &[Tool::Pan],
 ];
 
 impl Tool {
-    pub const ALL: [Tool; 19] = [
+    pub const ALL: [Tool; 20] = [
         Tool::Pencil,
         Tool::Spray,
         Tool::Eraser,
@@ -67,6 +69,7 @@ impl Tool {
         Tool::Lasso,
         Tool::Wand,
         Tool::Slice,
+        Tool::Text,
         Tool::Pan,
     ];
 
@@ -90,6 +93,7 @@ impl Tool {
             Tool::Lasso => "Lasso",
             Tool::Wand => "Magic wand",
             Tool::Slice => "Slice",
+            Tool::Text => "Text",
             Tool::Pan => "Pan",
         })
     }
@@ -115,6 +119,7 @@ impl Tool {
             Tool::Lasso => (Key::Q, false),
             Tool::Wand => (Key::W, false),
             Tool::Slice => (Key::C, false),
+            Tool::Text => (Key::T, false),
             Tool::Pan => (Key::H, false),
         }
     }

@@ -332,6 +332,11 @@ impl App {
             self.press_slice(p);
             return;
         }
+        if tool == Tool::Text {
+            self.press_text(p);
+            self.gesture = Some(Gesture::Idle);
+            return;
+        }
         if tool == Tool::Eyedropper || (mods.alt && !(tool.selects() || tool == Tool::Pan)) {
             self.picking_secondary = secondary;
             if self.tile_mode() {
@@ -448,6 +453,7 @@ impl App {
             | Tool::Lasso
             | Tool::Wand
             | Tool::Slice
+            | Tool::Text
             | Tool::Pan => {
                 unreachable!()
             }

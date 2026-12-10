@@ -24,7 +24,8 @@ use crate::tools::{Mirror, Tool};
 pub const RECORDINGS: [&str; 3] = ["animation", "tween", "preview"];
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 69] = [
+pub const SCENES: [&str; 70] = [
+    "text",
     "workspace",
     "reduce-dialog",
     "variants-dialog",
@@ -475,6 +476,7 @@ pub fn scene(name: &str) -> App {
         "drawing-aids" => App::with_document(Document::new(48, 48)),
         "terrain" => App::with_document(Document::new(80, 56)),
         "tween" | "tween-dialog" => App::with_document(Document::new(64, 32)),
+        "text" => App::with_document(Document::new(64, 40)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
         | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "gradient"
@@ -500,6 +502,34 @@ pub fn scene(name: &str) -> App {
         _ => {}
     }
     match name {
+        "text" => {
+            // a sign: a wooden board, then text typed on it
+            let w = app.doc.width as i32;
+            let px = app.doc.buffer_mut(0, 0);
+            for y in 6..30 {
+                for x in 4..60 {
+                    let edge = y == 6 || y == 29 || x == 4 || x == 59;
+                    px[(y * w + x) as usize] = if edge { rgb(0x5a3a22) } else { rgb(0xb07a48) };
+                }
+            }
+            for y in 30..40 {
+                for x in [20, 21, 42, 43] {
+                    px[(y * w + x) as usize] = rgb(0x5a3a22);
+                }
+            }
+            app.add_layer();
+            app.doc.layers[1].name = "Text".into();
+            app.set_tool(Tool::Text);
+            app.name = "sign".into();
+            app.text.opts.align = crate::text::Align::Centre;
+            app.primary = rgb(0xfff4d6);
+            app.press_text((10, 9));
+            if let Some(d) = &mut app.text_draft {
+                d.text = "Pixel\nForge".into();
+                d.screen = Some(egui::pos2(812.0, 160.0));
+            }
+            app.reset_text();
+        }
         "zoomed-out" => {
             app.view.zoom = 4.0;
             app.view.fit_pending = false;

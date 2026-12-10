@@ -107,6 +107,10 @@ pub struct App {
     pub floating: Option<Floating>,
     /// A polygon or curve waiting for its next click.
     pub path_draft: Option<crate::paths::PathDraft>,
+    /// The Text tool's fonts and settings.
+    pub text: crate::text_ui::TextTool,
+    /// Text being typed with the Text tool.
+    pub text_draft: Option<crate::text_ui::TextDraft>,
     /// Noise for the spray and jumble.
     pub rng: u64,
     /// The tool each tool-strip button shows: its group's last used.
@@ -268,6 +272,8 @@ impl App {
             selection: None,
             floating: None,
             path_draft: None,
+            text: Default::default(),
+            text_draft: None,
             tile_orient: 0,
             terrain: None,
             rng: 0x9e37_79b9_7f4a_7c15,
@@ -1370,6 +1376,9 @@ impl App {
         if t == Tool::Slice {
             self.slice_panel(ui);
         }
+        if t == Tool::Text {
+            self.text_options(ui);
+        }
         if t == Tool::Eyedropper {
             ui.weak(tr(
                 "Left: primary, right: secondary.\nAlt+click with any tool.",
@@ -1569,6 +1578,7 @@ impl eframe::App for App {
         egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(self, ui));
         self.preview_window(&ctx);
         self.history_window(&ctx);
+        self.text_window(&ctx);
         self.script_editor_window(&ctx);
         self.show_dialogs(&ctx);
     }

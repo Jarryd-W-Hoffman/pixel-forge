@@ -1,0 +1,8 @@
+# The same line endings on every platform: the Godot add-on, scripts and
+# translations are built into the binary, and tests read the source.
+* text=auto eol=lf
+*.png binary
+*.gif binary
+*.aseprite binary
+*.ase binary
+*.pxf -text

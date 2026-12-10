@@ -444,6 +444,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M27 | Reduce colours (median cut + k-means) and colour variants: named swaps saved with the sprite and exported beside it | ✅ Done |
 | M28 | Speed pass: a frame-by-frame speed report, parallel compositing and exports, copy-on-write undo snapshots, background autosave, partial redraw on undo | ✅ Done |
 | M29 | Real Aseprite files: 39 files from open-source projects in the tests, checked against Aseprite's renders; Aseprite tilemap layers open and save as tilemaps; animated GIFs in the manual | ✅ Done |
+| v1.0 | Release: every test runs on Linux, Windows and macOS before publishing; version 1.0.0 | ✅ Done |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different
@@ -463,7 +464,7 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 
-CI runs all three on every push and pull request. The release workflow builds and smoke-tests Linux, Windows and macOS binaries.
+CI runs all three on every push and pull request. The release workflow builds Linux, Windows and macOS binaries, runs every test on each of them, and smoke-tests the result before anything is published.
 
 | Command | What it does |
 | --- | --- |

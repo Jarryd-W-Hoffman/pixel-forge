@@ -478,9 +478,10 @@ Pixel Forge is built in milestones, each a pull request:
 | M28 | Speed pass: a frame-by-frame speed report, parallel compositing and exports, copy-on-write undo snapshots, background autosave, partial redraw on undo | ✅ Done |
 | M29 | Real Aseprite files: 39 files from open-source projects in the tests, checked against Aseprite's renders; Aseprite tilemap layers open and save as tilemaps; animated GIFs in the manual | ✅ Done |
 | v1.0 | Release: every test runs on Linux, Windows and macOS before publishing; version 1.0.0 | ✅ Done |
-| M30 | Drawing extras: Text tool (pixel fonts, .bdf/.ttf/.otf), Dither ink, radial and kaleidoscope symmetry, isometric grid and 2:1 lines, smooth Scale2x/3x export | 🚧 In progress |
-| M31 | Live collaboration: host or join a session on the local network with a code; strokes, layers and pointers shared live | 🚧 In progress |
-| M32 | Collaboration follow, chat and presence; deeper onion skin, timing curves, loop selected frames; palette from image, colour-vision preview, palette check | 🚧 In progress |
+| M30 | Drawing extras: Text tool (pixel fonts, .bdf/.ttf/.otf), Dither ink, radial and kaleidoscope symmetry, isometric grid and 2:1 lines, smooth Scale2x/3x export | ✅ Done |
+| M31 | Live collaboration: host or join a session on the local network with a code; strokes, layers and pointers shared live | ✅ Done |
+| M32 | Collaboration follow, chat and presence; deeper onion skin, timing curves, loop selected frames; palette from image, colour-vision preview, palette check | ✅ Done |
+| v1.1 | Release: text, dither, symmetry and isometric aids, live collaboration, timing curves and palette tools; version 1.1.0 | ✅ Done |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

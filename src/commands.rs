@@ -598,6 +598,22 @@ fn items() -> Vec<Item> {
             None,
         ),
         (
+            "timeline.smear",
+            "Smear frame…",
+            "Timeline",
+            |a| a.frame + 1 < a.doc.frames.len(),
+            |a| a.open_smear(),
+            None,
+        ),
+        (
+            "timeline.lip-sync",
+            "Lip sync…",
+            "Timeline",
+            always,
+            |a| a.open_lip_sync(),
+            None,
+        ),
+        (
             "timeline.new-tag",
             "New tag",
             "Timeline",
@@ -1237,6 +1253,7 @@ impl App {
             colour: self.primary,
             place: crate::transform::OutlinePlace::Outside,
             shape: crate::transform::OutlineShape::Round,
+            frames: Default::default(),
         });
     }
 

@@ -286,6 +286,69 @@ all frames, when a tag repeats:
         else: play f
 ```
 
+## Animation helpers
+
+Three jobs that are slow by hand. Each is one undo step, in the timeline's right-click menu for a frame and in the [command palette](25-commands-and-focus.md).
+
+### Smear frames
+
+When something moves a long way in one frame, the eye loses it. Animators put a **smear** in between: the shape stretched along its path, or drawn several times along it (**multiples**). Right-click a frame and choose **Smear frame…** to add one between it and the next frame.
+
+![The Smear frame dialog over a ball that jumps from the left of the canvas to the right in one frame. The move is worked out as 35 px right; the preview shows the ball stretched into a long capsule across the middle of the way.](images/smear-dialog.png)
+
+- The **move** is worked out from where the art on the current layer sits in this frame and the next (the middle of its solid pixels). Change it if you like.
+- **Smear** stretches the art over the middle half of the move, with the leading edge on top. **Multiples** draws 2 to 5 copies evenly along it.
+- The new frame lasts half as long as the one before it. Other layers hold their pose: their cels are linked to this frame's.
+
+![The ball flying across: it rests on the left, a single smeared frame stretches it across the middle, it lands on the right, and on the way back three copies of it sit along the path.](images/smear.gif)
+
+```text
+centre(art) = the average position of its solid pixels
+move = centre(next frame) − centre(this frame)
+smear:     for t from 0.25 to 0.75, a step per pixel: paste the art moved by t × move
+multiples: for k in 1 .. copies:  paste the art moved by k / (copies + 1) × move
+# later pastes go on top, so the leading copy is in front
+```
+
+### Lip sync
+
+Type a line of dialogue and Pixel Forge adds the frames for a character to say it, picking a mouth shape for each sound.
+
+1. Draw the face on one frame, and each **mouth shape** on its own frame on a separate mouth layer. The shapes are the classic animators' set:
+
+   | Shape | For | Looks like |
+   | --- | --- | --- |
+   | **Rest** | pauses, the end | closed and relaxed |
+   | **A** | a, i | wide open |
+   | **E** | e, y | open, teeth showing |
+   | **O** | o | round |
+   | **U** | u, w, q, "oo" | small, pushed forward |
+   | **MBP** | m, b, p | lips pressed together |
+   | **FV** | f, v, "ph" | top teeth on the lower lip |
+   | **L** | l | tongue up behind the teeth |
+   | **Etc** | other consonants | slightly open |
+
+2. Tag each mouth frame with its shape's name (A, MBP, Rest…) and the dialog finds them. Or pick the frames in the dialog.
+3. Right-click a frame and choose **Lip sync…**. Type what the character says, and set the **Speed** (about 10 to 12 letters a second is ordinary speech) and the frame the **body** comes from.
+4. **Add frames**. They go after the last frame, tagged **Lip sync**, ready to play or export.
+
+![The Lip sync dialog over a face: the line "Hello! Welcome to Pixel Forge." at 10 letters a second, each mouth shape matched to the tagged frame 2 to 10, and the result: 27 frames, 3.4 s, starting Etc E L O Rest.](images/lip-sync-dialog.png)
+
+The new frames share cels rather than copying them: every layer is linked to the body frame's cel, and the mouth layer to the mouth shape's. Redraw a mouth shape, and every frame that uses it changes too. A shape you haven't drawn falls back to a close one (Etc, then Rest).
+
+![The face saying "Hello! Welcome to Pixel Forge.": the mouth opens, rounds, shows teeth and closes in time with the words.](images/lip-sync.gif)
+
+```text
+mouths(text):
+    for each letter, or pair like "oo", "ee", "th", "ph":
+        a, i → A    e, y → E    o → O    u, w, q, oo → U
+        m, b, p → MBP    f, v, ph → FV    l → L    other letters → Etc
+        space → Rest      . , ! ? ; : → Rest held for 3 letters
+    the same shape twice in a row: one frame, held longer
+    always end on Rest
+each frame lasts (letters it covers) × 1000 / speed ms
+```
+
 ## Play it back
 
 Choose what to play in **Loop**: **All frames** or one of your tags. With a range of frames selected, **Selected frames** loops just those, handy for polishing a few frames of a long animation; Play and the preview window use it, while Export animation keeps to tags (which have names and directions). Press **Play** (or <kbd>P</kbd>) to loop it on the canvas at its real speed, in its direction. Onion skin is hidden while it plays. Press **Pause**, step to a frame, or start drawing to stop.

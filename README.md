@@ -219,10 +219,10 @@
 
 ### 🤝 Live collaboration
 
-- **Draw together** on the local network: host a document from **File → Collaborate…**, and others join with your address and a six-character code. Each finished stroke, and every layer, frame, tag or palette change, reaches everyone at once, and everyone's pointer shows with their name. The host's order settles any clash, so everyone always ends up with the same picture.
+- **Draw together** on the local network: host a document from **File → Collaborate…**, and others join with your address and a six-character code. You see each other's strokes grow as they're drawn, every layer, frame, tag or palette change reaches everyone at once, and everyone's pointer shows with their name. The host's order settles any clash, so everyone always ends up with the same picture.
 
 <p align="center">
-    <img src="docs/manual/images/collaborate.gif" alt="A shared session seen from the host's screen: Sam, Jo and Priya's pointers move over the canvas with name tags while a roof, a moon, a tree, a door and a window arrive over the network; the Collaborate window lists all four people with the session code." width="700">
+    <img src="docs/manual/images/collaborate.gif" alt="A shared session seen from the host's screen: Sam, Jo and Priya's pointers move over the canvas with name tags while the roof, moon, fence, tree, door and window grow stroke by stroke as they're drawn; the Collaborate window lists all four people with the session code." width="700">
 </p>
 
 ### 🌐 In the browser

@@ -24,7 +24,8 @@
 //! | `SNAPSHOT` | a whole `.pxf` |
 //! | `PIXELS` | runs of changed pixels, see [`Runs`] |
 //! | `CURSOR` | JSON `{"who", "name", "x", "y"}` (x, y null when off the canvas) |
-//! | `PEOPLE` | JSON list of names, host first |
+//! | `PEOPLE` | JSON list of `{"who", "name"}`, host first |
+//! | `DRAFT` | u32 who, then [`Runs`]: a stroke still being drawn (none: it's over) |
 
 use crate::document::{Document, Rgba};
 
@@ -44,6 +45,20 @@ pub const SNAPSHOT: u8 = 4;
 pub const PIXELS: u8 = 5;
 pub const CURSOR: u8 = 6;
 pub const PEOPLE: u8 = 7;
+pub const DRAFT: u8 = 8;
+
+/// A draft message: whose stroke, and its pixels so far.
+pub fn draft_msg(who: usize, runs: &Runs) -> Msg {
+    let mut body = (who as u32).to_be_bytes().to_vec();
+    body.extend(runs.encode());
+    Msg::new(DRAFT, body)
+}
+
+/// Read a draft message: whose, and the pixels.
+pub fn read_draft(body: &[u8]) -> Option<(usize, Runs)> {
+    let who = u32::from_be_bytes(body.get(..4)?.try_into().ok()?) as usize;
+    Some((who, Runs::decode(&body[4..])?))
+}
 
 /// The protocol's version: a guest must match the host.
 pub const VERSION: u32 = 1;
@@ -715,6 +730,25 @@ mod tests {
         let mut lying = r.encode();
         lying[8..12].copy_from_slice(&0u32.to_be_bytes()); // no images, but a run in image 0
         assert!(Runs::decode(&lying).is_none());
+    }
+
+    #[test]
+    fn drafts_say_whose_they_are() {
+        let mut d = Document::new(4, 4);
+        let a = d.clone();
+        d.buffer_mut(0, 0)[5] = [7; 4];
+        let r = Runs::diff(&a, &d).unwrap();
+        let m = draft_msg(3, &r);
+        assert_eq!(read_draft(&m.body), Some((3, r)));
+        assert_eq!(
+            read_draft(&draft_msg(0, &Runs::default()).body)
+                .unwrap()
+                .1
+                .runs
+                .len(),
+            0
+        );
+        assert!(read_draft(&[1, 2]).is_none());
     }
 
     #[test]

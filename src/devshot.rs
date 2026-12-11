@@ -1494,93 +1494,91 @@ thread_local! {
 #[derive(Clone, Copy)]
 enum Beat {
     Point(raster::Point),
-    /// Let go of a drag: the shape is drawn (and sent).
-    Shape(Tool, u32, raster::Point, raster::Point),
+    /// Press with a tool and colour: a stroke or shape begins.
+    Press(Tool, u32, raster::Point),
+    Drag(raster::Point),
+    /// Let go: the stroke is finished (and sent as a real change).
+    Release,
 }
 
-/// A guest's part: where they start, two shapes (go to, drag to, tool,
-/// colour), and where they end up.
-type Plan = (
-    raster::Point,
-    [(raster::Point, raster::Point, Tool, u32); 2],
-    raster::Point,
-);
+/// One thing a guest draws: a tool, a colour and the path dragged.
+type Mark = (Tool, u32, &'static [raster::Point]);
+
+/// A guest's part: where they start, what they draw, where they end up.
+type Plan = (raster::Point, &'static [Mark], raster::Point);
 
 /// The script, a frame at a time: for each frame, each guest's beat.
 fn collab_frames() -> Vec<[Beat; 3]> {
-    use Beat::{Point as At, Shape};
-    // each guest: where they start, then (go to, drag to, tool, colour)
+    use Beat::{Drag, Point as At, Press, Release};
     let plans: [Plan; 3] = [
         // Sam: the roof, then the moon
         (
             (36, 3),
-            [
-                ((5, 9), (20, 11), Tool::Rect, 0xac3232),
-                ((28, 3), (34, 9), Tool::Ellipse, 0xfbf236),
+            &[
+                (Tool::Rect, 0xac3232, &[(5, 9), (20, 11)]),
+                (Tool::Ellipse, 0xfbf236, &[(28, 3), (34, 9)]),
             ],
             (31, 10),
         ),
-        // Jo: a tree, trunk first
+        // Jo: a fence along the grass, freehand, then a tree
         (
             (37, 25),
-            [
-                ((29, 16), (30, 21), Tool::Rect, 0x663931),
-                ((25, 9), (34, 17), Tool::Ellipse, 0x6abe30),
+            &[
+                (
+                    Tool::Pencil,
+                    0xeec39a,
+                    &[(22, 23), (26, 22), (30, 23), (34, 22), (38, 23)],
+                ),
+                (Tool::Rect, 0x663931, &[(29, 16), (30, 21)]),
+                (Tool::Ellipse, 0x6abe30, &[(25, 9), (34, 17)]),
             ],
             (34, 15),
         ),
         // Priya: a door and a window
         (
             (2, 25),
-            [
-                ((11, 16), (13, 20), Tool::Rect, 0x45283c),
-                ((15, 14), (17, 16), Tool::Rect, 0x9badb7),
+            &[
+                (Tool::Rect, 0x45283c, &[(11, 16), (13, 20)]),
+                (Tool::Rect, 0x9badb7, &[(15, 14), (17, 16)]),
             ],
             (14, 18),
         ),
     ];
-    let glide = |from: raster::Point, to: raster::Point, n: i32| -> Vec<Beat> {
+    let line = |from: raster::Point, to: raster::Point, n: i32| -> Vec<raster::Point> {
         (1..=n)
             .map(|i| {
-                At((
+                (
                     from.0 + (to.0 - from.0) * i / n,
                     from.1 + (to.1 - from.1) * i / n,
-                ))
+                )
             })
             .collect()
     };
     let tracks: Vec<Vec<Beat>> = plans
         .iter()
         .enumerate()
-        .map(|(g, (start, shapes, end))| {
+        .map(|(g, (start, marks, end))| {
             // a little out of step with each other, as people are
             let mut t = vec![At(*start); g * 2 + 1];
             let mut at = *start;
-            for &(a, b, tool, c) in shapes {
-                t.extend(glide(at, a, 5));
-                t.extend(glide(a, b, 3));
-                t.push(Shape(tool, c, a, b));
-                at = b;
+            for &(tool, c, path) in marks.iter() {
+                t.extend(line(at, path[0], 4).into_iter().map(At));
+                t.push(Press(tool, c, path[0]));
+                // shapes are dragged slowly; a freehand stroke a bit quicker
+                let steps = if tool == Tool::Pencil { 2 } else { 4 };
+                for pair in path.windows(2) {
+                    t.extend(line(pair[0], pair[1], steps).into_iter().map(Drag));
+                }
+                t.push(Release);
+                at = path[path.len() - 1];
             }
-            t.extend(glide(at, *end, 4));
+            t.extend(line(at, *end, 4).into_iter().map(At));
             t
         })
         .collect();
     let n = tracks.iter().map(Vec::len).max().unwrap_or(0) + 4;
     (0..n)
-        .map(|k| {
-            std::array::from_fn(|g| {
-                let t = &tracks[g];
-                match t.get(k) {
-                    Some(b) => *b,
-                    None => match t.last() {
-                        Some(Beat::Shape(_, _, _, b)) => At(*b),
-                        Some(b) => *b,
-                        None => At((0, 0)),
-                    },
-                }
-            })
-        })
+        .map(|k| std::array::from_fn(|g| tracks[g].get(k).copied().unwrap_or(At(plans[g].2))))
         .collect()
 }
 
@@ -1590,16 +1588,22 @@ fn collab_step(host: &mut App, k: usize) {
     let Some(beats) = frames.get(k) else {
         return;
     };
+    let m = egui::Modifiers::NONE;
     GUESTS.with_borrow_mut(|gs| {
         for (g, beat) in gs.iter_mut().zip(beats) {
             match *beat {
                 Beat::Point(p) => g.hover_px = Some(p),
-                Beat::Shape(tool, c, a, b) => {
+                Beat::Press(tool, c, p) => {
                     use_tool(g, tool, rgb(c));
                     g.opts.shape_filled = true;
-                    gesture(g, &[a, b]);
-                    g.hover_px = Some(b);
+                    g.press(p, false, m);
+                    g.hover_px = Some(p);
                 }
+                Beat::Drag(p) => {
+                    g.drag(p, m);
+                    g.hover_px = Some(p);
+                }
+                Beat::Release => g.release(),
             }
         }
     });

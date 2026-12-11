@@ -39,6 +39,11 @@ pub struct Collab {
     /// Everyone in the session: the host first. (id, name)
     pub people: Vec<(usize, String)>,
     pub cursors: Vec<Cursor>,
+    /// Strokes others are drawing right now, shown over the canvas until
+    /// they let go: (who, pixels so far).
+    pub drafts: Vec<(usize, Runs)>,
+    /// Our own stroke: what was last sent as a draft, and when.
+    draft: Option<(Runs, f64)>,
     /// Changes waiting for the current stroke to finish.
     waiting: VecDeque<Event>,
     /// The pointer last sent, and when (seconds).
@@ -64,6 +69,8 @@ impl Default for Collab {
             sent: 0,
             people: Vec::new(),
             cursors: Vec::new(),
+            drafts: Vec::new(),
+            draft: None,
             waiting: VecDeque::new(),
             pointer: (None, 0.0),
             open: false,
@@ -195,6 +202,12 @@ impl App {
         }
         if !self.collab_busy() {
             self.collab_flush();
+            if self.collab.draft.take().is_some() {
+                // the stroke's done (and sent): clear its preview everywhere
+                self.collab_send(&collab::draft_msg(0, &Runs::default()), None);
+            }
+        } else if self.gesture.is_some() && self.floating.is_none() {
+            self.collab_draft(now);
         }
         for e in events {
             let waits = match &e {
@@ -219,6 +232,40 @@ impl App {
         if self.collab.net.is_some() && self.collab.joined {
             self.collab_pointer(now);
         }
+    }
+
+    /// Mid-stroke: show the others what we're drawing, at most every
+    /// 50 ms. It's only a preview: it goes into no one's document.
+    fn collab_draft(&mut self, now: f64) {
+        if !self.collab.joined {
+            return;
+        }
+        // (the revision only moves when a stroke ends, so look at the pixels)
+        if self
+            .collab
+            .draft
+            .as_ref()
+            .is_some_and(|(_, at)| now - at < 0.05)
+        {
+            return;
+        }
+        let Some(base) = &self.collab.base else {
+            return;
+        };
+        let Some(runs) = Runs::diff(base, &self.doc) else {
+            return; // more than pixels: wait for the real change
+        };
+        if self
+            .collab
+            .draft
+            .as_ref()
+            .is_some_and(|(last, _)| *last == runs)
+        {
+            return;
+        }
+        let msg = collab::draft_msg(0, &runs);
+        self.collab.draft = Some((runs, now));
+        self.collab_send(&msg, None);
     }
 
     /// Send whatever's changed since everyone was last told.
@@ -302,6 +349,7 @@ impl App {
                     self.notify(trf("{name} left", &[("name", &name)]));
                 }
                 self.collab.cursors.retain(|c| c.who != peer);
+                self.collab.drafts.retain(|(w, _)| *w != peer);
                 self.collab_send(&self.people_msg(), None);
             }
             Event::Left { .. } => {
@@ -381,6 +429,19 @@ impl App {
                         &json!({"who": who, "name": c.name, "x": v["x"], "y": v["y"]}),
                     );
                     self.collab_send(&relay, Some(peer));
+                }
+            }
+            collab::DRAFT => {
+                let Some((who, runs)) = collab::read_draft(&msg.body) else {
+                    return;
+                };
+                let who = if host { peer } else { who };
+                self.collab.drafts.retain(|(w, _)| *w != who);
+                if !runs.is_empty() {
+                    self.collab.drafts.push((who, runs.clone()));
+                }
+                if host {
+                    self.collab_send(&collab::draft_msg(who, &runs), Some(peer));
                 }
             }
             collab::PEOPLE if !host => {
@@ -584,6 +645,58 @@ impl App {
     }
 }
 
+/// Strokes others are partway through, drawn over the canvas: the ones
+/// on visible layers of the frame on show.
+fn draw_drafts(app: &App, painter: &Painter, canvas: Rect, cell: egui::Vec2) {
+    let doc = &app.doc;
+    let Some(frame) = doc.frames.get(app.frame) else {
+        return;
+    };
+    let w = doc.width as usize;
+    for (_, runs) in &app.collab.drafts {
+        if (runs.width, runs.height, runs.images as usize)
+            != (doc.width, doc.height, doc.images.len())
+        {
+            continue;
+        }
+        let shown = |image: u32| {
+            frame
+                .cels
+                .iter()
+                .zip(&doc.layers)
+                .any(|(c, l)| c.image == image as usize && l.visible)
+        };
+        let mut budget = 40_000usize; // pixels: plenty for a stroke
+        for (image, start, px) in &runs.runs {
+            if !shown(*image) {
+                continue;
+            }
+            // one rectangle per stretch of a colour along a row
+            let mut k = 0;
+            while k < px.len() && budget > 0 {
+                let i = *start as usize + k;
+                let (x, y) = (i % w, i / w);
+                let c = px[k];
+                let mut n = 1;
+                while k + n < px.len() && px[k + n] == c && (x + n) < w {
+                    n += 1;
+                }
+                if c[3] > 0 {
+                    let min = canvas.min + egui::vec2(x as f32 * cell.x, y as f32 * cell.y);
+                    let r = Rect::from_min_size(min, egui::vec2(n as f32 * cell.x, cell.y));
+                    painter.rect_filled(
+                        r,
+                        0.0,
+                        Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]),
+                    );
+                }
+                budget = budget.saturating_sub(n);
+                k += n;
+            }
+        }
+    }
+}
+
 /// Everyone else's pointers on the canvas, each a coloured square with
 /// a name.
 pub fn draw_cursors(app: &App, painter: &Painter, canvas: Rect) {
@@ -591,6 +704,7 @@ pub fn draw_cursors(app: &App, painter: &Painter, canvas: Rect) {
         return;
     }
     let cell = app.view.cell();
+    draw_drafts(app, painter, canvas, cell);
     for c in &app.collab.cursors {
         let Some((x, y)) = c.at else {
             continue;
@@ -729,6 +843,43 @@ mod tests {
         h.stop_session(None);
         settle(&mut [&mut g], |a| a[0].collab.net.is_none());
         assert!(g.collab_status().is_none());
+    }
+
+    #[test]
+    fn strokes_show_while_theyre_drawn() {
+        let mut h = host();
+        let code = h.collab.code.clone();
+        let mut g = join(&h, "Guest", &code);
+        settle(&mut [&mut h, &mut g], |a| {
+            a[1].collab.joined && a[0].collab.people.len() == 2
+        });
+        // the guest is partway through a line
+        g.set_tool(Tool::Pencil);
+        g.primary = BLUE;
+        // how much of the guest's blue line the host is shown
+        let shown = |a: &App| -> usize {
+            a.collab
+                .drafts
+                .iter()
+                .flat_map(|(_, r)| &r.runs)
+                .map(|(_, _, px)| px.iter().filter(|p| **p == BLUE).count())
+                .sum()
+        };
+        g.press((0, 2), false, egui::Modifiers::NONE);
+        g.drag((2, 2), egui::Modifiers::NONE);
+        settle(&mut [&mut h, &mut g], |a| shown(a[0]) == 3);
+        // and it grows as the stroke goes on
+        g.drag((5, 2), egui::Modifiers::NONE);
+        settle(&mut [&mut h, &mut g], |a| shown(a[0]) == 6);
+        // the host sees it, but it isn't in the host's document yet
+        assert!(h.doc.buffer(0, 0)[16..22].iter().all(|p| *p == [0; 4]));
+        // let go: the preview goes and the real pixels arrive
+        g.release();
+        settle(&mut [&mut h, &mut g], |a| {
+            a[0].collab.drafts.is_empty()
+                && a[0].doc.buffer(0, 0)[16..22].iter().all(|p| *p == BLUE)
+        });
+        assert_eq!(h.doc, g.doc);
     }
 
     #[test]

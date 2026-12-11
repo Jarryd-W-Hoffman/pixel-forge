@@ -1,6 +1,6 @@
 # Live collaboration
 
-Two or more people can draw on the same document at once, each in their own Pixel Forge, over the local network: a home or office network, the same Wi-Fi, or a VPN that joins two places into one network. Each stroke shows up for everyone else as soon as it's finished, and everyone's pointer shows on everyone else's canvas with their name beside it.
+Two or more people can draw on the same document at once, each in their own Pixel Forge, over the local network: a home or office network, the same Wi-Fi, or a VPN that joins two places into one network. You see what the others draw as they draw it, stroke by stroke, and everyone's pointer shows on everyone else's canvas with their name beside it.
 
 ![Alex hosts a 40×28 village scene, and Sam, Jo and Priya join from their own Pixel Forges. Their pointers glide over Alex's canvas with name tags in their colours while Sam adds the roof and the moon, Jo a tree and Priya a door and a window, each shape appearing as it's finished. The Collaborate window shows the address 192.168.1.20:47120, code K7PX4M and all four people; the status bar says "Shared with 3 others".](images/collaborate.gif)
 
@@ -49,7 +49,9 @@ sequenceDiagram
 
 Because everyone applies the host's stream, everyone ends up with the same picture, even when two people paint the same pixel at the same moment. Whoever's change reached the host last wins that pixel, everywhere.
 
-A change is sent when a stroke, shape or other edit is finished, not partway through, and changes from others wait while you're partway through a stroke or have a floating selection, then land as soon as you finish. What's sent is the difference from what everyone last agreed on:
+While someone is drawing, everyone else sees the stroke grow, about 20 times a second, as a **preview** drawn over their canvas (without grid lines, so it's easy to tell from finished work). A preview never goes into anyone's document. When the person lets go, the finished change is sent for real and the preview is cleared, so a stroke can't half-arrive or tangle with someone else's.
+
+Changes from others wait while you're partway through a stroke or have a floating selection (their previews still show), then land as soon as you finish. What's sent is the difference from what everyone last agreed on:
 
 ```text
 after each finished edit:
@@ -58,6 +60,9 @@ after each finished edit:
     else:                                     (a layer, frame, tag, palette … changed)
         send the whole document               (a .pxf, compressed)
     remember the document as agreed
+
+while drawing, every 50 ms if the stroke has changed:
+    send the stroke so far as a draft         (shown, not applied)
 
 on a change from someone else:
     apply it to the document and to what's agreed

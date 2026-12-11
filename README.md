@@ -116,6 +116,12 @@
 - **Any canvas size** up to 4096×4096, with presets, and **resize** later with an anchor for which edge stays put. Drawing takes about 1 ms a frame even on a 4096×4096 canvas: painting and undo redraw only what changed, big redraws and exports use every core, undo snapshots share unchanged pixels, and autosave runs in the background ([speed on big canvases](docs/manual/22-speed.md)).
 - **Open PNGs** to edit them. You can drag and drop files onto the window or pass them on the command line, and **Open recent** remembers your last 10 files.
 - **Never lose work:** you're asked before unsaved changes are discarded, and an autosave for every tab brings your work back after a crash.
+- **Command palette** (<kbd>Ctrl</kbd>+<kbd>K</kbd>): find and run any of over a hundred commands by typing a few letters of its name, with recent commands first. Star the ones you use most to pin them to a **quick bar**, and press <kbd>F11</kbd> for **focus mode**: just the canvas, full screen.
+
+<p align="center">
+    <img src="docs/manual/images/command-palette.png" alt="The command palette with &quot;pal&quot; typed, listing the Image › Palette commands, and a quick bar of pinned commands above the tabs." width="700">
+</p>
+
 - **Preferences:** rebind any shortcut, set autosave, undo memory, the grid, the checkerboard and the mouse wheel, and use **pen pressure** for brush size.
 - **Undo history panel:** every step by name (the tool, the script, or what changed); click one to jump back or forward to it.
 - **Make it yours:** dark, light or custom themes; tools, side panel and timeline on whichever side you like, with the side panel's sections in your order; <kbd>Tab</kbd> hides the panels; an **interface size** from 50% to 300%. Every menu, tooltip, dialog and message is also in German, Spanish and French, and dialogs work from the keyboard (<kbd>Tab</kbd>, <kbd>Enter</kbd>, <kbd>Esc</kbd>).
@@ -290,6 +296,8 @@ The features above are the short version. The **[user manual](docs/manual/README
 | [Importing](docs/manual/13-importing.md) | [Preferences and shortcuts](docs/manual/14-preferences.md) | [Tilemaps](docs/manual/15-tilemaps.md) |
 | [Scripting](docs/manual/16-scripting.md) | [Git and game engines](docs/manual/17-git-and-game-engines.md) | [In the browser](docs/manual/18-in-the-browser.md) |
 | [Slices](docs/manual/19-slices.md) | [Drawing aids](docs/manual/20-drawing-aids.md) | [Normal maps and lighting](docs/manual/21-normal-maps-and-lighting.md) |
+| [Speed](docs/manual/22-speed.md) | [Text](docs/manual/23-text.md) | [Live collaboration](docs/manual/24-collaboration.md) |
+| [Command palette and focus mode](docs/manual/25-commands-and-focus.md) | | |
 
 ## Keyboard shortcuts
 
@@ -307,7 +315,7 @@ The features above are the short version. The **[user manual](docs/manual/README
 | <kbd>M</kbd> / <kbd>Q</kbd> / <kbd>W</kbd> | Select, lasso, magic wand | | <kbd>X</kbd> | Swap colours |
 | <kbd>H</kbd> | Pan | | <kbd>0</kbd> / <kbd>#</kbd> | Fit to window, toggle grid |
 | <kbd>D</kbd> | Gradient | | <kbd>P</kbd> / <kbd>,</kbd> <kbd>.</kbd> | Play, previous / next frame |
-| <kbd>C</kbd> | Slice | | | |
+| <kbd>C</kbd> | Slice | | <kbd>Ctrl</kbd>+<kbd>K</kbd> / <kbd>F11</kbd> | Command palette, focus mode |
 
 ## Getting started
 
@@ -482,6 +490,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M31 | Live collaboration: host or join a session on the local network with a code; strokes, layers and pointers shared live | ✅ Done |
 | M32 | Collaboration follow, chat and presence; deeper onion skin, timing curves, loop selected frames; palette from image, colour-vision preview, palette check | ✅ Done |
 | v1.1 | Release: text, dither, symmetry and isometric aids, live collaboration, timing curves and palette tools; version 1.1.0 | ✅ Done |
+| M33 | Usability: a command palette for every command, a quick bar of pinned commands, and full-screen focus mode | 🚧 In progress |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

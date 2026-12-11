@@ -95,6 +95,8 @@ Tools that share a button in the tool strip: right-click the button for the othe
 | <kbd>0</kbd> | Fit the canvas to the window |
 | <kbd>#</kbd> | Show / hide the pixel grid |
 | <kbd>Tab</kbd> | Hide / show the panels |
+| <kbd>Ctrl</kbd>+<kbd>K</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | [Command palette](25-commands-and-focus.md): find and run any command |
+| <kbd>F11</kbd> | [Focus mode](25-commands-and-focus.md#focus-mode): only the canvas, full screen |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | Undo history window |
 
 ## Fixed

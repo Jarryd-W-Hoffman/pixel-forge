@@ -172,6 +172,12 @@ pub struct Settings {
     /// The name others see in a shared session (empty: the login name).
     #[serde(default)]
     pub collab_name: String,
+    /// Commands pinned to the quick bar, by id, in order.
+    #[serde(default)]
+    pub quick_bar: Vec<String>,
+    /// The commands run from the palette most recently, newest first.
+    #[serde(default)]
+    pub recent_commands: Vec<String>,
 }
 
 impl Settings {

@@ -32,6 +32,7 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | ⚡ | [Speed on big canvases](22-speed.md) | What to expect on big canvases, partial redraws, using every core, undo that shares pixels, background autosave, measuring it yourself |
 | 🔤 | [Text](23-text.md) | The Text tool, the built-in pixel fonts, loading `.ttf`, `.otf` and `.bdf` fonts, size, spacing and alignment |
 | 🤝 | [Live collaboration](24-collaboration.md) | Two or more people drawing on one document over the local network: live strokes, pointers, follow and chat |
+| ⌨️ | [Command palette, quick bar and focus mode](25-commands-and-focus.md) | Find and run any command by typing, pin favourites to a quick bar, and draw full screen with only the canvas |
 
 ## Conventions
 

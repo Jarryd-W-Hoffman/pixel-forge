@@ -346,7 +346,7 @@ impl App {
     }
 
     /// Tag the selected frames and open the tag for editing.
-    fn new_tag_dialog(&mut self) {
+    pub(crate) fn new_tag_dialog(&mut self) {
         let i = self.add_tag();
         self.dialog = Some(Dialog::EditTag {
             index: i,

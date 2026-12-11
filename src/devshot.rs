@@ -24,7 +24,9 @@ use crate::tools::{Mirror, Tool};
 pub const RECORDINGS: [&str; 4] = ["animation", "tween", "preview", "collaborate"];
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 79] = [
+pub const SCENES: [&str; 81] = [
+    "command-palette",
+    "focus-mode",
     "onion-depth",
     "timing-dialog",
     "palette-from-image",
@@ -520,9 +522,8 @@ pub fn scene(name: &str) -> App {
         "dither" => App::with_document(Document::new(48, 32)),
         "radial" => App::with_document(Document::new(33, 33)),
         "collaborate" => App::with_document(Document::new(40, 28)),
-        "palette-check" | "colour-vision" | "palette-from-image" => {
-            App::with_document(Document::new(32, 24))
-        }
+        "palette-check" | "colour-vision" | "palette-from-image" | "command-palette"
+        | "focus-mode" => App::with_document(Document::new(32, 24)),
         "isometric" => App::with_document(Document::new(64, 48)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
@@ -545,7 +546,8 @@ pub fn scene(name: &str) -> App {
         "slices" => sliced(&mut app),
         "animation" | "export-dialog" | "german-dialog" | "tag-dialog" | "preview"
         | "import-sheet" | "onion-depth" | "timing-dialog" => bouncing(&mut app),
-        "palette-check" | "colour-vision" | "palette-from-image" => apple_tree(&mut app),
+        "palette-check" | "colour-vision" | "palette-from-image" | "command-palette"
+        | "focus-mode" => apple_tree(&mut app),
         "tween" | "tween-dialog" => kites(&mut app),
         _ => {}
     }
@@ -603,6 +605,28 @@ pub fn scene(name: &str) -> App {
         }
         "palette-check" => {
             app.dialog = Some(Dialog::PaletteCheck(0.05));
+        }
+        "command-palette" => {
+            // a few pinned commands, and "pal" typed
+            app.settings.quick_bar = [
+                "action.tool.pencil",
+                "menu.outline",
+                "menu.palette-check",
+                "vision.greyscale",
+                "action.focus-mode",
+            ]
+            .map(String::from)
+            .to_vec();
+            app.settings.recent_commands = vec!["menu.palette-check".into()];
+            app.palette = Some(crate::commands::Palette {
+                query: "pal".into(),
+                at: 0,
+                focus: true,
+            });
+        }
+        "focus-mode" => {
+            app.focus = true;
+            app.view.fit_pending = true;
         }
         "colour-vision" => {
             app.vision = crate::palette_tools::Vision::Deuteranopia;

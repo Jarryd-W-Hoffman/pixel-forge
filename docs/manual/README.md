@@ -13,7 +13,7 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | 🔍 | [The canvas](03-canvas.md) | Zooming, panning, fitting, the pixel grid, tiled preview, transparency, the status bar |
 | ✏️ | [Drawing](04-drawing.md) | Pencil and eraser, brush shapes and custom brushes, brush dynamics (spacing, scatter, jitter, turning with the stroke), inks, spray, blur and jumble, pixel-perfect strokes, the eyedropper |
 | 🔷 | [Fills and shapes](05-fills-and-shapes.md) | Fill with tolerance, dithered gradients, lines, curves, rectangles, ellipses, polygons and contours, Shift to constrain |
-| 🦋 | [Mirror drawing](06-mirror.md) | Drawing symmetrically on the X axis, the Y axis or both, and radially round the centre with an optional kaleidoscope |
+| 🦋 | [Mirror drawing](06-mirror.md) | Drawing symmetrically on the X axis, the Y axis or both, radially round the centre with an optional kaleidoscope, and across a curve you draw |
 | 🌈 | [Colour](07-colour.md) | Primary and secondary colours, the palette, palette files and Lospec, shading ramps, the ramp generator, hue/saturation, brightness/contrast and curves, replace colour, indexed mode, reducing colours, palettes from images, colour-vision preview and palette checks, colour variants |
 | ⬚ | [Selections, transforms and the clipboard](08-selections.md) | Rectangle, lasso and magic wand, add and subtract, moving, RotSprite rotate and scale, outline, cut/copy/paste |
 | 🎞️ | [Layers and animation](09-layers-and-animation.md) | The timeline, layers, groups, blend modes, frames, timing curves, cels and links, moving cels, tweening, tags and repeats, playback (and looping selected frames), the preview window, onion skin |

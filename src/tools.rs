@@ -179,15 +179,18 @@ pub enum Mirror {
     Both,
     /// Turned copies around the centre (`ToolOptions::spokes` of them).
     Radial,
+    /// Reflected across a curve you draw (`ToolOptions::axis`).
+    Curve,
 }
 
 impl Mirror {
-    pub const ALL: [Mirror; 5] = [
+    pub const ALL: [Mirror; 6] = [
         Mirror::Off,
         Mirror::X,
         Mirror::Y,
         Mirror::Both,
         Mirror::Radial,
+        Mirror::Curve,
     ];
 
     pub fn label(self) -> &'static str {
@@ -197,6 +200,7 @@ impl Mirror {
             Mirror::Y => "Y",
             Mirror::Both => "Both",
             Mirror::Radial => "Radial",
+            Mirror::Curve => "Curve",
         })
     }
 
@@ -211,6 +215,8 @@ impl Mirror {
             Mirror::Y => vec![(x, y), (x, my)],
             Mirror::Both => vec![(x, y), (mx, y), (x, my), (mx, my)],
             Mirror::Radial => radial_points((x, y), w, h, 6, false),
+            // needs the axis: see ToolOptions::mirror_points
+            Mirror::Curve => vec![(x, y)],
         };
         v.dedup();
         v
@@ -402,6 +408,8 @@ pub struct ToolOptions {
     pub tile_mode: bool,
     /// How the pencil and eraser lay their brush along a stroke.
     pub dynamics: crate::dynamics::Dynamics,
+    /// The curve mirror's axis, once drawn.
+    pub axis: Option<std::sync::Arc<crate::curve_mirror::Axis>>,
     /// On a tilemap layer, drawing pixels on a tile changes every copy
     /// (or makes a new tile).
     pub tile_edit: crate::tilemap::TileEdit,
@@ -412,6 +420,17 @@ impl ToolOptions {
     pub fn mirror_points(&self, p: (i32, i32), w: u32, h: u32) -> Vec<(i32, i32)> {
         match self.mirror {
             Mirror::Radial => radial_points(p, w, h, self.spokes, self.kaleidoscope),
+            Mirror::Curve => match &self.axis {
+                Some(a) => {
+                    let m = a.reflect_px(p);
+                    if m == p {
+                        vec![p]
+                    } else {
+                        vec![p, m]
+                    }
+                }
+                None => vec![p],
+            },
             m => m.points(p, w, h),
         }
     }
@@ -440,6 +459,7 @@ impl Default for ToolOptions {
             iso_lines: false,
             tile_mode: false,
             dynamics: Default::default(),
+            axis: None,
             tile_edit: crate::tilemap::TileEdit::Everywhere,
         }
     }

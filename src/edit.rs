@@ -26,6 +26,10 @@ pub enum Gesture {
         /// Brush dynamics: how far the stroke has gone since the last stamp.
         travel: f32,
     },
+    /// Dragging out the curve mirror's axis.
+    Axis {
+        pts: Vec<Point>,
+    },
     Gradient {
         before: Vec<Rgba>,
         start: Point,
@@ -181,6 +185,18 @@ impl App {
         self.plot_stamp(p, colour, &stamp);
     }
 
+    /// Where painting at `p` paints, by the mirror setting. Across a
+    /// curve, it fills the gaps a stretching reflection would leave.
+    fn mirror_targets(&mut self, p: Point) -> Vec<Point> {
+        if self.curve_stroke {
+            vec![p] // the stroke's mirror image is drawn as a stroke of its own
+        } else if self.opts.mirror == crate::tools::Mirror::Curve {
+            self.curve_targets(p)
+        } else {
+            self.opts.mirror_points(p, self.doc.width, self.doc.height)
+        }
+    }
+
     /// Paint `stamp` at `p` with the ink, mirror and mask.
     pub(crate) fn plot_stamp(&mut self, p: Point, colour: Rgba, stamp: &[(Point, Option<Rgba>)]) {
         let own = self.stroke_own_colours;
@@ -190,7 +206,7 @@ impl App {
         let (w, h) = (self.doc.width, self.doc.height);
         let (frame, layer) = (self.frame, self.layer);
         let p = self.tiled.wrap(p, w, h);
-        for m in self.opts.mirror_points(p, w, h) {
+        for m in self.mirror_targets(p) {
             for &(o, c) in stamp {
                 let q = self.tiled.wrap((m.0 + o.0, m.1 + o.1), w, h);
                 if mask.as_ref().is_some_and(|s| !s.contains(q)) {
@@ -230,7 +246,7 @@ impl App {
         let (w, h) = (self.doc.width, self.doc.height);
         let (frame, layer) = (self.frame, self.layer);
         let p = self.tiled.wrap(p, w, h);
-        for m in self.opts.mirror_points(p, w, h) {
+        for m in self.mirror_targets(p) {
             for &(o, _) in stamp {
                 let q = self.tiled.wrap((m.0 + o.0, m.1 + o.1), w, h);
                 if mask.as_ref().is_some_and(|s| !s.contains(q)) {
@@ -263,6 +279,54 @@ impl App {
                 self.plot_shade(p, *step, ramp, before, &stamp)
             }
             None => self.plot(p, colour, true),
+        }
+    }
+
+    /// Brush strokes mirrored across a curve: the image is a second
+    /// stroke following the reflected pointer, joined up and pixel
+    /// perfect like the first.
+    fn start_curve_stroke(&mut self) {
+        self.curve_stroke = self.opts.mirror == crate::tools::Mirror::Curve
+            && self.opts.axis.is_some()
+            && !self.opts.dynamics.active();
+        self.curve_path.clear();
+    }
+
+    /// The mirror stroke follows the pointer's reflection to `q`'s.
+    pub(crate) fn mirror_stroke_to(
+        &mut self,
+        q: Point,
+        colour: Rgba,
+        shade: &Option<(i32, Vec<Rgba>)>,
+        before: &[Rgba],
+    ) {
+        let Some(axis) = self.opts.axis.clone().filter(|_| self.curve_stroke) else {
+            return;
+        };
+        let m = axis.reflect_px(q);
+        let pts = match self.curve_path.last() {
+            Some(&s) if s == m => return,
+            Some(&s) => raster::line(s, m).into_iter().skip(1).collect(),
+            None => vec![m],
+        };
+        let perfect =
+            self.opts.pixel_perfect && self.opts.brush == 1 && self.opts.custom_brush.is_none();
+        for r in pts {
+            self.brush_at(r, colour, shade, before);
+            self.curve_path.push(r);
+            let n = self.curve_path.len();
+            if perfect && n >= 3 {
+                let (a, b, c) = (
+                    self.curve_path[n - 3],
+                    self.curve_path[n - 2],
+                    self.curve_path[n - 1],
+                );
+                let diagonal = (a.0 - c.0).abs() == 1 && (a.1 - c.1).abs() == 1;
+                if diagonal && b != a && b != c {
+                    self.unplot(b, before);
+                    self.curve_path.remove(n - 2);
+                }
+            }
         }
     }
 
@@ -311,11 +375,17 @@ impl App {
 
     /// Restore `p` (and its mirrors) from `before` — pixel-perfect undo of
     /// an L-corner.
-    fn unplot(&mut self, p: Point, before: &[Rgba]) {
+    /// (A curve-mirrored stroke cleans up its mirror image itself.)
+    pub(crate) fn unplot(&mut self, p: Point, before: &[Rgba]) {
         let (w, h) = (self.doc.width, self.doc.height);
         let (frame, layer) = (self.frame, self.layer);
         let p = self.tiled.wrap(p, w, h);
-        for m in self.opts.mirror_points(p, w, h) {
+        let targets = if self.curve_stroke {
+            vec![p]
+        } else {
+            self.opts.mirror_points(p, w, h)
+        };
+        for m in targets {
             if let Some(i) = self.doc.index(m.0, m.1) {
                 self.doc.buffer_mut(frame, layer)[i] = before[i];
                 self.damage_px(m);
@@ -400,6 +470,11 @@ impl App {
         let colour = self.paint_colour(colour);
         let tool = self.tool;
 
+        self.curve_prev = None;
+        if self.drawing_axis {
+            self.gesture = Some(Gesture::Axis { pts: vec![p] });
+            return;
+        }
         // Alt turns any drawing tool into a temporary eyedropper.
         if tool == Tool::Slice {
             self.press_slice(p);
@@ -468,8 +543,10 @@ impl App {
                 // a custom brush paints its own colours with the left button
                 self.stroke_own_colours = tool == Tool::Pencil && !secondary;
                 let mut travel = 0.0;
+                self.start_curve_stroke();
                 if !self.opts.dynamics.active() {
                     self.brush_at(p, colour, &shade, &before);
+                    self.mirror_stroke_to(p, colour, &shade, &before);
                 } else if self.opts.dynamics.follow {
                     // which way to face isn't known yet: stamp at the first step
                     travel = self.stamp_spacing();
@@ -550,6 +627,12 @@ impl App {
             return;
         };
         let g = match g {
+            Gesture::Axis { mut pts } => {
+                if pts.last() != Some(&p) {
+                    pts.push(p);
+                }
+                Gesture::Axis { pts }
+            }
             Gesture::Tiles { before, last, tile } => {
                 for q in raster::line(last, p).into_iter().skip(1) {
                     self.place_tile(q, tile);
@@ -617,6 +700,7 @@ impl App {
                     }
                     prev = q;
                     self.brush_at(q, colour, &shade, &before);
+                    self.mirror_stroke_to(q, colour, &shade, &before);
                     path.push(q);
                     let n = path.len();
                     if perfect && n >= 3 {
@@ -780,6 +864,7 @@ impl App {
     }
 
     pub fn release(&mut self) {
+        self.curve_stroke = false;
         match self.gesture.take() {
             Some(Gesture::Brush { before, .. })
             | Some(Gesture::Shape { before, .. })
@@ -798,6 +883,7 @@ impl App {
                 self.push_patch(&before);
             }
             Some(Gesture::Path(d)) => self.release_path(*d),
+            Some(Gesture::Axis { pts }) => self.finish_axis(&pts),
             Some(Gesture::Marquee {
                 start,
                 end,
@@ -821,6 +907,7 @@ impl App {
 
     /// Abandon an in-progress gesture, restoring the layer.
     pub fn cancel_gesture(&mut self) {
+        self.curve_stroke = false;
         self.wait_for_release |= self.gesture.is_some();
         match self.gesture.take() {
             Some(Gesture::Brush { before, .. })

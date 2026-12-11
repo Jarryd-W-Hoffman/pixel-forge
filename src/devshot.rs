@@ -30,7 +30,8 @@ pub const RECORDINGS: [&str; 5] = [
 ];
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 82] = [
+pub const SCENES: [&str; 83] = [
+    "curve-mirror",
     "brush-dynamics",
     "command-palette",
     "focus-mode",
@@ -382,6 +383,70 @@ fn sliced(app: &mut App) {
     app.doc.slices = vec![panel, hero];
     app.tool = Tool::Slice;
     app.slice = Some(0);
+}
+
+/// A curled leaf drawn with the curve mirror: the midrib is the axis,
+/// and half the outline and veins, drawn along one side, make the other
+/// half as well.
+fn curled_leaf(app: &mut App) {
+    // the midrib: a curve from the stalk up to the tip
+    let (p0, p1, p2) = ((8.0, 36.0), (10.0, 6.0), (44.0, 6.0));
+    let at = |t: f32| {
+        let u = 1.0 - t;
+        (
+            u * u * p0.0 + 2.0 * u * t * p1.0 + t * t * p2.0,
+            u * u * p0.1 + 2.0 * u * t * p1.1 + t * t * p2.1,
+        )
+    };
+    let normal = |t: f32| {
+        let (a, b) = (at((t - 0.01).max(0.0)), at((t + 0.01).min(1.0)));
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let l = (dx * dx + dy * dy).sqrt();
+        (dy / l, -dx / l) // the outer side of the curl
+    };
+    let px = |(x, y): (f32, f32)| (x.round() as i32, y.round() as i32);
+    let width = |t: f32| 7.0 * (std::f32::consts::PI * t.powf(0.8)).sin();
+    let side = |t: f32, k: f32| {
+        let (b, n) = (at(t), normal(t));
+        px((b.0 + n.0 * width(t) * k, b.1 + n.1 * width(t) * k))
+    };
+    let ts: Vec<f32> = (0..=80).map(|k| k as f32 / 80.0).collect();
+    let midrib: Vec<raster::Point> = ts.iter().map(|&t| px(at(t))).collect();
+    app.opts.shape_filled = true;
+    use_tool(app, Tool::Rect, rgb(0xf3ead2));
+    gesture(app, &[(0, 0), (47, 39)]);
+    app.opts.shape_filled = false;
+    app.opts.pixel_perfect = true;
+    // the stalk and midrib, drawn once
+    use_tool(app, Tool::Pencil, rgb(0x2d5a2e));
+    gesture(app, &[(6, 39), (8, 36)]);
+    gesture(app, &midrib);
+    // the midrib is the mirror
+    app.draw_axis();
+    gesture(app, &midrib);
+    // half the outline: both halves appear
+    let outline: Vec<raster::Point> = ts.iter().map(|&t| side(t, 1.0)).collect();
+    gesture(app, &outline);
+    // veins, from the midrib out towards the tip
+    use_tool(app, Tool::Pencil, rgb(0x9bd06a));
+    for k in 1..7 {
+        let t = k as f32 / 8.0;
+        let vein: Vec<raster::Point> = (0..=8)
+            .map(|s| {
+                let f = s as f32 / 8.0;
+                let tt = t + 0.07 * f;
+                let (b, n) = (at(tt), normal(tt));
+                px((
+                    b.0 + n.0 * width(tt) * 0.75 * f,
+                    b.1 + n.1 * width(tt) * 0.75 * f,
+                ))
+            })
+            .collect();
+        gesture(app, &vein);
+    }
+    use_tool(app, Tool::Pencil, rgb(0x2d5a2e));
+    app.toast = None;
+    app.name = "curled leaf".into();
 }
 
 /// One stroke of the night garden: the preset and brush it's drawn with,
@@ -737,6 +802,7 @@ pub fn scene(name: &str) -> App {
         "radial" => App::with_document(Document::new(33, 33)),
         "collaborate" => App::with_document(Document::new(40, 28)),
         "brush-dynamics" => App::with_document(Document::new(64, 40)),
+        "curve-mirror" => App::with_document(Document::new(48, 40)),
         "palette-check" | "colour-vision" | "palette-from-image" | "command-palette"
         | "focus-mode" => App::with_document(Document::new(32, 24)),
         "isometric" => App::with_document(Document::new(64, 48)),
@@ -765,6 +831,7 @@ pub fn scene(name: &str) -> App {
         | "focus-mode" => apple_tree(&mut app),
         "tween" | "tween-dialog" => kites(&mut app),
         "brush-dynamics" => night_garden(&mut app),
+        "curve-mirror" => curled_leaf(&mut app),
         _ => {}
     }
     match name {

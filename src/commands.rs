@@ -749,6 +749,22 @@ fn items() -> Vec<Item> {
             Some(|a| a.opts.mirror == crate::tools::Mirror::Radial),
         ),
         (
+            "mirror.curve",
+            "Mirror: across a curve",
+            "Tool options",
+            always,
+            |a| a.opts.mirror = crate::tools::Mirror::Curve,
+            Some(|a| a.opts.mirror == crate::tools::Mirror::Curve),
+        ),
+        (
+            "mirror.draw-curve",
+            "Draw the mirror's curve",
+            "Tool options",
+            always,
+            |a| a.draw_axis(),
+            None,
+        ),
+        (
             "tiled.off",
             "Tiled preview: off",
             "View › Tiled preview",

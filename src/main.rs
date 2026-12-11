@@ -19,6 +19,7 @@ mod collab;
 mod collab_ui;
 mod colour;
 mod commands;
+mod curve_mirror;
 mod devshot;
 mod dialogs;
 mod dither;

@@ -16,6 +16,8 @@ use crate::icons;
 
 /// Width of one frame column and height of one row.
 const CELL: f32 = 22.0;
+/// The sound track row under the cels.
+const SOUND: f32 = 30.0;
 const TAG_ROW: f32 = 16.0;
 const HEADER: f32 = 18.0;
 /// Width of the layer column (eye, lock, name).
@@ -361,8 +363,43 @@ impl App {
 
     fn layer_column(&mut self, ui: &mut Ui) {
         let rows = self.row_layers();
-        let h = TAG_ROW + HEADER + CELL * rows.len() as f32;
+        let h = TAG_ROW + HEADER + CELL * rows.len() as f32 + self.sound_row();
         let (rect, _) = ui.allocate_exact_size(Vec2::new(NAMES, h), Sense::hover());
+        if let Some(a) = &self.audio {
+            let top = rect.bottom() - SOUND;
+            let r = Rect::from_min_size(Pos2::new(rect.left(), top), Vec2::new(NAMES, SOUND));
+            let label = ui.put(
+                r.shrink2(Vec2::new(6.0, 4.0)),
+                egui::Label::new(
+                    egui::RichText::new(&a.name)
+                        .size(12.0)
+                        .color(Color32::from_rgb(110, 170, 230)),
+                )
+                .truncate()
+                .sense(Sense::click()),
+            );
+            let tip = crate::i18n::trf(
+                "Sound: {s} s from frame {n} · right-click to remove",
+                &[
+                    ("s", &format!("{:.1}", a.seconds())),
+                    ("n", &(a.start_frame + 1)),
+                ],
+            );
+            let mut remove = false;
+            label.on_hover_text(tip).context_menu(|ui| {
+                if ui.button(tr("Start on this frame")).clicked() {
+                    ui.close();
+                    self.audio_start_here();
+                }
+                if ui.button(tr("Remove sound")).clicked() {
+                    remove = true;
+                    ui.close();
+                }
+            });
+            if remove {
+                self.clear_audio();
+            }
+        }
         let painter = ui.painter_at(rect);
         painter.text(
             Pos2::new(rect.left() + 6.0, rect.top() + TAG_ROW + HEADER / 2.0),
@@ -543,7 +580,7 @@ impl App {
         let n = self.doc.frames.len();
         let size = Vec2::new(
             CELL * n as f32 + 4.0,
-            TAG_ROW + HEADER + CELL * rows.len() as f32,
+            TAG_ROW + HEADER + CELL * rows.len() as f32 + self.sound_row(),
         );
         let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
         let painter = ui.painter_at(rect);
@@ -643,6 +680,37 @@ impl App {
                 if f == self.frame && layer == self.layer {
                     let r = Rect::from_center_size(c, Vec2::splat(CELL - 2.0));
                     painter.rect_stroke(r, 3.0, Stroke::new(1.5, accent), StrokeKind::Inside);
+                }
+            }
+        }
+
+        // the sound track, each frame's slice of it in its column
+        if let Some(a) = &self.audio {
+            let top = rect.bottom() - SOUND;
+            let mid = top + SOUND / 2.0;
+            let blue = Color32::from_rgb(110, 170, 230);
+            painter.line_segment(
+                [Pos2::new(rect.left(), top), Pos2::new(rect.right(), top)],
+                Stroke::new(1.0, Color32::from_white_alpha(18)),
+            );
+            for f in 0..n {
+                let t0 = self.audio_time(f);
+                let t1 = self.audio_time(f + 1);
+                if t1 <= 0.0 || t0 >= a.seconds() {
+                    continue;
+                }
+                for (k, v) in a.peaks(t0, t1, 7).into_iter().enumerate() {
+                    let x = col_x(f) + 2.0 + k as f32 * 3.0;
+                    let h = (v * (SOUND / 2.0 - 3.0)).max(0.5);
+                    let c = if f == self.frame {
+                        Color32::WHITE
+                    } else {
+                        blue
+                    };
+                    painter.line_segment(
+                        [Pos2::new(x, mid - h), Pos2::new(x, mid + h)],
+                        Stroke::new(2.0, c),
+                    );
                 }
             }
         }

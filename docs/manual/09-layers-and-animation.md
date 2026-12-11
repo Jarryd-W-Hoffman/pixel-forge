@@ -349,6 +349,33 @@ mouths(text):
 each frame lasts (letters it covers) × 1000 / speed ms
 ```
 
+### Lip sync to a sound
+
+Letters a second gives a rough rhythm. With the voice recorded, the timing can come from the recording itself.
+
+1. **File → Import sound…** (or drop a `.wav` file on the window). It appears as a waveform row under the timeline, starting on the current frame, each frame's column showing its slice of the sound. Right-click the name for **Start on this frame** or **Remove sound**.
+2. Open **Lip sync…**. **Timing** is now **From the sound**. Pick how many **frames a second** the mouth may change at (12 looks natural).
+3. Type the line too, if you can: its shapes are spread over the parts where the voice is sounding, so the words move only while there's sound and the mouth rests in the pauses. Without the line, the shapes come from the loudness alone (louder is wider, hissy sounds show teeth).
+4. The strip under the shapes shows the waveform with the planned shapes along it. **Add frames**, and the sound moves to start on the first new frame.
+
+![The Lip sync dialog with a sound loaded: Timing is From the sound at 12 frames a second, and a strip at the bottom shows the waveform of "Hello! Welcome to Pixel Forge." with the planned shapes (Rest, L, O, MBP…) laid along it, rests where the voice pauses.](images/lip-sync-sound-dialog.png)
+
+**Play** plays the sound along with the animation, from the frame you start on. On Linux this uses `paplay`, `pw-play` or `aplay`; on macOS `afplay`; on Windows PowerShell; in the browser, the page itself. Sounds aren't saved in the `.pxf` file. Import the sound again when you reopen the file.
+
+![The timeline after Add frames: a Lip sync tag over frames 11 to 32, and under the cels a row for hello.wav with each frame's slice of the waveform in its column.](images/lip-sync-sound.png)
+
+```text
+level(step) = loudness of the step / loudness of the loud parts (95th percentile)
+letters = the line's shapes, one per letter, without the rests
+for each step (1000 / fps ms):
+    level < 0.15 → Rest
+    with letters → the strongest shape among the letters this step covers,
+                   counting only the steps with sound
+                   (MBP > A > O > E > U > FV > L > Etc)
+    without      → quiet: Etc · middling: E if hissy, else O · loud: A
+the same frame twice in a row: one frame, held longer
+```
+
 ## Play it back
 
 Choose what to play in **Loop**: **All frames** or one of your tags. With a range of frames selected, **Selected frames** loops just those, handy for polishing a few frames of a long animation; Play and the preview window use it, while Export animation keeps to tags (which have names and directions). Press **Play** (or <kbd>P</kbd>) to loop it on the canvas at its real speed, in its direction. Onion skin is hidden while it plays. Press **Pause**, step to a frame, or start drawing to stop.

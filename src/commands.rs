@@ -93,6 +93,22 @@ fn items() -> Vec<Item> {
             None,
         ),
         (
+            "menu.import-sound",
+            "Import sound…",
+            "File",
+            always,
+            |a| a.import_audio(),
+            None,
+        ),
+        (
+            "timeline.remove-sound",
+            "Remove sound",
+            "Timeline",
+            |a| a.audio.is_some(),
+            |a| a.clear_audio(),
+            None,
+        ),
+        (
             "menu.import-reference",
             "Import reference image…",
             "File",

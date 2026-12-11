@@ -37,6 +37,7 @@ pub struct Tab {
     pub play_tag: Option<usize>,
     pub loop_frames: Option<(usize, usize)>,
     pub palette_range: Option<(usize, usize)>,
+    pub audio: Option<crate::audio::Audio>,
 }
 
 /// A new tab's id: also names its autosave, so it must not clash with
@@ -83,6 +84,10 @@ impl App {
             play_tag: self.play_tag.take(),
             loop_frames: self.loop_frames.take(),
             palette_range: self.palette_range.take(),
+            audio: {
+                self.player.stop();
+                self.audio.take()
+            },
         }
     }
 
@@ -106,6 +111,7 @@ impl App {
         self.play_tag = t.play_tag;
         self.loop_frames = t.loop_frames;
         self.palette_range = t.palette_range;
+        self.audio = t.audio;
         self.synced_revision = self.revision;
         self.sync_at = None;
         // everything else is about the canvas on screen: start afresh

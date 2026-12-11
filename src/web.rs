@@ -49,6 +49,7 @@ impl App {
                     )),
                 },
                 Purpose::Reference => self.import_reference_bytes(&stem(&p.name), &p.bytes),
+                Purpose::Audio => self.import_audio_bytes(&p.name, &p.bytes),
                 Purpose::PaletteImage => self.palette_from_bytes(&stem(&p.name), &p.bytes),
                 Purpose::Font => {
                     self.add_font(&p.name, p.bytes);

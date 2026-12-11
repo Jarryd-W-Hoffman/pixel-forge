@@ -57,6 +57,8 @@ pub enum Purpose {
     ScriptEdit,
     /// A font for the Text tool.
     Font,
+    /// A sound track for the timeline.
+    Audio,
     /// A picture to take a palette from.
     PaletteImage,
 }

@@ -262,7 +262,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
     // --- rendering ------------------------------------------------------
     let ctx = ui.ctx().clone();
-    let onion = app.onion && !app.playback.playing;
+    let onion = if app.onion && !app.playback.playing {
+        app.onion_depth
+    } else {
+        (0, 0)
+    };
     app.move_light(app.hover_px.map(|p| (p.0 as f32 + 0.5, p.1 as f32 + 0.5)));
     if app.damage.is_some() && app.view_needs_full_redraw() {
         app.dirty = true;
@@ -285,12 +289,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             };
             ctx.load_texture("reference", img, opts)
         });
-        let px = app.view_image(crate::anim::onion_composite(
+        let mut px = app.view_image(crate::anim::onion_composite(
             app.shown_doc(),
             app.frame,
             onion,
             true,
         ));
+        app.vision.see_all(&mut px);
         app.image_filled.clear();
         let bytes: Vec<u8> = px.iter().flatten().copied().collect();
         let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &bytes);
@@ -303,7 +308,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     } else if let (Some([x0, y0, x1, y1]), Some(t)) = (app.damage.take(), &mut app.texture) {
         // only what the brush touched since the last frame
         let (rw, rh) = (x1 - x0 + 1, y1 - y0 + 1);
-        let px = crate::anim::onion_region(&app.doc, app.frame, onion, true, [x0, y0, rw, rh]);
+        let mut px = crate::anim::onion_region(&app.doc, app.frame, onion, true, [x0, y0, rw, rh]);
+        app.vision.see_all(&mut px);
         let bytes: Vec<u8> = px.iter().flatten().copied().collect();
         let img = egui::ColorImage::from_rgba_unmultiplied([rw as usize, rh as usize], &bytes);
         t.set_partial([x0 as usize, y0 as usize], img, CANVAS_TEXTURE);

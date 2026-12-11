@@ -164,9 +164,26 @@ blend(dst, src, opacity, mode):
 3. **Duplicate linked** copies the current frame with every cel linked to the original. Use it for held poses, or as a start you'll unlink layer by layer.
 4. Click a frame number or a cel, or press <kbd>,</kbd> and <kbd>.</kbd>, to move between frames. <kbd>Shift</kbd>-click a frame number to select a range of frames.
 5. **Move left** and **Move right** reorder the current frame. **Delete** removes it.
-6. Set **Duration** in milliseconds (10 to 10,000). The frames per second are shown next to it. **All frames** gives every frame the same duration.
+6. Set **Duration** in milliseconds (10 to 10,000). The frames per second are shown next to it. **All frames** gives every frame the same duration, and **Timing** sets a whole run on a curve (see [Timing curves](#timing-curves)).
 
 Right-clicking a frame number offers the same actions.
+
+## Timing curves
+
+Real motion rarely keeps an even pace: a ball speeds up as it falls, a jump hangs at the top, a punch snaps out and eases back. **Timing** in the timeline sets the durations of a run of frames along a curve instead of one by one.
+
+![The Frame timing dialog over the bouncing ball: frames 1 to 4 from 180 ms down to 50 ms on an ease-in curve, so the fall speeds up. Bars show each frame's duration, 518 ms in all.](images/timing-dialog.png)
+
+1. Select a range of frames (<kbd>Shift</kbd>-click frame numbers), or choose a tag in **Loop**; otherwise every frame is timed.
+2. Click **Timing**. Set the **First frame** and **Last frame** durations and a **Curve**: **Linear** changes evenly, **Ease in** stays near the first duration for longer, **Ease out** reaches the last one sooner, **Ease in-out** does both.
+3. **Slow down** and **Speed up** fill in a typical pair (one duration three times the other). The bars show each frame's duration as you change things.
+4. **Apply**. It's one undo step.
+
+```text
+for each frame k of n in the run:
+    t = k / (n − 1)                                   # 0 at the first frame, 1 at the last
+    duration = first + (last − first) × curve(t)      # the same curves as tweening
+```
 
 ## Cels and links
 
@@ -271,7 +288,7 @@ all frames, when a tag repeats:
 
 ## Play it back
 
-Choose what to play in **Loop**: **All frames** or one of your tags. Press **Play** (or <kbd>P</kbd>) to loop it on the canvas at its real speed, in its direction. Onion skin is hidden while it plays. Press **Pause**, step to a frame, or start drawing to stop.
+Choose what to play in **Loop**: **All frames** or one of your tags. With a range of frames selected, **Selected frames** loops just those, handy for polishing a few frames of a long animation; Play and the preview window use it, while Export animation keeps to tags (which have names and directions). Press **Play** (or <kbd>P</kbd>) to loop it on the canvas at its real speed, in its direction. Onion skin is hidden while it plays. Press **Pause**, step to a frame, or start drawing to stop.
 
 Playback keeps real time. If the computer is briefly busy, it skips ahead rather than slowing down:
 
@@ -297,15 +314,21 @@ Click **Preview** in the timeline (or **View → Preview window**) to open a sma
 
 With **Onion skin** on (it is by default), the previous frame shows faintly in red and the next frame in blue, under the current one. They're drawn for reference only: they're never painted or exported.
 
+The two boxes beside it set how many frames to show **before** (−) and **after** (+), up to three each, or none. Each frame further away is fainter, so you can see the arc of a movement and which way it's going.
+
+![The bouncing ball's landing frame with three frames before shown: the ball higher up in each, the farthest the faintest.](images/onion-depth.png)
+
 The first and last frames wrap around, because animations loop: the first frame shows the last one as its "previous".
 
 ```text
-onion_composite(frame):
+onion_composite(frame, before, after):
     out = transparent
-    for (neighbour, tint) in [(frame − 1, red), (frame + 1, blue)]:   # wrapping
-        if neighbour != frame:
-            for each pixel p of composite(neighbour) that isn't transparent:
-                out = blend(out, ¾ of the way from p to tint, 80 / 255)
+    for d from max(before, after) down to 1:          # farthest first, so nearer lie over
+        strength = 80 × 0.6^(d − 1)                    # 80, 48, 29 out of 255
+        for (neighbour, tint) in [(frame − d, red) if d ≤ before, (frame + d, blue) if d ≤ after]:
+            if neighbour (wrapping) != frame and isn't shown already:
+                for each pixel p of composite(neighbour) that isn't transparent:
+                    out = blend(out, ¾ of the way from p to tint, strength)
     return blend(out, composite(frame), fully)
 ```
 

@@ -57,6 +57,8 @@ pub enum Purpose {
     ScriptEdit,
     /// A font for the Text tool.
     Font,
+    /// A picture to take a palette from.
+    PaletteImage,
 }
 
 /// A file the person picked in the browser.

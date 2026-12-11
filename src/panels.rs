@@ -7,7 +7,7 @@ use eframe::egui::{
     TextureOptions, Ui, Vec2,
 };
 
-use crate::anim::{self, Playback};
+use crate::anim::Playback;
 use crate::app::App;
 use crate::document::Direction;
 use crate::files::Dialog;
@@ -113,23 +113,54 @@ impl App {
             ));
             ui.separator();
             ui.label(tr("Loop"));
-            let current = self.loop_tag().map_or(tr("All frames").to_string(), |t| {
-                self.doc.tags[t].name.clone()
-            });
-            let mut choice = self.loop_tag();
+            let frames_label = |(a, b): (usize, usize)| {
+                crate::i18n::trf(
+                    "Frames {from}–{to}",
+                    &[("from", &(a + 1)), ("to", &(b + 1))],
+                )
+            };
+            let current = match (self.loop_frames, self.loop_tag()) {
+                (Some(r), _) => frames_label(r),
+                (None, Some(t)) => self.doc.tags[t].name.clone(),
+                (None, None) => tr("All frames").to_string(),
+            };
+            // None: every frame; Some(Ok(tag)); Some(Err(frames))
+            type Choice = Option<Result<usize, (usize, usize)>>;
+            let was: Choice = match (self.loop_frames, self.loop_tag()) {
+                (Some(r), _) => Some(Err(r)),
+                (None, t) => t.map(Ok),
+            };
+            let mut choice = was;
+            let selected = self
+                .range
+                .map(|(a, b)| (a.min(b), a.max(b)))
+                .filter(|(a, b)| a != b);
             egui::ComboBox::from_id_salt("loop")
                 .selected_text(current)
                 .show_ui(ui, |ui| {
                     ui.selectable_value(&mut choice, None, tr("All frames"));
                     for (i, t) in self.doc.tags.iter().enumerate() {
-                        ui.selectable_value(&mut choice, Some(i), &t.name);
+                        ui.selectable_value(&mut choice, Some(Ok(i)), &t.name);
+                    }
+                    if let Some(r) = selected.filter(|r| self.loop_frames != Some(*r)) {
+                        ui.selectable_value(&mut choice, Some(Err(r)), tr("Selected frames"))
+                            .on_hover_text(tr("Play and the preview loop just these (export uses tags)"));
+                    }
+                    if let Some(r) = self.loop_frames {
+                        ui.selectable_value(&mut choice, Some(Err(r)), frames_label(r));
                     }
                 })
                 .response
                 .on_hover_text(tr("What Play, the preview and Export animation use"));
-            if choice != self.loop_tag() {
+            if choice != was {
                 self.stop_playback();
-                self.play_tag = choice;
+                match choice {
+                    Some(Err(r)) => self.loop_frames = Some(r),
+                    other => {
+                        self.loop_frames = None;
+                        self.play_tag = other.and_then(Result::ok);
+                    }
+                }
             }
             ui.separator();
             let mut ms = self.doc.frames[self.frame].delay_ms;
@@ -160,6 +191,20 @@ impl App {
                 .changed()
             {
                 self.dirty = true;
+            }
+            if self.onion && n > 1 {
+                let (mut b, mut a) = self.onion_depth;
+                let tip = tr("How many frames to show before (red) and after (blue); further ones are fainter");
+                let r1 = ui
+                    .add(egui::DragValue::new(&mut b).range(0..=3).prefix("−"))
+                    .on_hover_text(tip);
+                let r2 = ui
+                    .add(egui::DragValue::new(&mut a).range(0..=3).prefix("+"))
+                    .on_hover_text(tip);
+                if r1.changed() || r2.changed() {
+                    self.onion_depth = (b, a);
+                    self.dirty = true;
+                }
             }
             let mut open = self.preview.is_some();
             if ui
@@ -220,6 +265,13 @@ impl App {
                 .clicked()
             {
                 self.open_tween();
+            }
+            if ui
+                .add_enabled(n > 1, egui::Button::new(tr("Timing")).small())
+                .on_hover_text(tr("Speed frames up or slow them down smoothly across a run"))
+                .clicked()
+            {
+                self.open_timing();
             }
             ui.separator();
             ui.weak(tr("Layer"));
@@ -449,6 +501,15 @@ impl App {
                     colour
                 },
             );
+            // who else is on this layer, in a shared session
+            let here = crate::collab_ui::on_layer(self, layer);
+            for (k, (c, _)) in here.iter().enumerate() {
+                let at = Pos2::new(
+                    name_rect.right() - 6.0 - k as f32 * 10.0,
+                    name_rect.center().y,
+                );
+                painter.circle_filled(at, 4.0, *c);
+            }
             let resp = ui.interact(
                 name_rect,
                 ui.scope_id().with(("name", layer)),
@@ -464,10 +525,16 @@ impl App {
                 self.set_layer(layer);
                 self.menu_target = Some(MenuTarget::Layer(layer));
             }
-            resp.on_hover_text(tr(
-                "Click to select, double-click to rename, right-click for more",
-            ))
-            .context_menu(|ui| self.target_menu(ui));
+            let mut hint =
+                tr("Click to select, double-click to rename, right-click for more").to_string();
+            if !here.is_empty() {
+                let names: Vec<&str> = here.iter().map(|(_, n)| n.as_str()).collect();
+                hint += "\n";
+                hint +=
+                    &crate::i18n::trf("On this layer: {names}", &[("names", &names.join(", "))]);
+            }
+            resp.on_hover_text(hint)
+                .context_menu(|ui| self.target_menu(ui));
         }
     }
 
@@ -979,7 +1046,7 @@ impl App {
             return;
         };
         // follow the loop chosen in the timeline
-        let seq = anim::sequence(&self.doc, self.loop_tag());
+        let seq = self.play_sequence();
         if seq != p.playback.sequence {
             let playing = p.playback.playing;
             let at = p.playback.frame().unwrap_or(0);
@@ -1068,7 +1135,7 @@ pub struct Preview {
 impl Preview {
     pub fn new(app: &App, now: f64) -> Self {
         let mut playback = Playback::default();
-        playback.start(anim::sequence(&app.doc, app.loop_tag()), app.frame, now);
+        playback.start(app.play_sequence(), app.frame, now);
         let zoom = match app.doc.width.max(app.doc.height) {
             0..=48 => 4,
             49..=96 => 2,

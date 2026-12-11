@@ -136,6 +136,13 @@
 - **Indexed mode:** every pixel is a palette colour. Edit a swatch and the art follows; load another palette for an instant **palette swap**.
 - **Replace colour** across a cel, a layer's frames or the whole document, with tolerance.
 - **Reduce colours:** bring a painting, photo or messy sprite down to the best N colours (median cut refined by k-means), optionally dithered; they become the palette.
+- **Palette from an image:** the best 2 to 64 colours of any photo, painting or screenshot, with a live slider.
+- **Colour-blindness checks:** see the canvas as with protanopia, deuteranopia or tritanopia, or in greyscale, and **Check palette** lists colours that are hard to tell apart, for anyone or for colour-blind players.
+
+<p align="center">
+    <img src="docs/manual/images/colour-vision.png" alt="An apple tree seen with deuteranopia: the red apples and green leaves become near-identical olive tones." width="700">
+</p>
+
 - **Colour variants:** the same sprite in other colours (red team and blue team, health and poison potions) as named swaps saved with it. Redraw the sprite and every variant follows; sync, live preview, Export animation and `--export --variant` all write them beside the original.
 
 <p align="center">
@@ -219,7 +226,7 @@
 
 ### 🤝 Live collaboration
 
-- **Draw together** on the local network: host a document from **File → Collaborate…**, and others join with your address and a six-character code. You see each other's strokes grow as they're drawn, every layer, frame, tag or palette change reaches everyone at once, and everyone's pointer shows with their name. The host's order settles any clash, so everyone always ends up with the same picture.
+- **Draw together** on the local network: host a document from **File → Collaborate…**, and others join with your address and a six-character code. Follow someone's view, chat, and see each other's selections and layers. You see each other's strokes grow as they're drawn, every layer, frame, tag or palette change reaches everyone at once, and everyone's pointer shows with their name. The host's order settles any clash, so everyone always ends up with the same picture.
 
 <p align="center">
     <img src="docs/manual/images/collaborate.gif" alt="A shared session seen from the host's screen: Sam, Jo and Priya's pointers move over the canvas with name tags while the roof, moon, fence, tree, door and window grow stroke by stroke as they're drawn; the Collaborate window lists all four people with the session code." width="700">
@@ -250,7 +257,8 @@
     <img src="docs/manual/images/tween.gif" alt="A kite tweened across seven frames with ease in-out, played back and forth with onion skin: it speeds up and slows down, its shadow sliding along the ground." width="700">
 </p>
 
-- **Playback** of any tag at real speed, a floating **preview window** that plays while you draw, and **onion skin** of the previous and next frames.
+- **Playback** of any tag (or just the selected frames) at real speed, a floating **preview window** that plays while you draw, and **onion skin** of up to three frames each way, fading with distance.
+- **Timing curves:** set a run of frame durations along an ease-in, ease-out or ease-in-out curve, for falls that speed up and landings that settle.
 
 <p align="center">
     <img src="docs/manual/images/animation.gif" alt="A bouncing ball played through its six frames: the canvas shows each frame with onion skin, and the timeline highlights the frame under the Fall, Land and Rise tags." width="700">
@@ -472,6 +480,7 @@ Pixel Forge is built in milestones, each a pull request:
 | v1.0 | Release: every test runs on Linux, Windows and macOS before publishing; version 1.0.0 | ✅ Done |
 | M30 | Drawing extras: Text tool (pixel fonts, .bdf/.ttf/.otf), Dither ink, radial and kaleidoscope symmetry, isometric grid and 2:1 lines, smooth Scale2x/3x export | 🚧 In progress |
 | M31 | Live collaboration: host or join a session on the local network with a code; strokes, layers and pointers shared live | 🚧 In progress |
+| M32 | Collaboration follow, chat and presence; deeper onion skin, timing curves, loop selected frames; palette from image, colour-vision preview, palette check | 🚧 In progress |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

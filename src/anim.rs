@@ -28,30 +28,12 @@ fn tinted(p: Rgba, tint: Rgba) -> Rgba {
 pub fn onion_region(
     doc: &Document,
     frame: usize,
-    onion: bool,
+    depth: (u8, u8),
     wrap: bool,
     rect: [u32; 4],
 ) -> Vec<Rgba> {
     let [x0, y0, rw, rh] = rect;
-    let n = doc.frames.len();
-    let neighbours: Vec<(usize, Rgba)> = if onion && n > 1 {
-        [(-1isize, ONION_PREV), (1, ONION_NEXT)]
-            .into_iter()
-            .filter_map(|(offset, tint)| {
-                let i = frame as isize + offset;
-                let i = if (0..n as isize).contains(&i) {
-                    i as usize
-                } else if wrap {
-                    i.rem_euclid(n as isize) as usize
-                } else {
-                    return None;
-                };
-                (i != frame).then_some((i, tint))
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let neighbours = ghosts(doc.frames.len(), frame, depth, wrap);
     let mut out = vec![TRANSPARENT; (rw * rh) as usize];
     let at = doc.compositor();
     // a big area (undoing a fill, say) is shared out over every core
@@ -61,10 +43,10 @@ pub fn onion_region(
             let (x, y) = (x0 + j % rw, y0 + j / rw);
             let i = (y * doc.width + x) as usize;
             let mut px = TRANSPARENT;
-            for (f, tint) in &neighbours {
-                let src = at(*f, i);
+            for &(f, tint, alpha) in &neighbours {
+                let src = at(f, i);
                 if src[3] > 0 {
-                    px = blend(px, tinted(src, *tint), ONION_ALPHA);
+                    px = blend(px, tinted(src, tint), alpha);
                 }
             }
             *out = blend(px, at(frame, i), 255);
@@ -73,37 +55,47 @@ pub fn onion_region(
     out
 }
 
-pub fn onion_composite(doc: &Document, frame: usize, onion: bool, wrap: bool) -> Vec<Rgba> {
-    let current = doc.composite(frame);
-    let n = doc.frames.len();
-    if !onion || n < 2 {
-        return current;
+/// The frames to show as ghosts around `frame`: up to `before` earlier
+/// (red) and `after` later (blue), each with its strength, the farthest
+/// first so nearer ones lie over them. Each step further away is fainter.
+pub fn ghosts(
+    n: usize,
+    frame: usize,
+    (before, after): (u8, u8),
+    wrap: bool,
+) -> Vec<(usize, Rgba, u8)> {
+    let mut out = Vec::new();
+    if n < 2 {
+        return out;
     }
-    let neighbour = |offset: isize| -> Option<usize> {
-        let i = frame as isize + offset;
-        if (0..n as isize).contains(&i) {
-            Some(i as usize)
-        } else if wrap {
-            Some(i.rem_euclid(n as isize) as usize)
-        } else {
-            None
-        }
-    };
-    let mut out = vec![TRANSPARENT; current.len()];
-    for (offset, tint) in [(-1, ONION_PREV), (1, ONION_NEXT)] {
-        let Some(i) = neighbour(offset).filter(|i| *i != frame) else {
-            continue;
-        };
-        for (dst, src) in out.iter_mut().zip(doc.composite(i)) {
-            if src[3] > 0 {
-                *dst = blend(*dst, tinted(src, tint), ONION_ALPHA);
+    let depth = before.max(after) as isize;
+    for d in (1..=depth).rev() {
+        let alpha = (ONION_ALPHA as f32 * 0.6f32.powi(d as i32 - 1)).round() as u8;
+        for (offset, tint, reach) in [(-d, ONION_PREV, before), (d, ONION_NEXT, after)] {
+            if d > reach as isize {
+                continue;
+            }
+            let i = frame as isize + offset;
+            let i = if (0..n as isize).contains(&i) {
+                i as usize
+            } else if wrap {
+                i.rem_euclid(n as isize) as usize
+            } else {
+                continue;
+            };
+            if i != frame && !out.iter().any(|(f, _, _)| *f == i) {
+                out.push((i, tint, alpha));
             }
         }
     }
-    for (dst, src) in out.iter_mut().zip(current) {
-        *dst = blend(*dst, src, 255);
-    }
     out
+}
+
+pub fn onion_composite(doc: &Document, frame: usize, depth: (u8, u8), wrap: bool) -> Vec<Rgba> {
+    if depth == (0, 0) || doc.frames.len() < 2 {
+        return doc.composite(frame);
+    }
+    onion_region(doc, frame, depth, wrap, [0, 0, doc.width, doc.height])
 }
 
 /// The frames of `tag` (or of the whole document), in order.
@@ -221,25 +213,25 @@ mod tests {
     #[test]
     fn onion_off_or_single_frame_is_plain_composite() {
         let d = three_frames();
-        assert_eq!(onion_composite(&d, 1, false, false), d.composite(1));
+        assert_eq!(onion_composite(&d, 1, (0, 0), false), d.composite(1));
         let one = Document::new(1, 1);
-        assert_eq!(onion_composite(&one, 0, true, true), one.composite(0));
+        assert_eq!(onion_composite(&one, 0, (1, 1), true), one.composite(0));
     }
 
     #[test]
     fn onion_shows_neighbours_faintly_under_current() {
         let d = three_frames();
-        let ghost = onion_composite(&d, 1, true, false)[0];
+        let ghost = onion_composite(&d, 1, (1, 1), false)[0];
         assert!(ghost[3] > 0 && ghost[3] < 255, "faint ghost of frame 0");
         assert!(ghost[0] > ghost[2], "previous frame is tinted warm");
         // frame 2's previous is 1 (empty) and there's no next without wrap
-        assert_eq!(onion_composite(&d, 2, true, false)[0], TRANSPARENT);
+        assert_eq!(onion_composite(&d, 2, (1, 1), false)[0], TRANSPARENT);
         // with wrap, frame 2's next is frame 0
-        assert!(onion_composite(&d, 2, true, true)[0][3] > 0);
+        assert!(onion_composite(&d, 2, (1, 1), true)[0][3] > 0);
         // the current frame always draws on top, fully
         let mut d2 = three_frames();
         d2.buffer_mut(1, 0)[0] = [9, 9, 9, 255];
-        assert_eq!(onion_composite(&d2, 1, true, true)[0], [9, 9, 9, 255]);
+        assert_eq!(onion_composite(&d2, 1, (1, 1), true)[0], [9, 9, 9, 255]);
     }
 
     #[test]
@@ -322,6 +314,28 @@ mod tests {
     }
 
     #[test]
+    fn deeper_onion_skin_fades_with_distance() {
+        // five frames, on frame 2, two either side
+        let g = ghosts(5, 2, (2, 2), false);
+        let alpha = |f: usize| g.iter().find(|x| x.0 == f).map(|x| x.2);
+        assert_eq!(alpha(1), Some(ONION_ALPHA));
+        assert_eq!(alpha(3), Some(ONION_ALPHA));
+        assert!(alpha(0).unwrap() < ONION_ALPHA);
+        assert_eq!(alpha(0), alpha(4));
+        // farthest first, so the nearest is drawn over them
+        assert_eq!(g.last().unwrap().2, ONION_ALPHA);
+        // only frames before
+        assert!(ghosts(5, 2, (3, 0), false)
+            .iter()
+            .all(|x| x.0 < 2 && x.1 == ONION_PREV));
+        // wrapping round a short loop never shows a frame twice, or itself
+        let w = ghosts(3, 0, (3, 3), true);
+        assert_eq!(w.len(), 2);
+        assert!(w.iter().all(|x| x.0 != 0));
+        assert!(ghosts(1, 0, (3, 3), true).is_empty());
+    }
+
+    #[test]
     fn regions_match_the_whole_composite() {
         let mut d = Document::new(5, 4);
         d.add_frame(1);
@@ -330,7 +344,7 @@ mod tests {
             let img = d.cel(f, 0).image;
             crate::document::Image::make_mut(&mut d.images[img])[i] = [200, 40, 90, 255];
         }
-        for onion in [false, true] {
+        for onion in [(0, 0), (1, 1), (2, 3)] {
             let whole = onion_composite(&d, 1, onion, true);
             let part = onion_region(&d, 1, onion, true, [1, 1, 3, 3]);
             for y in 0..3 {
@@ -339,7 +353,7 @@ mod tests {
                     assert_eq!(
                         part[(y * 3 + x) as usize],
                         whole[i],
-                        "onion {onion} at {x},{y}"
+                        "onion {onion:?} at {x},{y}"
                     );
                 }
             }

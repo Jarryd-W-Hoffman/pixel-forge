@@ -383,6 +383,16 @@ impl App {
         }
     }
 
+    /// What Play and the preview loop: the chosen frames, else the loop
+    /// tag's (or every frame) in playing order.
+    pub fn play_sequence(&self) -> Vec<usize> {
+        let n = self.doc.frames.len();
+        match self.loop_frames {
+            Some((a, b)) if a < n && b < n && a < b => (a..=b).collect(),
+            _ => anim::sequence(&self.doc, self.loop_tag()),
+        }
+    }
+
     /// The loop chosen for playback and export: a tag, or every frame.
     pub fn loop_tag(&self) -> Option<usize> {
         self.play_tag.filter(|t| *t < self.doc.tags.len())
@@ -395,7 +405,7 @@ impl App {
             self.stop_playback();
             return;
         }
-        let seq = anim::sequence(&self.doc, self.loop_tag());
+        let seq = self.play_sequence();
         if seq.len() > 1 {
             self.cancel_gesture();
             self.commit_floating();

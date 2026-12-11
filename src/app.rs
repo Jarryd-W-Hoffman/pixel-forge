@@ -120,6 +120,8 @@ pub struct App {
     pub text_draft: Option<crate::text_ui::TextDraft>,
     /// Noise for the spray and jumble.
     pub rng: u64,
+    /// Turned and flipped custom brushes for the stroke being drawn.
+    pub stamp_cache: crate::dynamics::StampCache,
     /// The tool each tool-strip button shows: its group's last used.
     pub group_tool: [Tool; crate::tools::GROUPS.len()],
     /// How tile mode places tiles: flipped or turned.
@@ -298,6 +300,7 @@ impl App {
             tile_orient: 0,
             terrain: None,
             rng: 0x9e37_79b9_7f4a_7c15,
+            stamp_cache: Default::default(),
             group_tool: crate::tools::GROUPS.map(|g| g[0]),
             stroke_ink: Ink::Simple,
             stroke_other: [0, 0, 0, 0],
@@ -1377,6 +1380,9 @@ impl App {
             matches!(t, Tool::Rect | Tool::Ellipse | Tool::Polygon) && self.opts.shape_filled;
         if t.uses_brush() && !filled_shape {
             self.brush_options(ui);
+        }
+        if matches!(t, Tool::Pencil | Tool::Eraser) && !self.tile_mode() {
+            self.dynamics_options(ui);
         }
         if t.uses_ink() {
             ui.horizontal(|ui| {

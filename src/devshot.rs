@@ -24,7 +24,8 @@ use crate::tools::{Mirror, Tool};
 pub const RECORDINGS: [&str; 4] = ["animation", "tween", "preview", "collaborate"];
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 81] = [
+pub const SCENES: [&str; 82] = [
+    "brush-dynamics",
     "command-palette",
     "focus-mode",
     "onion-depth",
@@ -377,6 +378,98 @@ fn sliced(app: &mut App) {
     app.slice = Some(0);
 }
 
+/// A night garden drawn with brush dynamics: stars scattered across the
+/// sky, foliage bushes, a dotted path and a chain hung along a curve.
+fn night_garden(app: &mut App) {
+    use crate::dynamics::Dynamics;
+    let preset = |name: &str| {
+        Dynamics::presets()
+            .into_iter()
+            .find(|(n, _)| *n == name)
+            .unwrap()
+            .1
+    };
+    app.doc.palette = [
+        0x141a33, 0x1f2a4d, // sky
+        0x8a7a4a, 0xd8c070, 0xfff0b0, 0xffffff, // stars, dim to bright
+        0x1d3b24, 0x2d5a2e, 0x3f7f3a, 0x62a648, 0x9bd06a, // leaves, dark to light
+        0x6b4a2e, 0xa07850, 0xc8b8a0, // path and chain
+    ]
+    .into_iter()
+    .map(rgb)
+    .collect();
+    app.rng = 7;
+    use_tool(app, Tool::Rect, rgb(0x141a33));
+    app.opts.shape_filled = true;
+    gesture(app, &[(0, 0), (63, 39)]);
+    use_tool(app, Tool::Rect, rgb(0x1f2a4d));
+    gesture(app, &[(0, 16), (63, 39)]);
+    use_tool(app, Tool::Rect, rgb(0x1d3b24));
+    gesture(app, &[(0, 30), (63, 39)]);
+    app.opts.shape_filled = false;
+    // stars: a 3px circle brush, any colour on the star ramp
+    app.palette_range = Some((2, 5));
+    use_tool(app, Tool::Pencil, rgb(0xd8c070));
+    app.opts.brush = 3;
+    app.opts.brush_shape = crate::tools::BrushShape::Circle;
+    app.opts.dynamics = preset("Stars");
+    gesture(app, &[(4, 4), (60, 6), (8, 12), (58, 13)]);
+    // bushes: foliage, next colours on the leaf ramp
+    app.palette_range = Some((6, 10));
+    use_tool(app, Tool::Pencil, rgb(0x3f7f3a));
+    app.opts.brush = 4;
+    app.opts.dynamics = preset("Foliage");
+    for (x0, x1, top) in [(2, 22, 23), (38, 61, 22), (25, 33, 27)] {
+        // zigzag over the bush, top to bottom
+        let mut pts = Vec::new();
+        for (k, y) in (top..=30).step_by(2).enumerate() {
+            let (a, b) = if k % 2 == 0 { (x0, x1) } else { (x1, x0) };
+            pts.push((a, y));
+            pts.push((b, y));
+        }
+        gesture(app, &pts);
+    }
+    // a dotted path across the grass
+    use_tool(app, Tool::Pencil, rgb(0xc8b8a0));
+    app.opts.brush = 1;
+    app.opts.dynamics = preset("Dotted");
+    gesture(app, &[(2, 36), (30, 34), (62, 37)]);
+    // a chain along a curve: a 3×2 link, end to end, turning as it goes
+    let link = [
+        0xa07850u32,
+        0xc8b8a0,
+        0xa07850,
+        0x6b4a2e,
+        0x00000000,
+        0x6b4a2e,
+    ];
+    app.opts.custom_brush = Some(crate::tools::CustomBrush {
+        w: 3,
+        h: 2,
+        pixels: link
+            .iter()
+            .map(|&c| if c == 0 { [0, 0, 0, 0] } else { rgb(c) })
+            .collect(),
+    });
+    app.opts.dynamics = preset("Along the stroke");
+    use_tool(app, Tool::Pencil, rgb(0xa07850));
+    let curve: Vec<raster::Point> = (0..=48)
+        .map(|k| {
+            let x = 8 + k;
+            let t = (k as f32 / 48.0) * std::f32::consts::PI;
+            (x, 15 + (t.sin() * 6.0) as i32)
+        })
+        .collect();
+    gesture(app, &curve);
+    // the panel shows the foliage brush, ready to paint
+    app.opts.custom_brush = None;
+    app.opts.brush = 4;
+    app.palette_range = Some((6, 10));
+    app.primary = rgb(0x3f7f3a);
+    app.opts.dynamics = preset("Foliage");
+    app.name = "night garden".into();
+}
+
 /// An apple tree: red apples among green leaves, the classic pair that
 /// people with red-green colour blindness can't tell apart. Its palette
 /// is just the colours it uses.
@@ -522,6 +615,7 @@ pub fn scene(name: &str) -> App {
         "dither" => App::with_document(Document::new(48, 32)),
         "radial" => App::with_document(Document::new(33, 33)),
         "collaborate" => App::with_document(Document::new(40, 28)),
+        "brush-dynamics" => App::with_document(Document::new(64, 40)),
         "palette-check" | "colour-vision" | "palette-from-image" | "command-palette"
         | "focus-mode" => App::with_document(Document::new(32, 24)),
         "isometric" => App::with_document(Document::new(64, 48)),
@@ -549,6 +643,7 @@ pub fn scene(name: &str) -> App {
         "palette-check" | "colour-vision" | "palette-from-image" | "command-palette"
         | "focus-mode" => apple_tree(&mut app),
         "tween" | "tween-dialog" => kites(&mut app),
+        "brush-dynamics" => night_garden(&mut app),
         _ => {}
     }
     match name {

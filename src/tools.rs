@@ -400,6 +400,8 @@ pub struct ToolOptions {
     pub iso_lines: bool,
     /// On a tilemap layer: draw with whole tiles instead of pixels.
     pub tile_mode: bool,
+    /// How the pencil and eraser lay their brush along a stroke.
+    pub dynamics: crate::dynamics::Dynamics,
     /// On a tilemap layer, drawing pixels on a tile changes every copy
     /// (or makes a new tile).
     pub tile_edit: crate::tilemap::TileEdit,
@@ -437,6 +439,7 @@ impl Default for ToolOptions {
             kaleidoscope: false,
             iso_lines: false,
             tile_mode: false,
+            dynamics: Default::default(),
             tile_edit: crate::tilemap::TileEdit::Everywhere,
         }
     }

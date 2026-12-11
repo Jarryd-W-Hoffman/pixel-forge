@@ -40,6 +40,7 @@ pub struct App {
     pub applied_scale: f32,
     /// The live link to running games.
     pub live: crate::live_ui::Live,
+    pub collab: crate::collab_ui::Collab,
     /// The undo history window is open.
     pub show_history: bool,
     /// Only the canvas, menus and status bar show (Tab).
@@ -238,6 +239,7 @@ impl App {
             applied_look: None,
             applied_scale: 1.0,
             live: Default::default(),
+            collab: Default::default(),
             autosaver: Default::default(),
             show_history: false,
             hide_panels: false,
@@ -708,6 +710,14 @@ impl App {
                     .clicked()
                 {
                     self.dialog = Some(self.export_dialog());
+                }
+                if !crate::platform::WEB
+                    && ui
+                        .button(tr("Collaborate…"))
+                        .on_hover_text(tr("Edit this document together with others on your network"))
+                        .clicked()
+                {
+                    self.collab.open = true;
                 }
                 if !crate::platform::WEB {
                     let n = self.doc.exports.targets.len();
@@ -1523,6 +1533,10 @@ impl App {
                 ui.separator();
                 ui.monospace(format!("sel {}×{} @ {},{}", s.w, s.h, s.x, s.y));
             }
+            if let Some(c) = self.collab_status() {
+                ui.separator();
+                ui.label(RichText::new(c).color(crate::collab_ui::colour(0)));
+            }
             if let Some(live) = self.live_status() {
                 ui.separator();
                 ui.label(RichText::new(live).color(ui.visuals().selection.bg_fill));
@@ -1612,6 +1626,10 @@ impl eframe::App for App {
         self.tick_sync(&ctx);
         self.tick_live(&ctx);
         let now = ctx.input(|i| i.time);
+        if self.collab.net.is_some() {
+            self.tick_collab(now);
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
         self.run_queued_events();
         if let Some(wait) = self.tick_playback(now) {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
@@ -1671,6 +1689,7 @@ impl eframe::App for App {
         self.preview_window(&ctx);
         self.history_window(&ctx);
         self.text_window(&ctx);
+        self.collab_window(&ctx);
         self.script_editor_window(&ctx);
         self.show_dialogs(&ctx);
     }

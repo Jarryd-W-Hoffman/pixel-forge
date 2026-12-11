@@ -21,10 +21,11 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Scenes that are also recorded as animated GIFs (`PF_RECORD`).
-pub const RECORDINGS: [&str; 3] = ["animation", "tween", "preview"];
+pub const RECORDINGS: [&str; 4] = ["animation", "tween", "preview", "collaborate"];
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 73] = [
+pub const SCENES: [&str; 74] = [
+    "collaborate",
     "radial",
     "isometric",
     "dither",
@@ -482,6 +483,7 @@ pub fn scene(name: &str) -> App {
         "text" => App::with_document(Document::new(64, 40)),
         "dither" => App::with_document(Document::new(48, 32)),
         "radial" => App::with_document(Document::new(33, 33)),
+        "collaborate" => App::with_document(Document::new(40, 28)),
         "isometric" => App::with_document(Document::new(64, 48)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
@@ -508,6 +510,43 @@ pub fn scene(name: &str) -> App {
         _ => {}
     }
     match name {
+        "collaborate" => {
+            // a real session over localhost: Alex hosts; Sam, Jo and Priya join and paint
+            let shapes = |a: &mut App, tool, c, pts: &[raster::Point]| {
+                use_tool(a, tool, rgb(c));
+                a.opts.shape_filled = true;
+                gesture(a, pts);
+            };
+            shapes(&mut app, Tool::Rect, 0x2b3a67, &[(0, 0), (39, 27)]);
+            shapes(&mut app, Tool::Rect, 0x3f7d3a, &[(0, 21), (39, 27)]);
+            shapes(&mut app, Tool::Rect, 0xd9a066, &[(6, 12), (19, 21)]);
+            app.settings.collab_name = "Alex".into();
+            // any free port (tests build scenes side by side); 47120 is shown
+            app.collab.port = 0;
+            app.host_session_with("K7PX4M".into());
+            app.collab.lan = Some("192.168.1.20".into());
+            app.collab.port = crate::collab::PORT;
+            let port = app.collab.net.as_ref().unwrap().port;
+            // one at a time, so they're always listed (and coloured) in this order
+            for name in ["Sam", "Jo", "Priya"] {
+                let mut g = App::with_document(Document::new(1, 1));
+                g.settings.collab_name = name.into();
+                g.collab.address = format!("127.0.0.1:{port}");
+                g.collab.code = "K7PX4M".into();
+                g.join_session();
+                GUESTS.with_borrow_mut(|gs| gs.push(g));
+                collab_settle(&mut app);
+            }
+            app.set_tool(Tool::Pencil);
+            app.collab.open = true;
+            app.name = "village".into();
+            if std::env::var_os("PF_RECORD").is_none() {
+                // the screenshot: the whole script, played out
+                for k in 0..collab_frames().len() {
+                    collab_step(&mut app, k);
+                }
+            }
+        }
         "radial" => {
             // a snowflake: a few strokes, copied round eight kaleidoscope spokes
             use_tool(&mut app, Tool::Pencil, rgb(0x9fd3ff));
@@ -1421,6 +1460,12 @@ pub fn tick(ctx: &egui::Context, frame_no: &mut u32) {
 
 /// The frames a recording steps through, and how long each shows (ms).
 fn recording_steps(name: &str, app: &App) -> Vec<(usize, u32)> {
+    if name == "collaborate" {
+        let n = collab_frames().len();
+        return (0..n)
+            .map(|k| (k, if k + 1 == n { 3000 } else { 110 }))
+            .collect();
+    }
     let seq = match name {
         "preview" => app
             .preview
@@ -1436,6 +1481,151 @@ fn recording_steps(name: &str, app: &App) -> Vec<(usize, u32)> {
     seq.into_iter()
         .map(|f| (f, app.doc.frames[f].delay_ms))
         .collect()
+}
+
+// --- the collaborate scene: three real guests over localhost -----------
+
+thread_local! {
+    /// The scene's guests, each its own Pixel Forge, connected to the host.
+    static GUESTS: std::cell::RefCell<Vec<App>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// What one guest does in one frame of the script.
+#[derive(Clone, Copy)]
+enum Beat {
+    Point(raster::Point),
+    /// Press with a tool and colour: a stroke or shape begins.
+    Press(Tool, u32, raster::Point),
+    Drag(raster::Point),
+    /// Let go: the stroke is finished (and sent as a real change).
+    Release,
+}
+
+/// One thing a guest draws: a tool, a colour and the path dragged.
+type Mark = (Tool, u32, &'static [raster::Point]);
+
+/// A guest's part: where they start, what they draw, where they end up.
+type Plan = (raster::Point, &'static [Mark], raster::Point);
+
+/// The script, a frame at a time: for each frame, each guest's beat.
+fn collab_frames() -> Vec<[Beat; 3]> {
+    use Beat::{Drag, Point as At, Press, Release};
+    let plans: [Plan; 3] = [
+        // Sam: the roof, then the moon
+        (
+            (36, 3),
+            &[
+                (Tool::Rect, 0xac3232, &[(5, 9), (20, 11)]),
+                (Tool::Ellipse, 0xfbf236, &[(28, 3), (34, 9)]),
+            ],
+            (31, 10),
+        ),
+        // Jo: a fence along the grass, freehand, then a tree
+        (
+            (37, 25),
+            &[
+                (
+                    Tool::Pencil,
+                    0xeec39a,
+                    &[(22, 23), (26, 22), (30, 23), (34, 22), (38, 23)],
+                ),
+                (Tool::Rect, 0x663931, &[(29, 16), (30, 21)]),
+                (Tool::Ellipse, 0x6abe30, &[(25, 9), (34, 17)]),
+            ],
+            (34, 15),
+        ),
+        // Priya: a door and a window
+        (
+            (2, 25),
+            &[
+                (Tool::Rect, 0x45283c, &[(11, 16), (13, 20)]),
+                (Tool::Rect, 0x9badb7, &[(15, 14), (17, 16)]),
+            ],
+            (14, 18),
+        ),
+    ];
+    let line = |from: raster::Point, to: raster::Point, n: i32| -> Vec<raster::Point> {
+        (1..=n)
+            .map(|i| {
+                (
+                    from.0 + (to.0 - from.0) * i / n,
+                    from.1 + (to.1 - from.1) * i / n,
+                )
+            })
+            .collect()
+    };
+    let tracks: Vec<Vec<Beat>> = plans
+        .iter()
+        .enumerate()
+        .map(|(g, (start, marks, end))| {
+            // a little out of step with each other, as people are
+            let mut t = vec![At(*start); g * 2 + 1];
+            let mut at = *start;
+            for &(tool, c, path) in marks.iter() {
+                t.extend(line(at, path[0], 4).into_iter().map(At));
+                t.push(Press(tool, c, path[0]));
+                // shapes are dragged slowly; a freehand stroke a bit quicker
+                let steps = if tool == Tool::Pencil { 2 } else { 4 };
+                for pair in path.windows(2) {
+                    t.extend(line(pair[0], pair[1], steps).into_iter().map(Drag));
+                }
+                t.push(Release);
+                at = path[path.len() - 1];
+            }
+            t.extend(line(at, *end, 4).into_iter().map(At));
+            t
+        })
+        .collect();
+    let n = tracks.iter().map(Vec::len).max().unwrap_or(0) + 4;
+    (0..n)
+        .map(|k| std::array::from_fn(|g| tracks[g].get(k).copied().unwrap_or(At(plans[g].2))))
+        .collect()
+}
+
+/// Play frame `k` of the script, and let the changes travel.
+fn collab_step(host: &mut App, k: usize) {
+    let frames = collab_frames();
+    let Some(beats) = frames.get(k) else {
+        return;
+    };
+    let m = egui::Modifiers::NONE;
+    GUESTS.with_borrow_mut(|gs| {
+        for (g, beat) in gs.iter_mut().zip(beats) {
+            match *beat {
+                Beat::Point(p) => g.hover_px = Some(p),
+                Beat::Press(tool, c, p) => {
+                    use_tool(g, tool, rgb(c));
+                    g.opts.shape_filled = true;
+                    g.press(p, false, m);
+                    g.hover_px = Some(p);
+                }
+                Beat::Drag(p) => {
+                    g.drag(p, m);
+                    g.hover_px = Some(p);
+                }
+                Beat::Release => g.release(),
+            }
+        }
+    });
+    collab_settle(host);
+}
+
+/// Tick the host and every guest for a moment, so messages arrive.
+fn collab_settle(host: &mut App) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    // a clock for the pointer's rate limit: each tick a second apart
+    static NOW: AtomicU64 = AtomicU64::new(0);
+    for _ in 0..12 {
+        let now = NOW.fetch_add(1, Ordering::Relaxed) as f64;
+        GUESTS.with_borrow_mut(|gs| {
+            for g in gs.iter_mut() {
+                g.tick_collab(now);
+            }
+        });
+        host.tick_collab(now);
+        std::thread::sleep(std::time::Duration::from_millis(8));
+    }
+    host.hover_px = None;
 }
 
 /// A recording in progress.
@@ -1508,6 +1698,7 @@ pub fn record(ctx: &egui::Context, app: &mut App) {
         }
         let (frame, _) = rec.steps[rec.next];
         match &mut app.preview {
+            _ if name == "collaborate" => collab_step(app, frame),
             Some(p) if name == "preview" => {
                 // shown playing, but each step is held until it's saved
                 p.playback.playing = true;

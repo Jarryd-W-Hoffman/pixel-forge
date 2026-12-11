@@ -169,6 +169,9 @@ pub struct Settings {
     /// Font files loaded for the Text tool, read back next time.
     #[serde(default)]
     pub fonts: Vec<PathBuf>,
+    /// The name others see in a shared session (empty: the login name).
+    #[serde(default)]
+    pub collab_name: String,
 }
 
 impl Settings {

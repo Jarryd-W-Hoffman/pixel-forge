@@ -414,6 +414,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
     crate::guides::draw_custom_grid(app, &painter, viewport, canvas);
     crate::slices_ui::draw_slices(app, &painter, canvas);
+    crate::collab_ui::draw_cursors(app, &painter, canvas);
 
     // mirror axes
     if app.opts.mirror != Mirror::Off && app.tool.uses_brush() {

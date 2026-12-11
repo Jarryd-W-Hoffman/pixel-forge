@@ -23,9 +23,20 @@ Everyone who joins appears under **People**. **Remove** hangs up on someone, and
 
 The host's document opens in a new tab named **Shared by** the host, so whatever you had open is left alone. Draw as usual. To leave, choose **Leave** in the Collaborate window, or close or switch away from the shared tab.
 
+## See where everyone is
+
+- **Pointers** with names, on the canvas.
+- **Selections**: what someone has selected shows as a dashed box in their colour, when you're on the same frame.
+- **Layers**: coloured dots on a layer's row in the layers panel show who's working on it (rest the pointer on the name to see who).
+- **Follow**: click **Follow** beside someone in the Collaborate window and your view goes where theirs is: the same frame, the same part of the canvas, the same zoom, and it keeps up as they move. Scroll or zoom yourself to stop, or click it again. It's handy for "look at this" and for watching someone work.
+
+## Chat
+
+Type in the box under **Chat** in the Collaborate window and press <kbd>Enter</kbd>. Everyone sees it, with your name in your colour, and a new message also shows in the status bar. Messages are up to 500 characters and last for the session.
+
 ## What's shared
 
-Everything in the document: pixels on every layer and frame, layers, frames, tags, the palette, slices, the grid and guides, and colour variants. The view isn't: each person zooms, scrolls, picks tools and colours, and plays the animation on their own.
+Everything in the document: pixels on every layer and frame, layers, frames, tags, the palette, slices, the grid and guides, and colour variants. The view isn't (unless you follow someone): each person zooms, scrolls, picks tools and colours, and plays the animation on their own.
 
 Each person's tab is their own copy. To keep the result, someone saves it (any of you can, under any name).
 

@@ -86,6 +86,14 @@ lospec_slug(input):
     lower case; spaces and "_" become "-"; keep only a–z, 0–9 and "-"
 ```
 
+### Palette from an image
+
+**Palette → From image…** takes a palette from any picture: a photo, a painting, concept art or a screenshot of a game whose look you like. Drag **Colours** to choose how many (2 to 64) and the swatches update as you go; then **Use as palette** or **Add to palette**.
+
+![Palette from image over the apple tree: a sunset picture gives twelve colours, from warm oranges and a pale yellow sun to deep blues and purples.](images/palette-from-image.png)
+
+It finds the colours the same way as [Reduce colours](#reduce-colours): median cut over every colour in the picture, weighted by how much of it uses each, then a few rounds of k-means to settle each colour in the middle of its group. A big picture is sampled on a grid (about 250,000 pixels), which barely changes the result and keeps the slider quick. Mostly see-through pixels are left out.
+
 ## Shading
 
 The pencil's **Shading** ink doesn't paint a colour. It moves each pixel one step along a **ramp** of palette colours: a left click goes one step forward, a right click one step back. With a ramp running dark to light, that's highlight and shadow at the stroke of a brush, always in your palette's colours.
@@ -279,6 +287,44 @@ See [Drawing → Eyedropper](04-drawing.md#eyedropper). In short: <kbd>I</kbd> a
 
 Rest the pointer on any pixel: the status bar shows its visible colour as `#rrggbbaa`, and its palette index when it's a palette colour.
 
+## Colour vision
+
+About one man in twelve, and one woman in two hundred, sees colour differently. **View → Colour vision** shows the canvas, and the palette swatches, as they'd see it, so you can check that a red apple still stands out from green leaves and a health bar still reads:
+
+| Option | Who | What happens |
+| --- | --- | --- |
+| **Protanopia (no red)** | about 1% of men | Reds and greens merge; reds look darker |
+| **Deuteranopia (no green)** | about 1% of men, and milder forms in about 5% more | Reds and greens merge |
+| **Tritanopia (no blue)** | rare | Blues and greens merge, and yellows and pinks |
+| **Greyscale** | anyone, as a value check | Only lightness is left: a good test of whether the shapes read |
+
+![The apple tree as someone with deuteranopia sees it: the red apples and green leaves have become near-identical olive and khaki.](images/colour-vision.png)
+
+It changes only what's shown. Drawing, the eyedropper and the file all use the real colours. The simulation is Machado, Oliveira and Fernandes (2009) at full strength, applied in linear light:
+
+```text
+see(colour, vision):
+    v = linear(colour.rgb)                  # undo sRGB's curve
+    v = M[vision] × v                       # a 3×3 matrix for each kind
+    return srgb(v), colour.alpha
+greyscale: luminance 0.2126 R + 0.7152 G + 0.0722 B, in linear light
+```
+
+## Check palette
+
+**Palette → Check palette…** lists pairs of palette colours that are hard to tell apart, closest first: for anyone (**anyone**), or only for people with a kind of colour blindness (**protan**, **deutan**, **tritan**), or in greyscale (**grey**, so they'd need something besides colour to tell them apart). Click a pair to make them the primary and secondary colours, ready to adjust.
+
+![Check palette over the apple tree: six close pairs, including two near-blacks and two greens anyone would mix up, and the red apples with the leaves, which people with deuteranopia would.](images/palette-check.png)
+
+Closeness is measured in **OKLab**, a colour space built so that distances match how different colours look. **Closer than** sets the limit: 0.02 is about the smallest difference you'd notice side by side, and the default 0.05 finds pairs that are easy to mix up in small sprites. **See the canvas as** switches the colour vision view from here.
+
+```text
+for each pair of palette colours (a, b):
+    normal = distance(oklab(a), oklab(b))
+    confused_by = every vision v where distance(oklab(see(a, v)), oklab(see(b, v))) < limit
+    report the pair if normal < limit or confused_by isn't empty
+```
+
 ## Tips
 
 - **Limit your palette.** A handful of colours per sprite reads better than dozens. Pick the ramp you need and stick to it.
@@ -286,4 +332,5 @@ Rest the pointer on any pixel: the status bar shows its visible colour as `#rrgg
 - **Recolour a finished sprite** with **Hue / saturation** applied to **The palette**: every pixel follows, and nothing is left between colours.
 - **Build ramps dark to light**, left to right. Then shading forward lightens and back darkens, and Shift+clicking a row picks a ramp.
 - **Palette-swap enemies and power-ups:** draw once in indexed mode, then load another palette with the same number of colours and **Save as** a new file.
+- **Check important pairs for colour blindness:** an enemy against the ground, a pickup against grass. If they only differ by red against green, change their lightness too.
 - **Try a Lospec palette** for a game jam: a fixed, tested palette keeps art consistent across a team.

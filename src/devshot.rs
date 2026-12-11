@@ -24,7 +24,12 @@ use crate::tools::{Mirror, Tool};
 pub const RECORDINGS: [&str; 4] = ["animation", "tween", "preview", "collaborate"];
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 74] = [
+pub const SCENES: [&str; 79] = [
+    "onion-depth",
+    "timing-dialog",
+    "palette-from-image",
+    "palette-check",
+    "colour-vision",
     "collaborate",
     "radial",
     "isometric",
@@ -370,6 +375,37 @@ fn sliced(app: &mut App) {
     app.slice = Some(0);
 }
 
+/// An apple tree: red apples among green leaves, the classic pair that
+/// people with red-green colour blindness can't tell apart. Its palette
+/// is just the colours it uses.
+fn apple_tree(app: &mut App) {
+    let shapes = |a: &mut App, tool, c: u32, pts: &[raster::Point]| {
+        use_tool(a, tool, rgb(c));
+        a.opts.shape_filled = true;
+        gesture(a, pts);
+    };
+    shapes(app, Tool::Rect, 0x9fd3ff, &[(0, 0), (31, 23)]);
+    shapes(app, Tool::Rect, 0x5c8a3a, &[(0, 20), (31, 23)]);
+    shapes(app, Tool::Rect, 0x6b4a2e, &[(14, 13), (17, 20)]);
+    shapes(app, Tool::Ellipse, 0x3f8f3a, &[(5, 1), (26, 15)]);
+    shapes(app, Tool::Ellipse, 0x5cb04a, &[(8, 2), (20, 10)]);
+    for (x, y) in [(9, 9), (14, 5), (20, 8), (17, 12), (23, 11), (11, 12)] {
+        shapes(app, Tool::Rect, 0xd8402e, &[(x, y), (x + 1, y + 1)]);
+        use_tool(app, Tool::Pencil, rgb(0xff8a70));
+        gesture(app, &[(x, y)]);
+    }
+    app.opts.shape_filled = false;
+    app.doc.palette = [
+        0x9fd3ff, 0x5c8a3a, 0x6b4a2e, 0x3f8f3a, 0x5cb04a, 0xd8402e, 0xff8a70, 0x2b3a67, 0xf0c070,
+        0x1c1c24, 0x22222c,
+    ]
+    .into_iter()
+    .map(rgb)
+    .collect();
+    app.set_tool(Tool::Pencil);
+    app.name = "apple tree".into();
+}
+
 /// A six-frame bouncing ball, with a squash where it lands: the ball on
 /// its own layer, the ground drawn once and linked through every frame,
 /// and tags for the fall, the landing and the rise.
@@ -484,6 +520,9 @@ pub fn scene(name: &str) -> App {
         "dither" => App::with_document(Document::new(48, 32)),
         "radial" => App::with_document(Document::new(33, 33)),
         "collaborate" => App::with_document(Document::new(40, 28)),
+        "palette-check" | "colour-vision" | "palette-from-image" => {
+            App::with_document(Document::new(32, 24))
+        }
         "isometric" => App::with_document(Document::new(64, 48)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
@@ -505,11 +544,70 @@ pub fn scene(name: &str) -> App {
         "groups" => grouped(&mut app),
         "slices" => sliced(&mut app),
         "animation" | "export-dialog" | "german-dialog" | "tag-dialog" | "preview"
-        | "import-sheet" => bouncing(&mut app),
+        | "import-sheet" | "onion-depth" | "timing-dialog" => bouncing(&mut app),
+        "palette-check" | "colour-vision" | "palette-from-image" => apple_tree(&mut app),
         "tween" | "tween-dialog" => kites(&mut app),
         _ => {}
     }
     match name {
+        "onion-depth" => {
+            // three frames of ghosts either side of the landing
+            app.set_frame(3);
+            app.onion_depth = (3, 0);
+            app.dirty = true;
+        }
+        "timing-dialog" => {
+            // the fall speeds up: long frames at the top, short near the ground
+            app.set_frame(0);
+            app.dialog = Some(Dialog::Timing(crate::timing::TimingOptions {
+                from: 0,
+                to: 3,
+                start_ms: 180,
+                end_ms: 50,
+                easing: crate::tween::Easing::EaseIn,
+            }));
+        }
+        "palette-from-image" => {
+            // a sunset picture made here: sky bands, a sun, the sea
+            let (w, h) = (320u32, 200u32);
+            let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+            for y in 0..h {
+                for x in 0..w {
+                    let t = y as f32 / h as f32;
+                    let sun =
+                        ((x as f32 - 200.0).powi(2) + (y as f32 - 110.0).powi(2)).sqrt() < 34.0;
+                    let px = if sun {
+                        [255, 214, 120]
+                    } else if y > 120 {
+                        let d = (y - 120) as f32 / 80.0;
+                        [
+                            (40.0 - 20.0 * d) as u8,
+                            (60.0 - 20.0 * d) as u8,
+                            (120.0 - 40.0 * d) as u8,
+                        ]
+                    } else {
+                        [
+                            (250.0 - 120.0 * t) as u8,
+                            (120.0 - 60.0 * t) as u8,
+                            (90.0 + 80.0 * t) as u8,
+                        ]
+                    };
+                    rgba.extend([px[0], px[1], px[2], 255]);
+                }
+            }
+            let counts = crate::palette_tools::colour_counts(&rgba, w, h);
+            let mut d = crate::palette_tools::FromImage::new("sunset".into(), counts);
+            d.n = 12;
+            d.colours = crate::variants::best_colours(&d.counts, 12);
+            app.dialog = Some(Dialog::PaletteFromImage(Box::new(d)));
+        }
+        "palette-check" => {
+            app.dialog = Some(Dialog::PaletteCheck(0.05));
+        }
+        "colour-vision" => {
+            app.vision = crate::palette_tools::Vision::Deuteranopia;
+            app.dirty = true;
+        }
         "collaborate" => {
             // a real session over localhost: Alex hosts; Sam, Jo and Priya join and paint
             let shapes = |a: &mut App, tool, c, pts: &[raster::Point]| {
@@ -541,10 +639,21 @@ pub fn scene(name: &str) -> App {
             app.collab.open = true;
             app.name = "village".into();
             if std::env::var_os("PF_RECORD").is_none() {
-                // the screenshot: the whole script, played out
+                // the screenshot: the whole script, played out, then a
+                // word or two and Priya selecting the door
                 for k in 0..collab_frames().len() {
                     collab_step(&mut app, k);
                 }
+                GUESTS.with_borrow_mut(|gs| {
+                    gs[0].send_chat("moon's up");
+                    gs[2].send_chat("door + window done, shall I add a path?");
+                    gs[2].set_tool(Tool::Select);
+                    gs[2].selection = Some(crate::selection::Sel::rect(10, 15, 5, 7));
+                });
+                collab_settle(&mut app);
+                app.send_chat("yes please!");
+                collab_settle(&mut app);
+                app.toast = None;
             }
         }
         "radial" => {

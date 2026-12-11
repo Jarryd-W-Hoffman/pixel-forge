@@ -192,7 +192,7 @@ impl App {
             {
                 self.dirty = true;
             }
-            if self.onion {
+            if self.onion && n > 1 {
                 let (mut b, mut a) = self.onion_depth;
                 let tip = tr("How many frames to show before (red) and after (blue); further ones are fainter");
                 let r1 = ui

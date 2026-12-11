@@ -521,6 +521,8 @@ pub fn scene(name: &str) -> App {
             shapes(&mut app, Tool::Rect, 0x3f7d3a, &[(0, 21), (39, 27)]);
             shapes(&mut app, Tool::Rect, 0xd9a066, &[(6, 12), (19, 21)]);
             app.settings.collab_name = "Alex".into();
+            // any free port (tests build scenes side by side); 47120 is shown
+            app.collab.port = 0;
             app.host_session_with("K7PX4M".into());
             app.collab.lan = Some("192.168.1.20".into());
             app.collab.port = crate::collab::PORT;
@@ -1496,15 +1498,19 @@ enum Beat {
     Shape(Tool, u32, raster::Point, raster::Point),
 }
 
+/// A guest's part: where they start, two shapes (go to, drag to, tool,
+/// colour), and where they end up.
+type Plan = (
+    raster::Point,
+    [(raster::Point, raster::Point, Tool, u32); 2],
+    raster::Point,
+);
+
 /// The script, a frame at a time: for each frame, each guest's beat.
 fn collab_frames() -> Vec<[Beat; 3]> {
     use Beat::{Point as At, Shape};
     // each guest: where they start, then (go to, drag to, tool, colour)
-    let plans: [(
-        raster::Point,
-        [(raster::Point, raster::Point, Tool, u32); 2],
-        raster::Point,
-    ); 3] = [
+    let plans: [Plan; 3] = [
         // Sam: the roof, then the moon
         (
             (36, 3),

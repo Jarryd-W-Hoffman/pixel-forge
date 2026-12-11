@@ -2,7 +2,9 @@
 
 Two or more people can draw on the same document at once, each in their own Pixel Forge, over the local network: a home or office network, the same Wi-Fi, or a VPN that joins two places into one network. Each stroke shows up for everyone else as soon as it's finished, and everyone's pointer shows on everyone else's canvas with their name beside it.
 
-![Alex hosts a 40×28 village scene. The Collaborate window shows the address 192.168.1.20:47120 and code K7PX4M, with Alex and Sam listed. Sam joined from another Pixel Forge and painted the red roof and the moon; Sam's pointer is a blue square labelled Sam. The status bar says "Shared with 1 other".](images/collaborate.png)
+![Alex hosts a 40×28 village scene, and Sam, Jo and Priya join from their own Pixel Forges. Their pointers glide over Alex's canvas with name tags in their colours while Sam adds the roof and the moon, Jo a tree and Priya a door and a window, each shape appearing as it's finished. The Collaborate window shows the address 192.168.1.20:47120, code K7PX4M and all four people; the status bar says "Shared with 3 others".](images/collaborate.gif)
+
+The recording above is a real session: three more copies of Pixel Forge connected over the network, seen from the host's screen.
 
 ## Host a document
 

@@ -455,7 +455,7 @@ impl App {
             .default_width(340.0)
             .default_pos({
                 let r = ctx.content_rect();
-                Pos2::new(r.right() - 640.0, r.bottom() - 300.0)
+                Pos2::new(r.right() - 350.0, r.bottom() - 300.0)
             })
             .show(ctx, |ui| self.collab_ui(ui));
         self.collab.open &= open;

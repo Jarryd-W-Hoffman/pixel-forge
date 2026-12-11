@@ -13,12 +13,12 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | 🔍 | [The canvas](03-canvas.md) | Zooming, panning, fitting, the pixel grid, tiled preview, transparency, the status bar |
 | ✏️ | [Drawing](04-drawing.md) | Pencil and eraser, brush shapes and custom brushes, inks, spray, blur and jumble, pixel-perfect strokes, the eyedropper |
 | 🔷 | [Fills and shapes](05-fills-and-shapes.md) | Fill with tolerance, dithered gradients, lines, curves, rectangles, ellipses, polygons and contours, Shift to constrain |
-| 🦋 | [Mirror drawing](06-mirror.md) | Drawing symmetrically on the X axis, the Y axis or both |
+| 🦋 | [Mirror drawing](06-mirror.md) | Drawing symmetrically on the X axis, the Y axis or both, and radially round the centre with an optional kaleidoscope |
 | 🌈 | [Colour](07-colour.md) | Primary and secondary colours, the palette, palette files and Lospec, shading ramps, the ramp generator, hue/saturation, brightness/contrast and curves, replace colour, indexed mode, reducing colours, colour variants |
 | ⬚ | [Selections, transforms and the clipboard](08-selections.md) | Rectangle, lasso and magic wand, add and subtract, moving, RotSprite rotate and scale, outline, cut/copy/paste |
 | 🎞️ | [Layers and animation](09-layers-and-animation.md) | The timeline, layers, groups, blend modes, frames, cels and links, moving cels, tweening, tags and repeats, playback, the preview window, onion skin |
 | ↩️ | [Undo and redo](10-undo.md) | What counts as a step, the history panel, and how history stores changes |
-| 📤 | [Exporting](11-exporting.md) | PNGs at 1× to 16×, animated GIF, PNG and WebP, sprite sheets (trimmed, padded, packed), batch export from the command line |
+| 📤 | [Exporting](11-exporting.md) | PNGs at 1× to 16× (optionally smoothed with Scale2x/3x), animated GIF, PNG and WebP, sprite sheets (trimmed, padded, packed), batch export from the command line |
 | ⌨️ | [Keyboard shortcuts](12-shortcuts.md) | Every key, on one page |
 | 🔁 | [Importing from other tools](13-importing.md) | Aseprite files, animated GIFs, sprite sheets by grid or JSON |
 | ⚙️ | [Preferences, shortcuts and pen pressure](14-preferences.md) | Autosave, undo memory, grid, checkerboard, mouse wheel, themes, language, layout, rebinding any shortcut, pen pressure |
@@ -27,9 +27,10 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | 🔀 | [Git and game engines](17-git-and-game-engines.md) | Text projects with readable diffs, syncing art into Godot and other engines on save, live preview in a running game |
 | 🌐 | [In the browser](18-in-the-browser.md) | The WebAssembly build: opening, saving and autosave in a browser, what's desktop only, building it |
 | ✂️ | [Slices](19-slices.md) | Named regions, 9-slice centres and pivots, in the sheet JSON and as their own PNGs |
-| 📐 | [Drawing aids](20-drawing-aids.md) | Reference layers, a custom grid with snapping, rulers and guides, non-square pixels |
+| 📐 | [Drawing aids](20-drawing-aids.md) | Reference layers, a custom grid with snapping, an isometric grid, rulers and guides, non-square pixels |
 | 💡 | [Normal maps and lighting](21-normal-maps-and-lighting.md) | Normal layers, generating and painting normal maps, the lighting preview, exporting `_n.png` |
 | ⚡ | [Speed on big canvases](22-speed.md) | What to expect on big canvases, partial redraws, using every core, undo that shares pixels, background autosave, measuring it yourself |
+| 🔤 | [Text](23-text.md) | The Text tool, the built-in pixel fonts, loading `.ttf`, `.otf` and `.bdf` fonts, size, spacing and alignment |
 
 ## Conventions
 

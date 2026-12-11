@@ -36,6 +36,8 @@ pub struct Export {
     /// each input.
     pub out: Option<PathBuf>,
     pub scale: u32,
+    /// Scale up with Scale2x/Scale3x instead of repeating pixels.
+    pub smooth: bool,
     /// Only this tag's frames.
     pub tag: Option<String>,
     /// One output per tag.
@@ -69,6 +71,8 @@ Export without opening a window:
   -o, --out PATH       output file (one input) or folder (default: beside
                        each input)
   --scale N            scale each pixel up 1 to 16 times (default 1)
+  --smooth             scale up with Scale2x/Scale3x, rounding off diagonal
+                       steps (no new colours; uses the 2s and 3s in --scale)
   --tag NAME           only the frames of this tag
   --variant NAME       a colour variant instead of the original, named
                        FILE_VARIANT
@@ -139,6 +143,7 @@ pub fn parse(args: &[std::ffi::OsString]) -> Result<Export, String> {
             "--tag" => e.tag = Some(value(s)?),
             "--variant" => e.variant = Some(value(s)?),
             "--split-tags" => e.split_tags = true,
+            "--smooth" => e.smooth = true,
             "--split-slices" => e.split_slices = true,
             "--frame" => e.frame = number(Some(&value(s)?), s, 1..=usize::MAX)?,
             "--columns" => e.columns = number(Some(&value(s)?), s, 0..=10_000)?,
@@ -264,6 +269,11 @@ pub fn slug(s: &str) -> String {
 
 /// Write one output: a frame, the GIF of a tag (or everything), or a sheet.
 fn write(e: &Export, doc: &Document, tag: Option<usize>, path: &Path) -> Result<(), String> {
+    if e.format() == Format::Aseprite && e.smooth {
+        return Err("an Aseprite file is saved at 1× (leave out --smooth)".into());
+    }
+    let (doc, scale) = crate::upscale::prepare(doc, e.scale, e.smooth);
+    let doc = doc.as_ref();
     match e.format() {
         Format::Png => {
             let frame = match tag {
@@ -277,17 +287,17 @@ fn write(e: &Export, doc: &Document, tag: Option<usize>, path: &Path) -> Result<
                     doc.frames.len()
                 ));
             }
-            io::export_png(doc, frame, e.scale, path)
+            io::export_png(doc, frame, scale, path)
         }
-        Format::Gif => io::export_gif(doc, &anim::sequence(doc, tag), e.scale, path),
+        Format::Gif => io::export_gif(doc, &anim::sequence(doc, tag), scale, path),
         Format::Apng => {
-            io::write_atomic(path, &io::to_apng(doc, &anim::sequence(doc, tag), e.scale)?)
+            io::write_atomic(path, &io::to_apng(doc, &anim::sequence(doc, tag), scale)?)
         }
         Format::Webp => {
-            io::write_atomic(path, &io::to_webp(doc, &anim::sequence(doc, tag), e.scale)?)
+            io::write_atomic(path, &io::to_webp(doc, &anim::sequence(doc, tag), scale)?)
         }
         Format::Aseprite => {
-            if e.scale != 1 {
+            if scale != 1 {
                 return Err("an Aseprite file is saved at 1× (leave out --scale)".into());
             }
             for n in crate::ase_write::save_ase(path, doc)? {
@@ -299,7 +309,7 @@ fn write(e: &Export, doc: &Document, tag: Option<usize>, path: &Path) -> Result<
             doc,
             &anim::frames_of(doc, tag),
             &crate::sheet::SheetOptions {
-                scale: e.scale,
+                scale,
                 columns: e.columns,
                 trim: e.trim,
                 pack: e.pack,
@@ -451,9 +461,10 @@ fn export_slices(e: &Export, doc: &Document, input: &Path) -> Result<Vec<PathBuf
         ));
     }
     let mut written = Vec::new();
+    let (doc, scale) = crate::upscale::prepare(doc, e.scale, e.smooth);
     for s in &doc.slices {
         let path = e.target(input, Some(&s.name));
-        let bytes = io::slice_png_bytes(doc, frame, s, e.scale)?;
+        let bytes = io::slice_png_bytes(&doc, frame, s, scale)?;
         std::fs::write(&path, bytes).map_err(|err| format!("{}: {err}", path.display()))?;
         written.push(path);
     }
@@ -707,6 +718,46 @@ mod tests {
         let guessed = parse_str(&["-o", "x.ase", "a.pxf"]).unwrap();
         assert_eq!(guessed.format, Some(Format::Aseprite));
         assert!(parse_str(&["--as", "aseprite", "--tag", "Idle", "a.pxf"]).is_err());
+    }
+
+    #[test]
+    fn smooth_exports_round_off_diagonals() {
+        let d = dir("smooth");
+        let input = d.join("line.pxf");
+        let mut doc = Document::new(4, 4);
+        for i in 0..4 {
+            doc.buffer_mut(0, 0)[i * 4 + i] = [255, 0, 0, 255];
+        }
+        io::save_pxf(&input, &doc).unwrap();
+        let out = |name: &str, args: &[&str]| {
+            let o = d.join(name);
+            let mut a = args.to_vec();
+            a.extend(["-o", o.to_str().unwrap(), input.to_str().unwrap()]);
+            assert_eq!(run(&parse_str(&a).unwrap()), 0);
+            image::open(o).unwrap().to_rgba8()
+        };
+        let plain = out("plain.png", &["--scale", "6"]);
+        let smooth = out("smooth.png", &["--scale", "6", "--smooth"]);
+        assert_eq!(smooth.dimensions(), (24, 24));
+        assert_ne!(plain, smooth);
+        // still only the colours it started with
+        assert!(smooth
+            .pixels()
+            .all(|p| p.0 == [255, 0, 0, 255] || p.0 == [0, 0, 0, 0]));
+        // a scale with no 2 or 3 in it is plain
+        assert_eq!(
+            out("five.png", &["--scale", "5", "--smooth"]),
+            out("five-plain.png", &["--scale", "5"])
+        );
+        // a sheet: frames smoothed one by one
+        let sheet = out("sheet.png", &["--as", "sheet", "--scale", "2", "--smooth"]);
+        assert_eq!(sheet.dimensions(), (8, 8));
+        assert!(
+            parse_str(&["--as", "aseprite", "--smooth", input.to_str().unwrap()])
+                .map(|e| run(&e))
+                .unwrap()
+                > 0
+        );
     }
 
     #[test]

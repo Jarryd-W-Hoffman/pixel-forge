@@ -55,6 +55,11 @@
 - **Pixel perfect:** at 1 px, the pencil removes the doubled "L" corners that make hand-drawn curves look jagged.
 - **Two colours:** left click paints the primary colour, right click the secondary. Press <kbd>X</kbd> to swap them.
 - **Eyedropper:** pick a colour from the canvas, or hold <kbd>Alt</kbd> and click with any drawing tool.
+- **Text:** click and type, and the text appears as you type. Two pixel fonts are built in, or load any `.ttf`, `.otf` or `.bdf` font; every font is drawn with hard pixel edges. Size, letter and line spacing and alignment; the text floats until you put it down, as one undo step.
+
+<p align="center">
+    <img src="docs/manual/images/text.png" alt="The Text tool: the words Pixel Forge typed on a wooden sign in the built-in Plain 5×7 font, centred, with the Text box open beside the canvas." width="700">
+</p>
 
 <p align="center">
     <img src="docs/manual/images/pixel-perfect.png" alt="Two pencil curves: the top one drawn with pixel perfect off has doubled corner pixels; the bottom one drawn with it on is a clean staircase." width="700">
@@ -64,8 +69,10 @@
 
 - **Curves and polygons:** a Bézier curve bent in two clicks, and polygons clicked corner by corner, outline or filled.
 - **Fill:** fills the connected area, or every matching pixel on the layer, with a tolerance for near-matches.
+- **Dither ink:** paint, fill and draw shapes in a pattern of your two colours: ordered dither at any density from 1/16 to 15/16, stripes, hatching or dots. A clear secondary dithers one colour over existing art, and patterns line up across strokes.
 - **Dithered gradients:** drag across a region or selection for an ordered-dither blend (2×2, 4×4 or 8×8 Bayer) between two colours or through a whole palette ramp.
 - **Line, rectangle and ellipse:** previewed live as you drag. Hold <kbd>Shift</kbd> to snap lines to 45° or make perfect squares and circles. Rectangles and ellipses can be outlined or filled.
+- **Isometric:** a diamond grid (32×16 and the like), and Shift-snapping to 2:1 lines drawn in even two-pixel steps.
 
 <p align="center">
     <img src="docs/manual/images/shapes.png" alt="A little house scene built from filled rectangles, an ellipse sun and two thick lines for the roof." width="700">
@@ -74,9 +81,11 @@
 ### 🦋 Symmetry
 
 - **Mirror drawing** on the X axis, the Y axis or both. Dashed guides show the mirror lines, and the pencil, eraser and shapes all follow them.
+- **Radial symmetry:** 2 to 16 copies round the centre, and **Kaleidoscope** reflects each one too, for snowflakes, mandalas and round emblems.
 
 <p align="center">
-    <img src="docs/manual/images/mirror.png" alt="A butterfly drawn with X mirroring: one half is drawn, the other appears automatically, with a dashed guide down the middle." width="700">
+    <img src="docs/manual/images/mirror.png" alt="A butterfly drawn with X mirroring: one half is drawn, the other appears automatically, with a dashed guide down the middle." width="340">
+    <img src="docs/manual/images/radial.png" alt="A snowflake drawn with radial symmetry, 8 spokes with kaleidoscope: five short strokes became the whole flake." width="340">
 </p>
 
 ### ⬚ Selections
@@ -242,7 +251,12 @@
 ### ↩️ Undo and export
 
 - **Undo everything:** every stroke, shape, fill, move, flip, resize, and layer, frame, cel or tag change is one step. The last 200 steps are kept, up to 256 MB.
-- **PNG export** at 1×, 2×, 4×, 8× or 16×, scaled with hard pixel edges and keeping transparency.
+- **PNG export** at 1× to 16×, scaled with hard pixel edges and keeping transparency.
+- **Smooth upscaling** with Scale2x/Scale3x for any export (and `--smooth`): diagonal steps rounded off, using only the colours already in the art.
+
+<p align="center">
+    <img src="docs/manual/images/upscale.png" alt="The same gem exported at 6×: blocky on the left, rounded with Smooth on the right." width="528">
+</p>
 - **Animated GIF, PNG and WebP** export of any tag, in its loop direction, with each frame's timing. APNG and WebP keep full colour and soft transparency.
 - **Sprite sheets** in a grid or packed tightly, trimmed, padded and extruded, with **JSON in Aseprite's format**, so existing importers for Godot, Unity, GameMaker and Phaser read the frames, durations, tags and slices.
 - **Slices:** named regions with 9-slice centres for stretchy UI and pivots for placing sprites, in the JSON and exported as their own PNGs.
@@ -332,6 +346,7 @@ flowchart TD
     import --> io["io.rs<br/>.pxf, PNG import/export,<br/>GIF, APNG, WebP"]
     files --> asewrite["ase_write.rs<br/>Aseprite writer"]
     io --> sheet["sheet.rs<br/>sheet layout: trim, pack,<br/>padding, Aseprite JSON"]
+    io --> upscale["upscale.rs<br/>Scale2x/Scale3x<br/>smooth export"]
     main --> cli["cli.rs<br/>--export batch export,<br/>--script, --sync, --layout"]
     files --> sync["sync.rs + sync_ui.rs<br/>export on save, Godot SpriteFrames,<br/>Unity importer"]
     sync --> live["live.rs + live_ui.rs<br/>live link to running games<br/>(Godot add-on)"]
@@ -365,6 +380,7 @@ flowchart TD
     selection --> document
     history --> document
     app --> tools["tools.rs<br/>tool catalogue + options"]
+    edit --> textui["text_ui.rs + text.rs<br/>Text tool, pixel fonts,<br/>.bdf/.ttf/.otf, layout"]
     app --> colour["colour.rs<br/>palette edits, indexed mode,<br/>replace colour, gradients"]
     colour --> palette["palette.rs<br/>palette files, Lospec,<br/>nearest colour, Bayer"]
     edit --> colour
@@ -372,7 +388,7 @@ flowchart TD
     main --> appicon["appicon.rs<br/>app icon, --write-icons"]
 ```
 
-The design keeps **pure logic apart from the UI**. `raster`, `document`, `groups`, `blend`, `slices`, `sheet`, `ase_write`, `brushes`, `strokes`, `paths`, `adjust`, `ramp`, `aids`, `guides`, `references`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli`, `colour`, `transform` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
+The design keeps **pure logic apart from the UI**. `raster`, `document`, `groups`, `blend`, `slices`, `sheet`, `ase_write`, `brushes`, `strokes`, `paths`, `adjust`, `ramp`, `aids`, `text`, `guides`, `references`, `history`, `selection`, `palette`, `anim`, `io`, `ase`, `import`, `cli`, `colour`, `transform` and `settings` know nothing about egui, and they carry most of the unit tests. `edit` turns pointer gestures into document changes, and it's tested by driving the real tools with simulated presses and drags. The UI modules only route input and paint.
 
 Each frame works like this:
 
@@ -445,6 +461,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M28 | Speed pass: a frame-by-frame speed report, parallel compositing and exports, copy-on-write undo snapshots, background autosave, partial redraw on undo | ✅ Done |
 | M29 | Real Aseprite files: 39 files from open-source projects in the tests, checked against Aseprite's renders; Aseprite tilemap layers open and save as tilemaps; animated GIFs in the manual | ✅ Done |
 | v1.0 | Release: every test runs on Linux, Windows and macOS before publishing; version 1.0.0 | ✅ Done |
+| M30 | Drawing extras: Text tool (pixel fonts, .bdf/.ttf/.otf), Dither ink, radial and kaleidoscope symmetry, isometric grid and 2:1 lines, smooth Scale2x/3x export | 🚧 In progress |
+| M31 | Live collaboration: two people editing one document over the network | ⏳ Planned |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

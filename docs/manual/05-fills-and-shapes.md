@@ -93,6 +93,17 @@ constrain_line(a, b):
     otherwise:        45°         → square up the larger of |dx|, |dy|
 ```
 
+### Isometric lines
+
+Tick **Isometric lines** in the tool options and Shift also snaps to the **2:1** slopes (two across for one down, or one across for two down), the building block of isometric pixel art. The end point is put exactly on the slope, so the line is drawn in **even steps of two pixels**, with no odd step at the start as a plain line algorithm would give:
+
+```text
+exactly 2:1 (|dx| = 2|dy|):
+    for i in 0 ..= |dx|:  pixel (a.x + i·sign(dx), a.y + (i / 2)·sign(dy))    // i / 2 rounds down
+```
+
+Any line drawn at exactly 2:1 gets these even steps, with or without Shift. The [isometric grid](20-drawing-aids.md#isometric-grid) shows the diamonds to draw along.
+
 ## Curve
 
 Press <kbd>Shift</kbd>+<kbd>L</kbd>. A curve takes three goes:

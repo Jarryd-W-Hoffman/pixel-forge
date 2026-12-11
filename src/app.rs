@@ -107,6 +107,10 @@ pub struct App {
     pub floating: Option<Floating>,
     /// A polygon or curve waiting for its next click.
     pub path_draft: Option<crate::paths::PathDraft>,
+    /// The Text tool's fonts and settings.
+    pub text: crate::text_ui::TextTool,
+    /// Text being typed with the Text tool.
+    pub text_draft: Option<crate::text_ui::TextDraft>,
     /// Noise for the spray and jumble.
     pub rng: u64,
     /// The tool each tool-strip button shows: its group's last used.
@@ -117,6 +121,8 @@ pub struct App {
     pub terrain: Option<usize>,
     /// The ink of the stroke being drawn (the eraser's is always Simple).
     pub stroke_ink: Ink,
+    /// The other colour for the stroke (the Dither ink's off pixels).
+    pub stroke_other: Rgba,
     /// The stroke paints a custom brush's own colours.
     pub stroke_own_colours: bool,
     /// The slice picked with the slice tool (an index into `doc.slices`).
@@ -138,6 +144,8 @@ pub struct App {
     pub tiled: canvas::Tiled,
     pub show_grid: bool,
     pub export_scale: u32,
+    /// Export scaled up with Scale2x/Scale3x instead of repeating pixels.
+    pub export_smooth: bool,
     /// Export animation's last choices, for next time.
     pub export_kind: crate::io::ExportKind,
     pub export_sheet: crate::sheet::SheetOptions,
@@ -268,11 +276,14 @@ impl App {
             selection: None,
             floating: None,
             path_draft: None,
+            text: Default::default(),
+            text_draft: None,
             tile_orient: 0,
             terrain: None,
             rng: 0x9e37_79b9_7f4a_7c15,
             group_tool: crate::tools::GROUPS.map(|g| g[0]),
             stroke_ink: Ink::Simple,
+            stroke_other: [0, 0, 0, 0],
             stroke_own_colours: false,
             slice: None,
             show_slices: true,
@@ -285,6 +296,7 @@ impl App {
             tiled: canvas::Tiled::Off,
             show_grid: true,
             export_scale: 8,
+            export_smooth: false,
             export_kind: Default::default(),
             export_sheet: Default::default(),
             onion: true,
@@ -421,7 +433,8 @@ impl App {
         else {
             return;
         };
-        match io::export_png(&self.doc, self.frame, scale, &path) {
+        let (doc, rest) = crate::upscale::prepare(&self.doc, scale, self.export_smooth);
+        match io::export_png(&doc, self.frame, rest, &path) {
             Ok(()) => self.notify(crate::i18n::trf(
                 "Exported {file}",
                 &[("file", &path.display())],
@@ -673,7 +686,8 @@ impl App {
                 }
                 ui.separator();
                 ui.menu_button(tr("Export PNG (this frame)"), |ui| {
-                    for s in [1, 2, 4, 8, 16] {
+                    smooth_checkbox(ui, &mut self.export_smooth);
+                    for s in [1, 2, 3, 4, 6, 8, 16] {
                         if ui.button(format!("{s}×")).clicked() {
                             self.export_png(s);
                         }
@@ -681,7 +695,8 @@ impl App {
                 });
                 if !self.doc.slices.is_empty() {
                     ui.menu_button(tr("Export slices (this frame)"), |ui| {
-                        for s in [1, 2, 4, 8, 16] {
+                        smooth_checkbox(ui, &mut self.export_smooth);
+                        for s in [1, 2, 3, 4, 6, 8, 16] {
                             if ui.button(format!("{s}×")).clicked() {
                                 self.export_slices(s);
                             }
@@ -1248,6 +1263,72 @@ impl App {
         }
     }
 
+    /// The Dither ink's pattern, its density, and a swatch of it in the
+    /// two colours.
+    fn pattern_options(&mut self, ui: &mut Ui) {
+        use crate::dither::Pattern;
+        let p = &mut self.opts.pattern;
+        ui.horizontal(|ui| {
+            ui.label(tr("Pattern"));
+            egui::ComboBox::from_id_salt("dither-pattern")
+                .selected_text(p.pattern.label())
+                .show_ui(ui, |ui| {
+                    for pat in Pattern::ALL {
+                        if ui
+                            .selectable_value(&mut p.pattern, pat, pat.label())
+                            .changed()
+                        {
+                            p.level = if pat == Pattern::Ordered { 8 } else { 2 };
+                        }
+                    }
+                });
+        });
+        ui.horizontal(|ui| {
+            if p.pattern == Pattern::Ordered {
+                ui.label(tr("Density"));
+                ui.add(egui::Slider::new(&mut p.level, p.pattern.levels()).suffix("/16"));
+            } else {
+                ui.label(tr("Every"));
+                ui.add(egui::Slider::new(&mut p.level, p.pattern.levels()).suffix(" px"));
+            }
+        });
+        // the pattern in the two colours, 16×16 at 4 screen pixels each
+        let cell = 4.0;
+        let (rect, _) =
+            ui.allocate_exact_size(egui::vec2(16.0 * cell, 16.0 * cell), egui::Sense::hover());
+        let painter = ui.painter_at(rect);
+        let colour = |c: Rgba, x: i32, y: i32| {
+            if c[3] == 0 {
+                // clear: the checkerboard shows
+                if (x / 2 + y / 2) % 2 == 0 {
+                    egui::Color32::from_gray(90)
+                } else {
+                    egui::Color32::from_gray(60)
+                }
+            } else {
+                egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])
+            }
+        };
+        for y in 0..16 {
+            for x in 0..16 {
+                let c = if p.on(x, y) {
+                    self.primary
+                } else {
+                    self.secondary
+                };
+                let min = rect.min + egui::vec2(x as f32 * cell, y as f32 * cell);
+                painter.rect_filled(
+                    egui::Rect::from_min_size(min, egui::vec2(cell, cell)),
+                    0.0,
+                    colour(c, x, y),
+                );
+            }
+        }
+        ui.weak(tr(
+            "Right click swaps the colours. A clear secondary leaves the art showing between.",
+        ));
+    }
+
     pub(crate) fn tool_options(&mut self, ui: &mut Ui) {
         let t = self.tool;
         let filled_shape =
@@ -1274,6 +1355,9 @@ impl App {
             });
             if self.opts.ink == Ink::Shading && t != Tool::Pencil {
                 ui.weak(tr("Shading is for the pencil: this tool paints Simple."));
+            }
+            if self.opts.ink == Ink::Dither {
+                self.pattern_options(ui);
             }
         }
         if t == Tool::Pencil && self.opts.ink == Ink::Shading {
@@ -1370,6 +1454,15 @@ impl App {
         if t == Tool::Slice {
             self.slice_panel(ui);
         }
+        if t == Tool::Text {
+            self.text_options(ui);
+        }
+        if matches!(t, Tool::Line | Tool::Curve | Tool::Polygon | Tool::Gradient) {
+            ui.checkbox(&mut self.opts.iso_lines, tr("Isometric lines"))
+                .on_hover_text(tr(
+                    "Shift snaps to 2:1 angles too, drawn in even steps of two pixels",
+                ));
+        }
         if t == Tool::Eyedropper {
             ui.weak(tr(
                 "Left: primary, right: secondary.\nAlt+click with any tool.",
@@ -1382,6 +1475,14 @@ impl App {
                     ui.selectable_value(&mut self.opts.mirror, m, m.label());
                 }
             });
+            if self.opts.mirror == Mirror::Radial {
+                ui.horizontal(|ui| {
+                    ui.label(tr("Spokes"));
+                    ui.add(egui::Slider::new(&mut self.opts.spokes, 2..=16));
+                });
+                ui.checkbox(&mut self.opts.kaleidoscope, tr("Kaleidoscope"))
+                    .on_hover_text(tr("Reflect in each spoke too, like a snowflake"));
+            }
         }
     }
 
@@ -1569,7 +1670,17 @@ impl eframe::App for App {
         egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(self, ui));
         self.preview_window(&ctx);
         self.history_window(&ctx);
+        self.text_window(&ctx);
         self.script_editor_window(&ctx);
         self.show_dialogs(&ctx);
     }
+}
+
+/// "Smooth": export scaled up with Scale2x/Scale3x.
+pub fn smooth_checkbox(ui: &mut egui::Ui, smooth: &mut bool) {
+    ui.checkbox(smooth, tr("Smooth (Scale2x/3x)"))
+        .on_hover_text(tr(
+            "Round off diagonal steps when scaling up, using only the colours already there. \
+         Works on the 2s and 3s in the scale: 2×, 3×, 4×, 6×, 8×, 16×.",
+        ));
 }

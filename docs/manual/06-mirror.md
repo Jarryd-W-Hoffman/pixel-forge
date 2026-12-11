@@ -33,7 +33,7 @@ The brush is stamped around each mirrored point, so thick brushes mirror correct
 ## Use it
 
 1. Choose the pencil, eraser, line, rectangle or ellipse.
-2. Under **Mirror** in the side panel, choose **X**, **Y** or **Both**.
+2. Under **Mirror** in the side panel, choose **X**, **Y**, **Both** or **Radial** (see [Radial symmetry](#radial-symmetry)).
 3. Draw. A dashed cyan guide shows each mirror line.
 
 | Mode | Mirrors | Good for |
@@ -43,6 +43,29 @@ The brush is stamped around each mirrored point, so thick brushes mirror correct
 | **Both** | all four quarters | Gems, flowers, ornaments, round tiles |
 
 Mirroring is shared by all the tools that use it, so it stays on when you switch between them.
+
+## Radial symmetry
+
+**Radial** copies every pixel round the centre of the canvas, like spokes of a wheel: draw one slice of a snowflake, a mandala, a flower, a sun or a round shield and get the whole thing.
+
+![A snowflake on a 33×33 canvas, drawn with Radial mirroring at 8 spokes with Kaleidoscope on. Only five short strokes were drawn; dashed spokes run out from the centre.](images/radial.png)
+
+1. Under **Mirror**, choose **Radial**.
+2. Set **Spokes**: how many copies, from 2 to 16. 4 and 8 are the crispest, because quarter turns land exactly on pixels.
+3. Tick **Kaleidoscope** to reflect each copy as well. Each slice is then mirrored like a real snowflake, which doubles the copies (8 spokes give 16).
+4. Draw near one spoke. Dashed lines show the spokes.
+
+```text
+radial_points(p, spokes, kaleidoscope):
+    centre = ((w − 1) / 2, (h − 1) / 2)
+    d = p − centre
+    for k in 0 .. spokes:
+        turn d by k × 360° / spokes, add the centre, round to the nearest pixel
+        if kaleidoscope: also turn (d.x, −d.y)        // the reflection
+    (duplicates removed)
+```
+
+Turns other than quarter turns land between pixels and are rounded, so with 6 or 12 spokes a long straight stroke can come out slightly uneven in some copies. Short strokes and dots look best.
 
 ## Tips
 

@@ -6,6 +6,20 @@ pub type Point = (i32, i32);
 
 /// Bresenham line from `a` to `b`, inclusive of both ends.
 pub fn line(a: Point, b: Point) -> Vec<Point> {
+    // exactly 2:1 (isometric): even steps of two, as pixel art draws them
+    let (ddx, ddy) = (b.0 - a.0, b.1 - a.1);
+    if ddy != 0 && ddx.abs() == 2 * ddy.abs() {
+        let (sx, sy) = (ddx.signum(), ddy.signum());
+        return (0..=ddx.abs())
+            .map(|i| (a.0 + sx * i, a.1 + sy * (i / 2)))
+            .collect();
+    }
+    if ddx != 0 && ddy.abs() == 2 * ddx.abs() {
+        let (sx, sy) = (ddx.signum(), ddy.signum());
+        return (0..=ddy.abs())
+            .map(|i| (a.0 + sx * (i / 2), a.1 + sy * i))
+            .collect();
+    }
     let (mut x0, mut y0) = a;
     let (x1, y1) = b;
     let dx = (x1 - x0).abs();
@@ -222,6 +236,20 @@ mod tests {
     fn rect_outline_vs_filled() {
         assert_eq!(rect((0, 0), (3, 3), true).len(), 16);
         assert_eq!(rect((3, 3), (0, 0), false).len(), 12);
+    }
+
+    #[test]
+    fn two_to_one_lines_step_evenly() {
+        assert_eq!(
+            line((0, 0), (4, 2)),
+            vec![(0, 0), (1, 0), (2, 1), (3, 1), (4, 2)]
+        );
+        assert_eq!(
+            line((0, 0), (-2, 4)),
+            vec![(0, 0), (0, 1), (-1, 2), (-1, 3), (-2, 4)]
+        );
+        // anything else is still Bresenham
+        assert_eq!(line((0, 0), (3, 1)).len(), 4);
     }
 
     #[test]

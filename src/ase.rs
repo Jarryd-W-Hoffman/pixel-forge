@@ -180,6 +180,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
         guides: Vec::new(),
         // 0 means square in older files
         pixel_ratio: if pw == 0 || ph == 0 { (1, 1) } else { (pw, ph) },
+        iso: false,
     };
 
     if width == 0 || height == 0 || width > MAX_SIZE || height > MAX_SIZE {

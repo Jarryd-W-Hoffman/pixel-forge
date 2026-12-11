@@ -24,7 +24,11 @@ use crate::tools::{Mirror, Tool};
 pub const RECORDINGS: [&str; 3] = ["animation", "tween", "preview"];
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 69] = [
+pub const SCENES: [&str; 73] = [
+    "radial",
+    "isometric",
+    "dither",
+    "text",
     "workspace",
     "reduce-dialog",
     "variants-dialog",
@@ -475,6 +479,10 @@ pub fn scene(name: &str) -> App {
         "drawing-aids" => App::with_document(Document::new(48, 48)),
         "terrain" => App::with_document(Document::new(80, 56)),
         "tween" | "tween-dialog" => App::with_document(Document::new(64, 32)),
+        "text" => App::with_document(Document::new(64, 40)),
+        "dither" => App::with_document(Document::new(48, 32)),
+        "radial" => App::with_document(Document::new(33, 33)),
+        "isometric" => App::with_document(Document::new(64, 48)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
         | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "gradient"
@@ -500,6 +508,126 @@ pub fn scene(name: &str) -> App {
         _ => {}
     }
     match name {
+        "radial" => {
+            // a snowflake: a few strokes, copied round eight kaleidoscope spokes
+            use_tool(&mut app, Tool::Pencil, rgb(0x9fd3ff));
+            app.opts.mirror = Mirror::Radial;
+            app.opts.spokes = 8;
+            app.opts.kaleidoscope = true;
+            gesture(&mut app, &[(16, 15), (16, 3)]);
+            gesture(&mut app, &[(16, 8), (13, 5)]);
+            gesture(&mut app, &[(16, 11), (19, 8)]);
+            app.primary = rgb(0xffffff);
+            gesture(&mut app, &[(16, 2), (16, 1)]);
+            gesture(&mut app, &[(14, 12), (12, 13)]);
+            app.primary = rgb(0x3a78d0);
+            gesture(&mut app, &[(16, 16), (16, 16)]);
+            app.primary = rgb(0x9fd3ff);
+            app.name = "snowflake".into();
+        }
+        "isometric" => {
+            // an isometric grid and a cube drawn with Shift-snapped 2:1 lines
+            app.show_custom_grid = true;
+            app.doc.aids.grid = crate::aids::Grid {
+                x: 0,
+                y: 0,
+                w: 16,
+                h: 8,
+            };
+            app.doc.aids.iso = true;
+            app.opts.iso_lines = true;
+            app.set_tool(Tool::Line);
+            let shift = egui::Modifiers::SHIFT;
+            let top = rgb(0xf0c070);
+            let left = rgb(0xb07a48);
+            let right = rgb(0x6b4a2e);
+            app.primary = top;
+            // top face: a diamond 32 wide, 16 tall, centred at (32, 16)
+            for (a, b) in [
+                ((16, 16), (32, 8)),
+                ((32, 8), (48, 16)),
+                ((48, 16), (32, 24)),
+                ((32, 24), (16, 16)),
+            ] {
+                gesture_with(&mut app, &[a, b], shift);
+            }
+            app.primary = left;
+            gesture_with(&mut app, &[(16, 16), (16, 32)], shift);
+            gesture_with(&mut app, &[(16, 32), (32, 40)], shift);
+            gesture_with(&mut app, &[(32, 24), (32, 40)], shift);
+            app.primary = right;
+            gesture_with(&mut app, &[(48, 16), (48, 32)], shift);
+            gesture_with(&mut app, &[(48, 32), (32, 40)], shift);
+            // fill the faces
+            app.set_tool(Tool::Fill);
+            for (p, c) in [((32, 16), top), ((24, 28), left), ((40, 28), right)] {
+                app.primary = c;
+                gesture(&mut app, &[p]);
+            }
+            app.set_tool(Tool::Line);
+            app.primary = top;
+            app.name = "crate".into();
+        }
+        "dither" => {
+            // three bands, each a filled rectangle with the Dither ink
+            use crate::dither::{Dither, Pattern};
+            app.opts.ink = crate::tools::Ink::Dither;
+            app.opts.shape_filled = true;
+            app.set_tool(Tool::Rect);
+            for (y0, y1, pattern, level, a, b) in [
+                (0, 11, Pattern::Ordered, 4, 0x9fd3ff, 0x3a78d0),
+                (12, 21, Pattern::Ordered, 8, 0x5fb04a, 0x2e6b2e),
+                (22, 31, Pattern::Diagonal, 3, 0x6b4a2e, 0xb07a48),
+            ] {
+                app.opts.pattern = Dither { pattern, level };
+                app.primary = rgb(a);
+                app.secondary = rgb(b);
+                gesture(&mut app, &[(0, y0), (47, y1)]);
+            }
+            // a cloud of dots over the sky, keeping the sky between
+            app.opts.pattern = Dither {
+                pattern: Pattern::Ordered,
+                level: 12,
+            };
+            app.primary = rgb(0xffffff);
+            app.secondary = [0, 0, 0, 0];
+            app.opts.shape_filled = true;
+            app.set_tool(Tool::Ellipse);
+            gesture(&mut app, &[(8, 2), (24, 8)]);
+            app.set_tool(Tool::Pencil);
+            app.opts.pattern = Dither::default();
+            app.primary = rgb(0x9fd3ff);
+            app.secondary = rgb(0x3a78d0);
+            app.name = "hills".into();
+        }
+        "text" => {
+            // a sign: a wooden board, then text typed on it
+            let w = app.doc.width as i32;
+            let px = app.doc.buffer_mut(0, 0);
+            for y in 6..30 {
+                for x in 4..60 {
+                    let edge = y == 6 || y == 29 || x == 4 || x == 59;
+                    px[(y * w + x) as usize] = if edge { rgb(0x5a3a22) } else { rgb(0xb07a48) };
+                }
+            }
+            for y in 30..40 {
+                for x in [20, 21, 42, 43] {
+                    px[(y * w + x) as usize] = rgb(0x5a3a22);
+                }
+            }
+            app.add_layer();
+            app.doc.layers[1].name = "Text".into();
+            app.set_tool(Tool::Text);
+            app.name = "sign".into();
+            app.text.opts.align = crate::text::Align::Centre;
+            app.primary = rgb(0xfff4d6);
+            app.press_text((10, 9));
+            if let Some(d) = &mut app.text_draft {
+                d.text = "Pixel\nForge".into();
+                d.screen = Some(egui::pos2(812.0, 160.0));
+            }
+            app.reset_text();
+        }
         "zoomed-out" => {
             app.view.zoom = 4.0;
             app.view.fit_pending = false;

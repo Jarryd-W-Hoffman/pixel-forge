@@ -441,6 +441,20 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 4.0,
             ));
         }
+        if app.opts.mirror == Mirror::Radial {
+            // a spoke for each copy, out to the canvas edge
+            let n = app.opts.spokes.max(1) as usize;
+            let reach = canvas.width().hypot(canvas.height()) / 2.0;
+            for k in 0..n {
+                let a = std::f32::consts::TAU * k as f32 / n as f32 - std::f32::consts::FRAC_PI_2;
+                let end = c + egui::vec2(a.cos(), a.sin()) * reach;
+                let end = Pos2::new(
+                    end.x.clamp(canvas.left(), canvas.right()),
+                    end.y.clamp(canvas.top(), canvas.bottom()),
+                );
+                painter.extend(egui::Shape::dashed_line(&[c, end], guide, 6.0, 4.0));
+            }
+        }
     }
 
     // selection marquee

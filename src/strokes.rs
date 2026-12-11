@@ -49,7 +49,7 @@ impl App {
         let stamp = self.brush_points();
         let mut out = Vec::new();
         let p = self.tiled.wrap(p, w, h);
-        for m in self.opts.mirror.points(p, w, h) {
+        for m in self.opts.mirror_points(p, w, h) {
             for &(o, _) in &stamp {
                 let q = self.tiled.wrap((m.0 + o.0, m.1 + o.1), w, h);
                 if self.doc.in_bounds(q.0, q.1)

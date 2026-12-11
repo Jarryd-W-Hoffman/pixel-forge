@@ -133,14 +133,15 @@ impl App {
             }
         };
         let mut done = 0;
-        for s in &self.doc.slices {
+        let (doc, scale) = crate::upscale::prepare(&self.doc, scale, self.export_smooth);
+        let doc = doc.into_owned();
+        for s in &doc.slices {
             let name = format!("{}-{}.png", self.name, crate::cli::slug(&s.name));
-            let result = crate::io::slice_png_bytes(&self.doc, self.frame, s, scale).and_then(
-                |b| match &dir {
+            let result =
+                crate::io::slice_png_bytes(&doc, self.frame, s, scale).and_then(|b| match &dir {
                     Some(d) => std::fs::write(d.join(&name), b).map_err(|e| e.to_string()),
                     None => crate::platform::download(&name, &b),
-                },
-            );
+                });
             if let Err(e) = result {
                 return self.notify(crate::i18n::trf(
                     "Export failed: {name}: {error}",

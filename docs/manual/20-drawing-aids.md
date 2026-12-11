@@ -33,6 +33,23 @@ The pixel grid shows every pixel. The **custom grid** shows bigger cells, every 
 
 The grid is saved with the document, and Aseprite files keep it too.
 
+### Isometric grid
+
+Tick **Isometric** in **Grid settings…** and the grid is drawn as diamonds instead, each as wide and tall as a cell. The usual isometric tile is twice as wide as it is tall, such as 32×16 (ticking Isometric on a square cell halves its height for you).
+
+![A 64×48 canvas with an isometric grid of 16×8 diamonds and a box drawn on it: the top face light, the left face mid and the right face dark brown. Its edges were drawn with the Line tool, Shift held, Isometric lines on.](images/isometric.png)
+
+Pair it with **Isometric lines** on the Line, Curve, Polygon or Gradient tool: holding <kbd>Shift</kbd> then snaps to the 2:1 slopes as well as horizontal, vertical and 45°, and a 2:1 line is drawn in even steps of two pixels, the way isometric pixel art is drawn (see [Line](05-fills-and-shapes.md#line)).
+
+```text
+diamond lines, for a cell w × h with its corner at (ox, oy):
+    for every k:
+        the line through (ox + k·w, oy) going down-right at slope h/w
+        the line through (ox + k·w, oy) going up-right at slope −h/w
+```
+
+The isometric choice is saved with the `.pxf` (Aseprite files keep the cell size, but not the diamonds).
+
 ## Snapping
 
 Turn on **View → Snap to grid and guides** to line things up with the custom grid's lines and the guides:

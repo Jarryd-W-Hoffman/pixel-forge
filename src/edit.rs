@@ -89,6 +89,30 @@ pub enum Gesture {
     Idle,
 }
 
+/// Snap `b` relative to `a` to the nearest of horizontal, vertical, 45°
+/// and the 2:1 isometric angles (≈26.6° and ≈63.4°), on the exact
+/// slope so the line comes out in even steps.
+pub fn constrain_iso(a: Point, b: Point) -> Point {
+    let (dx, dy) = ((b.0 - a.0) as f64, (b.1 - a.1) as f64);
+    let dirs = [(1, 0), (2, 1), (1, 1), (1, 2), (0, 1)];
+    let mut best = (f64::MIN, (0, 0), 0);
+    for (ux, uy) in dirs {
+        for (sx, sy) in [(1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            let (vx, vy) = ((ux * sx) as f64, (uy * sy) as f64);
+            let len = vx.hypot(vy);
+            // how far along this direction b is, and how close to it
+            let along = (dx * vx + dy * vy) / len;
+            let cos = along / dx.hypot(dy).max(1e-9);
+            if cos > best.0 {
+                let k = (along / len).round() as i32;
+                best = (cos, (ux * sx, uy * sy), k.max(0));
+            }
+        }
+    }
+    let ((vx, vy), k) = (best.1, best.2);
+    (a.0 + vx * k, a.1 + vy * k)
+}
+
 /// Snap `b` relative to `a` to horizontal, vertical or 45°.
 pub fn constrain_line(a: Point, b: Point) -> Point {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
@@ -102,6 +126,16 @@ pub fn constrain_line(a: Point, b: Point) -> Point {
 }
 
 impl App {
+    /// Shift held while drawing a line: snap it, to 2:1 angles too when
+    /// isometric lines are on.
+    pub fn constrain(&self, a: Point, b: Point) -> Point {
+        if self.opts.iso_lines {
+            constrain_iso(a, b)
+        } else {
+            constrain_line(a, b)
+        }
+    }
+
     // --- low-level helpers ---------------------------------------------
 
     pub fn layer_buf(&self) -> &[Rgba] {
@@ -144,18 +178,25 @@ impl App {
         };
         let own = self.stroke_own_colours;
         let ink = self.stroke_ink;
+        let (pattern, other) = (self.opts.pattern, self.stroke_other);
         let mask = self.mask();
         let (w, h) = (self.doc.width, self.doc.height);
         let (frame, layer) = (self.frame, self.layer);
         let p = self.tiled.wrap(p, w, h);
-        for m in self.opts.mirror.points(p, w, h) {
+        for m in self.opts.mirror_points(p, w, h) {
             for &(o, c) in &stamp {
                 let q = self.tiled.wrap((m.0 + o.0, m.1 + o.1), w, h);
                 if mask.as_ref().is_some_and(|s| !s.contains(q)) {
                     continue;
                 }
                 if let Some(i) = self.doc.index(q.0, q.1) {
-                    let paint = if own { c.unwrap_or(colour) } else { colour };
+                    let mut paint = if own { c.unwrap_or(colour) } else { colour };
+                    if ink == Ink::Dither && !pattern.on(q.0, q.1) {
+                        if other[3] == 0 {
+                            continue; // the art shows through
+                        }
+                        paint = other;
+                    }
                     let buf = self.doc.buffer_mut(frame, layer);
                     let new = ink.apply(buf[i], paint);
                     if buf[i] != new {
@@ -176,7 +217,7 @@ impl App {
         let (frame, layer) = (self.frame, self.layer);
         let stamp = self.brush_points();
         let p = self.tiled.wrap(p, w, h);
-        for m in self.opts.mirror.points(p, w, h) {
+        for m in self.opts.mirror_points(p, w, h) {
             for &(o, _) in &stamp {
                 let q = self.tiled.wrap((m.0 + o.0, m.1 + o.1), w, h);
                 if mask.as_ref().is_some_and(|s| !s.contains(q)) {
@@ -242,7 +283,7 @@ impl App {
         let (w, h) = (self.doc.width, self.doc.height);
         let (frame, layer) = (self.frame, self.layer);
         let p = self.tiled.wrap(p, w, h);
-        for m in self.opts.mirror.points(p, w, h) {
+        for m in self.opts.mirror_points(p, w, h) {
             if let Some(i) = self.doc.index(m.0, m.1) {
                 self.doc.buffer_mut(frame, layer)[i] = before[i];
                 self.damage_px(m);
@@ -332,6 +373,11 @@ impl App {
             self.press_slice(p);
             return;
         }
+        if tool == Tool::Text {
+            self.press_text(p);
+            self.gesture = Some(Gesture::Idle);
+            return;
+        }
         if tool == Tool::Eyedropper || (mods.alt && !(tool.selects() || tool == Tool::Pan)) {
             self.picking_secondary = secondary;
             if self.tile_mode() {
@@ -360,6 +406,7 @@ impl App {
             self.opts.ink
         };
         self.stroke_own_colours = false;
+        self.stroke_other = self.paint_colour(other);
         if self.tile_mode() {
             if matches!(tool, Tool::Pencil | Tool::Eraser) {
                 let tile = if tool == Tool::Eraser { 0 } else { self.tile };
@@ -448,6 +495,7 @@ impl App {
             | Tool::Lasso
             | Tool::Wand
             | Tool::Slice
+            | Tool::Text
             | Tool::Pan => {
                 unreachable!()
             }
@@ -517,7 +565,7 @@ impl App {
                 stops,
             } => {
                 let end = if mods.shift {
-                    constrain_line(start, p)
+                    self.constrain(start, p)
                 } else {
                     p
                 };
@@ -542,7 +590,7 @@ impl App {
                     Tool::Line => {
                         let (start, p) = (self.snapped_point(start), self.snapped_point(p));
                         let end = if mods.shift {
-                            constrain_line(start, p)
+                            self.constrain(start, p)
                         } else {
                             p
                         };
@@ -733,11 +781,20 @@ impl App {
         );
         let (frame, layer) = (self.frame, self.layer);
         let ink = self.stroke_ink;
+        let (pattern, other) = (self.opts.pattern, self.stroke_other);
         let buf = self.doc.buffer_mut(frame, layer);
         for i in idx {
             let q = ((i as u32 % w) as i32, (i as u32 / w) as i32);
             if mask.as_ref().is_none_or(|s| s.contains(q)) {
-                buf[i] = ink.apply(buf[i], colour);
+                let paint = if ink == Ink::Dither && !pattern.on(q.0, q.1) {
+                    if other[3] == 0 {
+                        continue;
+                    }
+                    other
+                } else {
+                    colour
+                };
+                buf[i] = ink.apply(buf[i], paint);
             }
         }
         self.dirty = true;
@@ -1101,6 +1158,11 @@ mod tests {
 
     #[test]
     fn shift_constrains_line() {
+        // isometric: 2:1 and 1:2 as well, on the exact slope
+        assert_eq!(constrain_iso((0, 0), (9, 4)), (8, 4));
+        assert_eq!(constrain_iso((0, 0), (-4, 9)), (-4, 8));
+        assert_eq!(constrain_iso((0, 0), (9, 1)), (9, 0));
+        assert_eq!(constrain_iso((0, 0), (5, -5)), (5, -5));
         assert_eq!(constrain_line((0, 0), (9, 1)), (9, 0));
         assert_eq!(constrain_line((0, 0), (1, 9)), (0, 9));
         assert_eq!(constrain_line((0, 0), (5, 4)), (5, 5));

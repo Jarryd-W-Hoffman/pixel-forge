@@ -1914,6 +1914,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "skrifa",
  "ureq",
  "wasm-bindgen",
  "wasm-bindgen-futures",

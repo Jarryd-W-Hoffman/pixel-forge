@@ -16,7 +16,7 @@ Everything Pixel Forge does, one feature at a time: what it's for, how it works 
 | 🦋 | [Mirror drawing](06-mirror.md) | Drawing symmetrically on the X axis, the Y axis or both, radially round the centre with an optional kaleidoscope, and across a curve you draw |
 | 🌈 | [Colour](07-colour.md) | Primary and secondary colours, the palette, palette files and Lospec, shading ramps, the ramp generator, hue/saturation, brightness/contrast and curves, replace colour, indexed mode, reducing colours, palettes from images, colour-vision preview and palette checks, colour variants |
 | ⬚ | [Selections, transforms and the clipboard](08-selections.md) | Rectangle, lasso and magic wand, add and subtract, moving, RotSprite rotate and scale, outline, cut/copy/paste |
-| 🎞️ | [Layers and animation](09-layers-and-animation.md) | The timeline, layers, groups, blend modes, frames, timing curves, cels and links, moving cels, tweening, tags and repeats, playback (and looping selected frames), the preview window, onion skin |
+| 🎞️ | [Layers and animation](09-layers-and-animation.md) | The timeline, layers, groups, blend modes, frames, timing curves, cels and links, moving cels, tweening, tags and repeats, playback (and looping selected frames), the preview window, onion skin, smear frames and lip sync |
 | ↩️ | [Undo and redo](10-undo.md) | What counts as a step, the history panel, and how history stores changes |
 | 📤 | [Exporting](11-exporting.md) | PNGs at 1× to 16× (optionally smoothed with Scale2x/3x), animated GIF, PNG and WebP, sprite sheets (trimmed, padded, packed), batch export from the command line |
 | ⌨️ | [Keyboard shortcuts](12-shortcuts.md) | Every key, on one page |

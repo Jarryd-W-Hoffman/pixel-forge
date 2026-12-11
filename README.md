@@ -271,6 +271,12 @@
 </p>
 
 - **Playback** of any tag (or just the selected frames) at real speed, a floating **preview window** that plays while you draw, and **onion skin** of up to three frames each way, fading with distance.
+- **Animation helpers:** add a **smear frame** (stretched or multiples) between two poses, work out **lip sync** from a typed line of dialogue using your mouth shapes, and **outline** a layer on every frame at once.
+
+<p align="center">
+    <img src="docs/manual/images/lip-sync.gif" alt="A pixel-art face saying &quot;Hello! Welcome to Pixel Forge.&quot;, its mouth shapes worked out from the typed line." width="400">
+</p>
+
 - **Timing curves:** set a run of frame durations along an ease-in, ease-out or ease-in-out curve, for falls that speed up and landings that settle.
 
 <p align="center">
@@ -500,6 +506,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M33 | Usability: a command palette for every command, a quick bar of pinned commands, and full-screen focus mode | ✅ Done |
 | M34 | Brush dynamics: spacing, scatter, size and colour jitter, random flips, and custom brushes that turn with the stroke; presets for dotted lines, foliage, stars and chains | ✅ Done |
 | M35 | Mirror across a curve you draw: strokes reflected as strokes of their own, shapes sampled backwards so they have no holes | 🚧 In progress |
+| M36 | Animation helpers: smear frames (stretched or multiples), lip sync from typed dialogue, and outlining a layer on many frames at once | 🚧 In progress |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

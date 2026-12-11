@@ -6,6 +6,7 @@
 mod adjust;
 mod aids;
 mod anim;
+mod anim_helpers;
 mod app;
 mod appicon;
 mod ase;

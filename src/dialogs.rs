@@ -152,7 +152,10 @@ impl App {
                     colour,
                     place,
                     shape,
-                } => outline_ui(self, ui, colour, place, shape, enter, esc),
+                    frames,
+                } => outline_ui(self, ui, (colour, place, shape, frames), enter, esc),
+                Dialog::Smear(o) => crate::anim_helpers::smear_ui(self, ui, o, enter, esc),
+                Dialog::LipSync(o) => crate::anim_helpers::lip_sync_ui(self, ui, o, enter, esc),
                 Dialog::Lospec { input, error } => lospec_ui(self, ui, input, error, enter, esc),
                 Dialog::Sync { exports } => crate::sync_ui::sync_ui(self, ui, exports, enter, esc),
             }
@@ -872,9 +875,12 @@ fn transform_ui(
 fn outline_ui(
     app: &mut App,
     ui: &mut egui::Ui,
-    colour: &mut Rgba,
-    place: &mut OutlinePlace,
-    shape: &mut OutlineShape,
+    (colour, place, shape, frames): (
+        &mut Rgba,
+        &mut OutlinePlace,
+        &mut OutlineShape,
+        &mut crate::anim_helpers::FrameScope,
+    ),
     enter: bool,
     esc: bool,
 ) -> Choice {
@@ -903,6 +909,20 @@ fn outline_ui(
                     .on_hover_text(tr("Diagonal neighbours too"));
             });
             ui.end_row();
+            if app.doc.frames.len() > 1 {
+                use crate::anim_helpers::FrameScope;
+                ui.label(tr("Frames"));
+                ui.horizontal(|ui| {
+                    for s in [FrameScope::This, FrameScope::Selected, FrameScope::All] {
+                        ui.selectable_value(frames, s, s.label());
+                    }
+                })
+                .response
+                .on_hover_text(tr(
+                    "Outline this layer on more frames at once, as one undo step",
+                ));
+                ui.end_row();
+            }
         });
     if app.selection.is_some() {
         ui.weak(tr("Only inside the selection."));
@@ -911,7 +931,7 @@ fn outline_ui(
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
         if ui.button(RichText::new(tr("Outline")).strong()).clicked() || enter {
-            app.outline(*colour, *place, *shape);
+            app.outline_frames(*colour, *place, *shape, *frames);
             choice = Choice::Close;
         }
         if ui.button(tr("Cancel")).clicked() || esc {

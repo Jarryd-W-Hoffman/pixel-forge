@@ -21,16 +21,22 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Scenes that are also recorded as animated GIFs (`PF_RECORD`).
-pub const RECORDINGS: [&str; 5] = [
+pub const RECORDINGS: [&str; 7] = [
     "animation",
     "tween",
     "preview",
     "collaborate",
     "brush-dynamics",
+    "smear",
+    "lip-sync",
 ];
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 83] = [
+pub const SCENES: [&str; 87] = [
+    "smear-dialog",
+    "smear",
+    "lip-sync-dialog",
+    "lip-sync",
     "curve-mirror",
     "brush-dynamics",
     "command-palette",
@@ -383,6 +389,169 @@ fn sliced(app: &mut App) {
     app.doc.slices = vec![panel, hero];
     app.tool = Tool::Slice;
     app.slice = Some(0);
+}
+
+/// A ball flying across and back: smear frames between the far poses,
+/// a stretched smear going right and multiples coming back. With
+/// `finished` false, the smear dialog is open on the first frame.
+fn swing(app: &mut App, finished: bool) {
+    app.rename_layer(0, "Ground");
+    use_tool(app, Tool::Line, rgb(0x5a4a3a));
+    gesture(app, &[(0, 19), (47, 19)]);
+    app.add_layer();
+    app.rename_layer(1, "Ball");
+    app.add_frame();
+    app.link_cel(1, 0);
+    let ball = |app: &mut App, f: usize, x: i32| {
+        app.set_frame(f);
+        app.set_layer(1);
+        app.opts.shape_filled = true;
+        use_tool(app, Tool::Ellipse, rgb(0xe0543a));
+        gesture(app, &[(x, 8), (x + 6, 14)]);
+        use_tool(app, Tool::Pencil, rgb(0xffb0a0));
+        gesture(app, &[(x + 2, 10)]);
+        app.opts.shape_filled = false;
+    };
+    ball(app, 0, 3);
+    ball(app, 1, 38);
+    app.set_delay(400, true);
+    app.set_frame(0);
+    app.open_smear();
+    if !finished {
+        app.tool = Tool::Pencil;
+        return;
+    }
+    let Some(Dialog::Smear(o)) = app.dialog.take() else {
+        return;
+    };
+    app.insert_smear(o); // frame 1: the smear; frame 2: the far side
+                         // and back again, as multiples
+    app.set_frame(2);
+    app.duplicate_frame();
+    app.set_frame(3);
+    app.set_layer(1);
+    app.select_all();
+    app.delete_selection();
+    app.deselect();
+    ball(app, 3, 3);
+    app.set_frame(2);
+    app.open_smear();
+    if let Some(Dialog::Smear(mut o)) = app.dialog.take() {
+        o.style = crate::anim_helpers::SmearStyle::Multiples;
+        o.copies = 3;
+        app.insert_smear(o);
+    }
+    app.set_frame(1);
+    app.onion = false; // the smears speak for themselves
+    app.tool = Tool::Pencil;
+}
+
+/// One mark of a mouth shape: tool, colour, points, filled.
+type MouthMark = (Tool, u32, Vec<raster::Point>, bool);
+
+/// A face with its mouth shapes, each on its own frame, tagged by name.
+/// The lip sync dialog is open with a line typed; with `finished`, the
+/// line has been added and the face says it.
+fn talking_face(app: &mut App, finished: bool) {
+    use crate::tools::Tool::{Ellipse, Pencil, Rect};
+    let paint = |app: &mut App, tool: Tool, c: u32, pts: &[raster::Point], filled: bool| {
+        app.opts.shape_filled = filled;
+        use_tool(app, tool, rgb(c));
+        gesture(app, pts);
+    };
+    app.rename_layer(0, "Face");
+    paint(app, Ellipse, 0xf2c29b, &[(6, 5), (25, 29)], true);
+    paint(app, Ellipse, 0x6b3e26, &[(6, 3), (25, 12)], true);
+    paint(app, Rect, 0xf2c29b, &[(9, 10), (22, 14)], true);
+    for x in [11, 19] {
+        paint(app, Rect, 0x2b2b3a, &[(x, 14), (x + 1, 15)], true);
+    }
+    paint(app, Rect, 0xe8a07a, &[(15, 17), (16, 18)], true);
+    app.add_layer();
+    app.rename_layer(1, "Mouth");
+    let (dark, lip, teeth, tongue) = (0x4a1e22, 0xb5525a, 0xfafafa, 0xd8707a);
+    let shapes: [(&str, Vec<MouthMark>); 9] = [
+        ("Rest", vec![(Pencil, lip, vec![(13, 22), (18, 22)], false)]),
+        (
+            "A",
+            vec![
+                (Rect, dark, vec![(13, 21), (18, 25)], true),
+                (Rect, tongue, vec![(14, 24), (17, 25)], true),
+                (Pencil, teeth, vec![(14, 21), (17, 21)], false),
+            ],
+        ),
+        (
+            "E",
+            vec![
+                (Rect, dark, vec![(12, 21), (19, 23)], true),
+                (Pencil, teeth, vec![(13, 21), (18, 21)], false),
+            ],
+        ),
+        (
+            "O",
+            vec![
+                (Ellipse, dark, vec![(13, 20), (18, 25)], true),
+                (Ellipse, lip, vec![(13, 20), (18, 25)], false),
+            ],
+        ),
+        (
+            "U",
+            vec![
+                (Ellipse, lip, vec![(14, 21), (17, 24)], true),
+                (Rect, dark, vec![(15, 22), (16, 23)], true),
+            ],
+        ),
+        ("MBP", vec![(Rect, lip, vec![(13, 22), (18, 23)], true)]),
+        (
+            "FV",
+            vec![
+                (Rect, lip, vec![(13, 22), (18, 23)], true),
+                (Pencil, teeth, vec![(14, 22), (17, 22)], false),
+            ],
+        ),
+        (
+            "L",
+            vec![
+                (Rect, dark, vec![(13, 21), (18, 24)], true),
+                (Rect, tongue, vec![(14, 21), (17, 22)], true),
+            ],
+        ),
+        ("Etc", vec![(Rect, dark, vec![(13, 22), (18, 23)], true)]),
+    ];
+    for (k, (name, marks)) in shapes.iter().enumerate() {
+        let f = k + 1;
+        app.add_frame();
+        app.link_cel(f, 0);
+        app.set_frame(f);
+        app.set_layer(1);
+        for (tool, c, pts, filled) in marks {
+            paint(app, *tool, *c, pts, *filled);
+        }
+        app.range = None;
+        let i = app.add_tag();
+        let mut t = app.doc.tags[i].clone();
+        t.name = (*name).into();
+        t.colour = TAG_COLOURS[k % TAG_COLOURS.len()];
+        app.update_tag(i, t);
+    }
+    // the face at rest on the first frame
+    app.set_frame(0);
+    app.set_layer(1);
+    paint(app, Pencil, lip, &[(13, 22), (18, 22)], false);
+    app.opts.shape_filled = false;
+    app.set_tool(Pencil);
+    app.open_lip_sync();
+    if let Some(Dialog::LipSync(o)) = &mut app.dialog {
+        o.text = "Hello! Welcome to Pixel Forge.".into();
+        o.speed = 10;
+    }
+    if finished {
+        if let Some(Dialog::LipSync(o)) = app.dialog.take() {
+            app.apply_lip_sync(&o);
+        }
+        app.onion = false;
+    }
+    app.name = "talking face".into();
 }
 
 /// A curled leaf drawn with the curve mirror: the midrib is the axis,
@@ -803,6 +972,8 @@ pub fn scene(name: &str) -> App {
         "collaborate" => App::with_document(Document::new(40, 28)),
         "brush-dynamics" => App::with_document(Document::new(64, 40)),
         "curve-mirror" => App::with_document(Document::new(48, 40)),
+        "smear" | "smear-dialog" => App::with_document(Document::new(48, 20)),
+        "lip-sync" | "lip-sync-dialog" => App::with_document(Document::new(32, 32)),
         "palette-check" | "colour-vision" | "palette-from-image" | "command-palette"
         | "focus-mode" => App::with_document(Document::new(32, 24)),
         "isometric" => App::with_document(Document::new(64, 48)),
@@ -832,6 +1003,8 @@ pub fn scene(name: &str) -> App {
         "tween" | "tween-dialog" => kites(&mut app),
         "brush-dynamics" => night_garden(&mut app),
         "curve-mirror" => curled_leaf(&mut app),
+        "smear" | "smear-dialog" => swing(&mut app, name == "smear"),
+        "lip-sync" | "lip-sync-dialog" => talking_face(&mut app, name == "lip-sync"),
         _ => {}
     }
     match name {
@@ -1898,6 +2071,10 @@ fn recording_steps(name: &str, app: &App) -> Vec<(usize, u32)> {
         "tween" => crate::anim::sequence(
             &app.doc,
             app.doc.tags.iter().position(|t| t.name == "Glide"),
+        ),
+        "lip-sync" => crate::anim::sequence(
+            &app.doc,
+            app.doc.tags.iter().position(|t| t.name == "Lip sync"),
         ),
         _ => crate::anim::sequence(&app.doc, None),
     };

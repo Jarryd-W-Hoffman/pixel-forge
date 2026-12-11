@@ -922,6 +922,26 @@ impl App {
                     self.open_tween();
                     ui.close();
                 }
+                ui.separator();
+                if ui
+                    .add_enabled(
+                        self.frame + 1 < self.doc.frames.len(),
+                        egui::Button::new(tr("Smear frame…")),
+                    )
+                    .on_hover_text(tr("A frame between this one and the next, with the moving art stretched along its path"))
+                    .clicked()
+                {
+                    self.open_smear();
+                    ui.close();
+                }
+                if ui
+                    .button(tr("Lip sync…"))
+                    .on_hover_text(tr("Type a line of dialogue: the mouth layer steps through your mouth shapes in time"))
+                    .clicked()
+                {
+                    self.open_lip_sync();
+                    ui.close();
+                }
             }
             Some(MenuTarget::Layer(l)) if l < self.doc.layers.len() => {
                 let mut pct = (self.doc.layers[l].opacity as f32 / 2.55).round() as u8;

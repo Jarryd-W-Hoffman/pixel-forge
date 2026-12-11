@@ -154,6 +154,7 @@ Scale2x only ever copies existing colours, so the result stays in your palette. 
 - **Outside** puts the outline on the clear pixels touching the art. **Inside** recolours the art's own edge pixels.
 - **Round** corners only count neighbours up, down, left and right. **Square** counts diagonal neighbours too.
 - With a selection, only pixels inside it change. It's one undo step.
+- In an animation, **Frames** outlines the layer on **This frame**, the **Selected frames** (<kbd>Shift</kbd>-click frame numbers) or **All frames** at once, still one undo step. Linked cels are outlined once, not once per frame.
 
 ```text
 outline(colour, place, corners):

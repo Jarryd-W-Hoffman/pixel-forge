@@ -50,6 +50,12 @@
 ### ✏️ Drawing
 
 - **Pencil and eraser** with square, round and angled (calligraphy) brushes from 1 to 32 pixels, or a **custom brush** cut from your art (Ctrl+B). Fast strokes never leave gaps, because each one is joined up with a Bresenham line.
+- **Brush dynamics:** space stamps out, scatter them, vary their size and colour along a palette ramp, flip them at random, or turn a custom brush to follow the stroke. Presets for dotted lines, scatter, foliage, stars and chains along a path.
+
+<p align="center">
+    <img src="docs/manual/images/brush-dynamics.gif" alt="A night garden painted stroke by stroke with brush dynamics: scattered stars in several sizes and colours, foliage clumps in five greens, a dotted path and a chain of links along a curve, with the side panel switching preset for each stroke." width="700">
+</p>
+
 - **Inks:** Simple, Blend, Lock alpha (paint only inside the art) and Behind (paint only behind it), for the pencil, shapes and fill.
 - **Spray, blur and jumble** tools, and the **contour** tool, which fills the loop you draw.
 - **Pixel perfect:** at 1 px, the pencil removes the doubled "L" corners that make hand-drawn curves look jagged.
@@ -491,6 +497,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M32 | Collaboration follow, chat and presence; deeper onion skin, timing curves, loop selected frames; palette from image, colour-vision preview, palette check | ✅ Done |
 | v1.1 | Release: text, dither, symmetry and isometric aids, live collaboration, timing curves and palette tools; version 1.1.0 | ✅ Done |
 | M33 | Usability: a command palette for every command, a quick bar of pinned commands, and full-screen focus mode | 🚧 In progress |
+| M34 | Brush dynamics: spacing, scatter, size and colour jitter, random flips, and custom brushes that turn with the stroke; presets for dotted lines, foliage, stars and chains | 🚧 In progress |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

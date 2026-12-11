@@ -23,6 +23,8 @@ pub enum Gesture {
         shade: Option<(i32, Vec<Rgba>)>,
         /// Distinct points painted so far, for pixel-perfect corner removal.
         path: Vec<Point>,
+        /// Brush dynamics: how far the stroke has gone since the last stamp.
+        travel: f32,
     },
     Gradient {
         before: Vec<Rgba>,
@@ -176,6 +178,11 @@ impl App {
         } else {
             vec![((0, 0), None)]
         };
+        self.plot_stamp(p, colour, &stamp);
+    }
+
+    /// Paint `stamp` at `p` with the ink, mirror and mask.
+    pub(crate) fn plot_stamp(&mut self, p: Point, colour: Rgba, stamp: &[(Point, Option<Rgba>)]) {
         let own = self.stroke_own_colours;
         let ink = self.stroke_ink;
         let (pattern, other) = (self.opts.pattern, self.stroke_other);
@@ -184,7 +191,7 @@ impl App {
         let (frame, layer) = (self.frame, self.layer);
         let p = self.tiled.wrap(p, w, h);
         for m in self.opts.mirror_points(p, w, h) {
-            for &(o, c) in &stamp {
+            for &(o, c) in stamp {
                 let q = self.tiled.wrap((m.0 + o.0, m.1 + o.1), w, h);
                 if mask.as_ref().is_some_and(|s| !s.contains(q)) {
                     continue;
@@ -211,14 +218,20 @@ impl App {
     /// Shade at `p` with the brush, mirror and mask: each pixel steps
     /// along `ramp` from its colour before the stroke, so going over it
     /// again in the same stroke doesn't step twice.
-    fn plot_shade(&mut self, p: Point, step: i32, ramp: &[Rgba], before: &[Rgba]) {
+    fn plot_shade(
+        &mut self,
+        p: Point,
+        step: i32,
+        ramp: &[Rgba],
+        before: &[Rgba],
+        stamp: &[(Point, Option<Rgba>)],
+    ) {
         let mask = self.mask();
         let (w, h) = (self.doc.width, self.doc.height);
         let (frame, layer) = (self.frame, self.layer);
-        let stamp = self.brush_points();
         let p = self.tiled.wrap(p, w, h);
         for m in self.opts.mirror_points(p, w, h) {
-            for &(o, _) in &stamp {
+            for &(o, _) in stamp {
                 let q = self.tiled.wrap((m.0 + o.0, m.1 + o.1), w, h);
                 if mask.as_ref().is_some_and(|s| !s.contains(q)) {
                     continue;
@@ -245,8 +258,27 @@ impl App {
         before: &[Rgba],
     ) {
         match shade {
-            Some((step, ramp)) => self.plot_shade(p, *step, ramp, before),
+            Some((step, ramp)) => {
+                let stamp = self.brush_points();
+                self.plot_shade(p, *step, ramp, before, &stamp)
+            }
             None => self.plot(p, colour, true),
+        }
+    }
+
+    /// One stamp of a stroke with brush dynamics, at `p` going `dir`.
+    fn dynamic_at(
+        &mut self,
+        p: Point,
+        dir: Point,
+        colour: Rgba,
+        shade: &Option<(i32, Vec<Rgba>)>,
+        before: &[Rgba],
+    ) {
+        let (at, stamp, colour) = self.dynamic_stamp(p, dir, colour);
+        match shade {
+            Some((step, ramp)) => self.plot_shade(at, *step, ramp, before, &stamp),
+            None => self.plot_stamp(at, colour, &stamp),
         }
     }
 
@@ -435,13 +467,24 @@ impl App {
                     .then(|| (if secondary { -1 } else { 1 }, self.ramp()));
                 // a custom brush paints its own colours with the left button
                 self.stroke_own_colours = tool == Tool::Pencil && !secondary;
-                self.brush_at(p, colour, &shade, &before);
+                let mut travel = 0.0;
+                if !self.opts.dynamics.active() {
+                    self.brush_at(p, colour, &shade, &before);
+                } else if self.opts.dynamics.follow {
+                    // which way to face isn't known yet: stamp at the first step
+                    travel = self.stamp_spacing();
+                } else {
+                    self.stamp_cache.clear();
+                    self.dynamic_at(p, (1, 0), colour, &shade, &before);
+                }
+                self.stamp_cache.clear();
                 self.gesture = Some(Gesture::Brush {
                     before,
                     last: p,
                     colour,
                     shade,
                     path: vec![p],
+                    travel,
                 });
             }
             Tool::Fill => {
@@ -523,6 +566,41 @@ impl App {
                 colour,
                 shade,
                 mut path,
+                mut travel,
+            } if self.opts.dynamics.active() => {
+                // stamps every `spacing` pixels along the stroke, however
+                // the pointer's moves happen to be split up
+                let spacing = self.stamp_spacing().max(1.0);
+                let mut prev = last;
+                for q in raster::line(last, p).into_iter().skip(1) {
+                    let (dx, dy) = (q.0 - prev.0, q.1 - prev.1);
+                    travel += ((dx * dx + dy * dy) as f32).sqrt();
+                    prev = q;
+                    path.push(q);
+                    if travel + 1e-3 >= spacing {
+                        travel -= spacing;
+                        // which way: from a few steps back, to smooth out stairs
+                        let back = path[path.len().saturating_sub(6)];
+                        let dir = (q.0 - back.0, q.1 - back.1);
+                        self.dynamic_at(q, dir, colour, &shade, &before);
+                    }
+                }
+                Gesture::Brush {
+                    before,
+                    last: p,
+                    colour,
+                    shade,
+                    path,
+                    travel,
+                }
+            }
+            Gesture::Brush {
+                before,
+                last,
+                colour,
+                shade,
+                mut path,
+                travel,
             } => {
                 let perfect = self.opts.pixel_perfect
                     && self.opts.brush == 1
@@ -556,6 +634,7 @@ impl App {
                     colour,
                     shade,
                     path,
+                    travel,
                 }
             }
             Gesture::Gradient {

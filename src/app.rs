@@ -120,6 +120,8 @@ pub struct App {
     pub text_draft: Option<crate::text_ui::TextDraft>,
     /// Noise for the spray and jumble.
     pub rng: u64,
+    /// Turned and flipped custom brushes for the stroke being drawn.
+    pub stamp_cache: crate::dynamics::StampCache,
     /// The tool each tool-strip button shows: its group's last used.
     pub group_tool: [Tool; crate::tools::GROUPS.len()],
     /// How tile mode places tiles: flipped or turned.
@@ -298,6 +300,7 @@ impl App {
             tile_orient: 0,
             terrain: None,
             rng: 0x9e37_79b9_7f4a_7c15,
+            stamp_cache: Default::default(),
             group_tool: crate::tools::GROUPS.map(|g| g[0]),
             stroke_ink: Ink::Simple,
             stroke_other: [0, 0, 0, 0],
@@ -1378,6 +1381,9 @@ impl App {
         if t.uses_brush() && !filled_shape {
             self.brush_options(ui);
         }
+        if matches!(t, Tool::Pencil | Tool::Eraser) && !self.tile_mode() {
+            self.dynamics_options(ui);
+        }
         if t.uses_ink() {
             ui.horizontal(|ui| {
                 ui.label(tr("Ink"));
@@ -1530,7 +1536,11 @@ impl App {
 
     fn status_bar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            match self.hover_px {
+            // a recording's pointer isn't a real one: keep the status bar still
+            match self
+                .hover_px
+                .filter(|_| crate::devshot::pointer().is_none())
+            {
                 Some((x, y)) => {
                     ui.monospace(format!("{x:>4}, {y:<4}"));
                     let i = (y as u32 * self.doc.width + x as u32) as usize;

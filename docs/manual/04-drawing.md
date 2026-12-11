@@ -112,6 +112,56 @@ Select some pixels and press <kbd>Ctrl</kbd>+<kbd>B</kbd> (**Edit → New brush 
 
 The side panel shows a picture of it; **Back to a shape brush** forgets it. Custom brushes can be up to 256×256.
 
+## Brush dynamics
+
+Normally the pencil and eraser stamp their brush at every pixel along a stroke, which makes a solid line. The **Stroke** section under the brush options changes how the stamps are laid down: spaced out, scattered, varied in size and colour, or turned to follow the stroke. With it you can paint dotted lines, foliage, star fields, chains and ropes in one stroke each.
+
+![The night garden being painted, one stroke per preset, with the brush outline following each stroke: Stars scatters stars of three sizes across the sky, Foliage zigzags over three bushes leaving clumps of leaves in five greens, Dotted lays a path across the grass, and Along the stroke hangs a chain of links along a curve. The side panel switches preset for each stroke.](images/brush-dynamics.gif)
+
+The finished picture, and the settings for the Foliage preset:
+
+![A 64×40 night garden, each part one or two strokes: stars of three sizes and four colours scattered across the sky (Stars), clumps of leaves in five greens (Foliage), a chain of brown links sagging along a curve (Along the stroke, with a custom brush), and a dotted path across the grass (Dotted). The side panel shows the Stroke section with the Foliage preset: spacing 3 px, scatter 4 px, size jitter 70%, colour jitter on the next colours of the ramp.](images/brush-dynamics.png)
+
+| Setting | What it does |
+| --- | --- |
+| **Spacing** | Pixels from one stamp to the next. **1** is a solid line. **0** (shown as *brush width*) puts stamps end to end, so a custom brush becomes a repeating pattern |
+| **Scatter** | Each stamp lands somewhere within this many pixels of the stroke |
+| **Size jitter** | Each stamp may be up to this much smaller (shape brushes) |
+| **Colour jitter** | Each stamp takes a colour from the [shading ramp](07-colour.md#shading): the **next colours** (one step lighter or darker, or the same), or **any colour** on it. <kbd>Shift</kbd>+click two palette swatches to choose the ramp |
+| **Flip at random** | Each stamp of a custom brush is flipped left-right and top-bottom at random, so leaves and rocks don't repeat |
+| **Turn with the stroke** | A custom brush turns to face the way you draw, in 16 directions, using RotSprite. A line brush stays across the stroke, like a nib |
+
+**Preset** sets them all at once:
+
+| Preset | For | Settings |
+| --- | --- | --- |
+| **Solid** | Ordinary drawing | Spacing 1, everything else off |
+| **Dotted** | Dotted lines, stitching, paths | Spacing 4 |
+| **Scatter** | Pebbles, sparkles, snow | Spacing 4, scatter 5, size jitter 60% |
+| **Foliage** | Bushes, treetops, grass tufts | Spacing 3, scatter 4, size jitter 70%, next colours on the ramp |
+| **Stars** | Night skies, dust, magic | Spacing 14, scatter 12, size jitter 100%, any colour on the ramp |
+| **Along the stroke** | Chains, ropes, fences, footprints (with a custom brush) | Spacing: brush width, turn with the stroke |
+
+Stamps are measured along the stroke, not per mouse move, so a fast or slow drag gives the same spacing, and a diagonal counts its true length. A whole stroke is still one undo step, and mirroring, the selection mask, inks and shading all apply to each stamp. Pixel perfect is off while dynamics are on.
+
+```text
+on press:   travel = 0, stamp at the pointer          # unless turning: wait for a direction
+on drag to p:
+    for each pixel q on the line from the last point to p:
+        travel += distance(previous, q)                # 1, or 1.41 for a diagonal step
+        if travel ≥ spacing:
+            travel −= spacing
+            direction = q − (the point 5 steps back)   # smooths out stair-steps
+            stamp(q, direction)
+
+stamp(q, direction):
+    at = q + a random point in a disc of radius scatter
+    shape = custom brush ? turned to direction (16 steps), flipped at random
+                         : shape brush, size × (1 − random × size jitter)
+    colour = colour jitter ? a ramp colour : the colour
+    paint shape at `at` in colour, with the ink, mirror and mask
+```
+
 ## Inks
 
 **Ink** in the side panel says how paint meets what's already there. It applies to the pencil, spray, line, curve, shapes, polygon, contour and fill. The eraser always clears.

@@ -23,6 +23,7 @@ mod devshot;
 mod dialogs;
 mod dither;
 mod document;
+mod dynamics;
 mod edit;
 mod files;
 mod groups;

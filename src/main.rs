@@ -72,6 +72,7 @@ mod text_ui;
 mod tilemap;
 mod tilemap_ui;
 mod timeline;
+mod timing;
 mod tools;
 mod transform;
 mod tween;

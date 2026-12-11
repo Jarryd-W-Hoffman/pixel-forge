@@ -31,6 +31,7 @@ pub enum Dialog {
     GridSettings(crate::aids::Grid),
     Ramp(crate::ramp::RampOptions),
     Tween(crate::tween::TweenOptions),
+    Timing(crate::timing::TimingOptions),
     Normals(crate::normals::NormalOptions),
     /// A colour adjustment, previewed on `original`'s copy as it changes.
     Adjust {
@@ -238,6 +239,7 @@ impl App {
         self.image_filled.clear();
         self.range = None;
         self.play_tag = None;
+        self.loop_frames = None;
         self.preview = None;
         self.texture = None;
         self.dirty = true;

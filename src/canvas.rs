@@ -262,7 +262,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
     // --- rendering ------------------------------------------------------
     let ctx = ui.ctx().clone();
-    let onion = app.onion && !app.playback.playing;
+    let onion = if app.onion && !app.playback.playing {
+        app.onion_depth
+    } else {
+        (0, 0)
+    };
     app.move_light(app.hover_px.map(|p| (p.0 as f32 + 0.5, p.1 as f32 + 0.5)));
     if app.damage.is_some() && app.view_needs_full_redraw() {
         app.dirty = true;

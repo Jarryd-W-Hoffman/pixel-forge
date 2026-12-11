@@ -23,8 +23,9 @@
 //! | `REJECT` | UTF-8: why not |
 //! | `SNAPSHOT` | a whole `.pxf` |
 //! | `PIXELS` | runs of changed pixels, see [`Runs`] |
-//! | `CURSOR` | JSON `{"who", "name", "x", "y"}` (x, y null when off the canvas) |
+//! | `CURSOR` | JSON `{"who", "name", "x", "y", "frame", "layer", "sel", "view"}`: where someone is (x, y null off the canvas; sel `[x, y, w, h]` or null; view `[centre x, centre y, zoom]`) |
 //! | `PEOPLE` | JSON list of `{"who", "name"}`, host first |
+//! | `CHAT` | JSON `{"who", "name", "text"}` |
 //! | `DRAFT` | u32 who, then [`Runs`]: a stroke still being drawn (none: it's over) |
 
 use crate::document::{Document, Rgba};
@@ -46,6 +47,7 @@ pub const PIXELS: u8 = 5;
 pub const CURSOR: u8 = 6;
 pub const PEOPLE: u8 = 7;
 pub const DRAFT: u8 = 8;
+pub const CHAT: u8 = 9;
 
 /// A draft message: whose stroke, and its pixels so far.
 pub fn draft_msg(who: usize, runs: &Runs) -> Msg {
@@ -305,6 +307,8 @@ pub enum Event {
     Joined {
         peer: usize,
         name: String,
+        /// For a guest: the id the host gave it.
+        you: usize,
     },
     /// Someone's gone (for a guest: the host, so the session's over).
     Left {
@@ -515,13 +519,13 @@ mod net {
         } else {
             guest
         };
-        let welcome = Msg::json(WELCOME, &serde_json::json!({ "name": name }));
+        let id = next.fetch_add(1, Ordering::Relaxed);
+        let welcome = Msg::json(WELCOME, &serde_json::json!({ "name": name, "who": id }));
         if stream.write_all(&welcome.frame()).is_err() {
             return;
         }
         let _ = stream.set_read_timeout(None);
-        let id = next.fetch_add(1, Ordering::Relaxed);
-        serve(stream, id, guest, tx, peers, stop);
+        serve(stream, id, guest, 0, tx, peers, stop);
     }
 
     fn connect(
@@ -559,12 +563,11 @@ mod net {
         let reply = read_msg(&mut stream).map_err(|_| "the host didn't answer".to_string())?;
         match reply.kind {
             WELCOME => {
-                let host = reply.parse_json().unwrap_or_default()["name"]
-                    .as_str()
-                    .unwrap_or("Host")
-                    .to_string();
+                let info = reply.parse_json().unwrap_or_default();
+                let host = info["name"].as_str().unwrap_or("Host").to_string();
+                let you = info["who"].as_u64().unwrap_or(0) as usize;
                 let _ = stream.set_read_timeout(None);
-                serve(stream, 0, host, tx, peers, stop);
+                serve(stream, 0, host, you, tx, peers, stop);
                 Ok(())
             }
             REJECT => Err(String::from_utf8_lossy(&reply.body).into_owned()),
@@ -578,6 +581,7 @@ mod net {
         stream: TcpStream,
         id: usize,
         name: String,
+        you: usize,
         tx: &Sender<Event>,
         peers: &Peers,
         stop: &Arc<AtomicBool>,
@@ -602,7 +606,11 @@ mod net {
                     }
                 }
             });
-        let _ = tx.send(Event::Joined { peer: id, name });
+        let _ = tx.send(Event::Joined {
+            peer: id,
+            name,
+            you,
+        });
         let mut read = std::io::BufReader::new(stream);
         while let Ok(msg) = read_msg(&mut read) {
             if tx.send(Event::Message { peer: id, msg }).is_err() {

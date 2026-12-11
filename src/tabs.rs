@@ -35,6 +35,7 @@ pub struct Tab {
     pub tiled: Tiled,
     pub range: Option<(usize, usize)>,
     pub play_tag: Option<usize>,
+    pub loop_frames: Option<(usize, usize)>,
     pub palette_range: Option<(usize, usize)>,
 }
 
@@ -80,6 +81,7 @@ impl App {
             tiled: std::mem::take(&mut self.tiled),
             range: self.range.take(),
             play_tag: self.play_tag.take(),
+            loop_frames: self.loop_frames.take(),
             palette_range: self.palette_range.take(),
         }
     }
@@ -102,6 +104,7 @@ impl App {
         self.tiled = t.tiled;
         self.range = t.range;
         self.play_tag = t.play_tag;
+        self.loop_frames = t.loop_frames;
         self.palette_range = t.palette_range;
         self.synced_revision = self.revision;
         self.sync_at = None;

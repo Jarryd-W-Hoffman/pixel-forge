@@ -19,6 +19,41 @@ pub struct Cursor {
     pub who: usize,
     pub name: String,
     pub at: Option<Point>,
+    /// The frame and layer they're on.
+    pub frame: usize,
+    pub layer: usize,
+    /// Their selection's box (x, y, w, h), if any.
+    pub sel: Option<[i32; 4]>,
+    /// What they're looking at: the canvas point at the middle of their
+    /// view, and their zoom.
+    pub view: Option<[f32; 3]>,
+}
+
+impl Cursor {
+    /// Read someone's presence from a cursor message.
+    pub fn from_json(who: usize, v: &serde_json::Value) -> Cursor {
+        let at = match (v["x"].as_i64(), v["y"].as_i64()) {
+            (Some(x), Some(y)) => Some((x as i32, y as i32)),
+            _ => None,
+        };
+        let nums = |key: &str| -> Option<Vec<f64>> {
+            let a = v[key].as_array()?;
+            a.iter().map(|n| n.as_f64()).collect()
+        };
+        Cursor {
+            who,
+            name: v["name"].as_str().unwrap_or("").chars().take(32).collect(),
+            at,
+            frame: v["frame"].as_u64().unwrap_or(0) as usize,
+            layer: v["layer"].as_u64().unwrap_or(0) as usize,
+            sel: nums("sel")
+                .filter(|n| n.len() == 4)
+                .map(|n| [n[0] as i32, n[1] as i32, n[2] as i32, n[3] as i32]),
+            view: nums("view")
+                .filter(|n| n.len() == 3 && n.iter().all(|x| x.is_finite()) && n[2] > 0.0)
+                .map(|n| [n[0] as f32, n[1] as f32, n[2] as f32]),
+        }
+    }
 }
 
 /// The session, while there is one, and the Collaborate window's fields.
@@ -46,8 +81,17 @@ pub struct Collab {
     draft: Option<(Runs, f64)>,
     /// Changes waiting for the current stroke to finish.
     waiting: VecDeque<Event>,
-    /// The pointer last sent, and when (seconds).
-    pointer: (Option<Point>, f64),
+    /// The presence last sent, and when (seconds).
+    pointer: (String, f64),
+    /// Our id in the session (the host's is 0).
+    pub me: usize,
+    /// Whose view we're following, and the view we last set (so moving
+    /// it ourselves stops following).
+    pub follow: Option<usize>,
+    followed: Option<(f32, egui::Vec2)>,
+    /// Chat: (who, name, text), oldest first.
+    pub chat: Vec<(usize, String, String)>,
+    pub chat_input: String,
     // the Collaborate window
     pub open: bool,
     pub address: String,
@@ -72,7 +116,12 @@ impl Default for Collab {
             drafts: Vec::new(),
             draft: None,
             waiting: VecDeque::new(),
-            pointer: (None, 0.0),
+            pointer: (String::new(), 0.0),
+            me: 0,
+            follow: None,
+            followed: None,
+            chat: Vec::new(),
+            chat_input: String::new(),
             open: false,
             address: String::new(),
             port: collab::PORT,
@@ -230,6 +279,7 @@ impl App {
             self.collab_event(e);
         }
         if self.collab.net.is_some() && self.collab.joined {
+            self.collab_follow();
             self.collab_pointer(now);
         }
     }
@@ -302,19 +352,92 @@ impl App {
         }
     }
 
+    /// Where we are, as others see it: pointer, frame, layer,
+    /// selection and view. Sent when it changes, at most every 40 ms.
     fn collab_pointer(&mut self, now: f64) {
         let at = self.hover_px.filter(|&(x, y)| {
             x >= 0 && y >= 0 && x < self.doc.width as i32 && y < self.doc.height as i32
         });
-        if at == self.collab.pointer.0 || now - self.collab.pointer.1 < 0.04 {
+        let cell = self.view.cell();
+        let centre = [
+            self.doc.width as f32 / 2.0 - self.view.pan.x / cell.x,
+            self.doc.height as f32 / 2.0 - self.view.pan.y / cell.y,
+            self.view.zoom,
+        ];
+        let sel = self.selection.as_ref().map(|s| [s.x, s.y, s.w, s.h]);
+        let v = json!({
+            "who": self.collab.me,
+            "name": self.collab_name(),
+            "x": at.map(|p| p.0),
+            "y": at.map(|p| p.1),
+            "frame": self.frame,
+            "layer": self.layer,
+            "sel": sel,
+            "view": centre,
+        });
+        let text = v.to_string();
+        if text == self.collab.pointer.0 || now - self.collab.pointer.1 < 0.04 {
             return;
         }
-        self.collab.pointer = (at, now);
-        let msg = Msg::json(
-            collab::CURSOR,
-            &json!({"who": 0, "name": self.collab_name(), "x": at.map(|p| p.0), "y": at.map(|p| p.1)}),
-        );
-        self.collab_send(&msg, None);
+        self.collab.pointer = (text, now);
+        self.collab_send(&Msg::json(collab::CURSOR, &v), None);
+    }
+
+    /// Keep our view on the person we're following: their frame, the
+    /// middle of their view and their zoom. Moving the view ourselves
+    /// stops it.
+    fn collab_follow(&mut self) {
+        let Some(who) = self.collab.follow else {
+            return;
+        };
+        if let Some((zoom, pan)) = self.collab.followed {
+            if (zoom, pan) != (self.view.zoom, self.view.pan) {
+                self.collab.follow = None;
+                self.collab.followed = None;
+                return;
+            }
+        }
+        let Some(c) = self.collab.cursors.iter().find(|c| c.who == who).cloned() else {
+            return;
+        };
+        if c.frame < self.doc.frames.len() && c.frame != self.frame {
+            self.set_frame(c.frame);
+        }
+        if let Some([cx, cy, zoom]) = c.view {
+            self.view.zoom = zoom.clamp(0.05, 256.0);
+            let cell = self.view.cell();
+            self.view.pan = egui::vec2(
+                (self.doc.width as f32 / 2.0 - cx) * cell.x,
+                (self.doc.height as f32 / 2.0 - cy) * cell.y,
+            );
+            self.view.fit_pending = false;
+        }
+        self.collab.followed = Some((self.view.zoom, self.view.pan));
+    }
+
+    /// Say something to everyone.
+    pub fn send_chat(&mut self, text: &str) {
+        let text: String = text
+            .trim()
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(500)
+            .collect();
+        if text.is_empty() {
+            return;
+        }
+        let name = self.collab_name();
+        let v = json!({"who": self.collab.me, "name": name, "text": text});
+        self.collab_send(&Msg::json(collab::CHAT, &v), None);
+        self.push_chat(self.collab.me, name, text);
+    }
+
+    fn push_chat(&mut self, who: usize, name: String, text: String) {
+        self.collab.chat.push((who, name, text));
+        let n = self.collab.chat.len();
+        if n > 200 {
+            self.collab.chat.drain(..n - 200);
+        }
     }
 
     fn people_msg(&self) -> Msg {
@@ -330,7 +453,7 @@ impl App {
     fn collab_event(&mut self, e: Event) {
         let host = self.collab.host;
         match e {
-            Event::Joined { peer, name } if host => {
+            Event::Joined { peer, name, .. } if host => {
                 self.collab_flush();
                 if let (Some(net), Some(snap)) = (&self.collab.net, snapshot(&self.doc)) {
                     net.send(peer, &snap);
@@ -339,7 +462,8 @@ impl App {
                 self.collab_send(&self.people_msg(), None);
                 self.notify(trf("{name} joined", &[("name", &name)]));
             }
-            Event::Joined { name, .. } => {
+            Event::Joined { name, you, .. } => {
+                self.collab.me = you;
                 self.collab.people = vec![(0, name)];
                 self.collab.status = None;
             }
@@ -350,6 +474,9 @@ impl App {
                 }
                 self.collab.cursors.retain(|c| c.who != peer);
                 self.collab.drafts.retain(|(w, _)| *w != peer);
+                if self.collab.follow == Some(peer) {
+                    self.collab.follow = None;
+                }
                 self.collab_send(&self.people_msg(), None);
             }
             Event::Left { .. } => {
@@ -407,29 +534,50 @@ impl App {
                 }
             }
             collab::CURSOR => {
+                let mut v = msg.parse_json().unwrap_or_default();
+                if !v.is_object() {
+                    return;
+                }
+                let who = if host {
+                    peer
+                } else {
+                    v["who"].as_u64().unwrap_or(0) as usize
+                };
+                let c = Cursor::from_json(who, &v);
+                match self.collab.cursors.iter_mut().find(|c| c.who == who) {
+                    Some(old) => *old = c.clone(),
+                    None => self.collab.cursors.push(c.clone()),
+                }
+                if host {
+                    v["who"] = json!(who);
+                    v["name"] = json!(c.name);
+                    self.collab_send(&Msg::json(collab::CURSOR, &v), Some(peer));
+                }
+            }
+            collab::CHAT => {
                 let v = msg.parse_json().unwrap_or_default();
                 let who = if host {
                     peer
                 } else {
                     v["who"].as_u64().unwrap_or(0) as usize
                 };
-                let at = match (v["x"].as_i64(), v["y"].as_i64()) {
-                    (Some(x), Some(y)) => Some((x as i32, y as i32)),
-                    _ => None,
-                };
                 let name: String = v["name"].as_str().unwrap_or("").chars().take(32).collect();
-                let c = Cursor { who, name, at };
-                match self.collab.cursors.iter_mut().find(|c| c.who == who) {
-                    Some(old) => *old = c.clone(),
-                    None => self.collab.cursors.push(c.clone()),
+                let text: String = v["text"]
+                    .as_str()
+                    .unwrap_or("")
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(500)
+                    .collect();
+                if text.is_empty() {
+                    return;
                 }
                 if host {
-                    let relay = Msg::json(
-                        collab::CURSOR,
-                        &json!({"who": who, "name": c.name, "x": v["x"], "y": v["y"]}),
-                    );
-                    self.collab_send(&relay, Some(peer));
+                    let relay = json!({"who": who, "name": name, "text": text});
+                    self.collab_send(&Msg::json(collab::CHAT, &relay), Some(peer));
                 }
+                self.notify(format!("{name}: {text}"));
+                self.push_chat(who, name, text);
             }
             collab::DRAFT => {
                 let Some((who, runs)) = collab::read_draft(&msg.body) else {
@@ -555,24 +703,75 @@ impl App {
             ui.add_space(6.0);
             ui.label(RichText::new(tr("People")).strong());
             let mut remove = None;
+            let mut follow = None;
+            let me = self.collab.me;
             for (who, name) in &self.collab.people {
                 ui.horizontal(|ui| {
                     let (r, _) =
                         ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
                     ui.painter().rect_filled(r, 2.0, colour(*who));
-                    let label = match (*who, self.collab.host) {
-                        (0, true) => format!("{name} {}", tr("(you, host)")),
-                        (0, false) => format!("{name} {}", tr("(host)")),
+                    let label = match (*who == 0, *who == me) {
+                        (true, true) => format!("{name} {}", tr("(you, host)")),
+                        (true, false) => format!("{name} {}", tr("(host)")),
+                        (false, true) => format!("{name} {}", tr("(you)")),
                         _ => name.clone(),
                     };
                     ui.label(label);
+                    if *who != me {
+                        let on = self.collab.follow == Some(*who);
+                        if ui
+                            .selectable_label(on, tr("Follow"))
+                            .on_hover_text(tr(
+                                "See what they see: their frame, and where they're looking",
+                            ))
+                            .clicked()
+                        {
+                            follow = Some((!on).then_some(*who));
+                        }
+                    }
                     if self.collab.host && *who != 0 && ui.small_button(tr("Remove")).clicked() {
                         remove = Some(*who);
                     }
                 });
             }
+            if let Some(f) = follow {
+                self.collab.follow = f;
+                self.collab.followed = None;
+            }
             if let (Some(who), Some(net)) = (remove, &self.collab.net) {
                 net.kick(who);
+            }
+            ui.add_space(6.0);
+            ui.label(RichText::new(tr("Chat")).strong());
+            egui::ScrollArea::vertical()
+                .max_height(120.0)
+                .stick_to_bottom(true)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    if self.collab.chat.is_empty() {
+                        ui.weak(tr("No messages yet"));
+                    }
+                    for (who, name, text) in &self.collab.chat {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            ui.label(
+                                RichText::new(format!("{name}:"))
+                                    .color(colour(*who))
+                                    .strong(),
+                            );
+                            ui.label(text);
+                        });
+                    }
+                });
+            let input = ui.add(
+                egui::TextEdit::singleline(&mut self.collab.chat_input)
+                    .hint_text(tr("Say something… (Enter sends)"))
+                    .desired_width(f32::INFINITY),
+            );
+            if input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                let text = std::mem::take(&mut self.collab.chat_input);
+                self.send_chat(&text);
+                input.request_focus();
             }
             ui.add_space(8.0);
             let label = if self.collab.host {
@@ -645,6 +844,19 @@ impl App {
     }
 }
 
+/// The colours of the others on layer `layer`, for the layers panel.
+pub fn on_layer(app: &App, layer: usize) -> Vec<(Color32, String)> {
+    if !app.collab.joined {
+        return Vec::new();
+    }
+    app.collab
+        .cursors
+        .iter()
+        .filter(|c| c.layer == layer)
+        .map(|c| (colour(c.who), c.name.clone()))
+        .collect()
+}
+
 /// Strokes others are partway through, drawn over the canvas: the ones
 /// on visible layers of the frame on show.
 fn draw_drafts(app: &App, painter: &Painter, canvas: Rect, cell: egui::Vec2) {
@@ -705,6 +917,22 @@ pub fn draw_cursors(app: &App, painter: &Painter, canvas: Rect) {
     }
     let cell = app.view.cell();
     draw_drafts(app, painter, canvas, cell);
+    // their selections, on the frame on show
+    for c in app.collab.cursors.iter().filter(|c| c.frame == app.frame) {
+        if let Some([x, y, w, h]) = c.sel {
+            let min = canvas.min + egui::vec2(x as f32 * cell.x, y as f32 * cell.y);
+            let r = Rect::from_min_size(min, egui::vec2(w as f32 * cell.x, h as f32 * cell.y));
+            let stroke = Stroke::new(1.5, colour(c.who));
+            let pts = [
+                r.left_top(),
+                r.right_top(),
+                r.right_bottom(),
+                r.left_bottom(),
+                r.left_top(),
+            ];
+            painter.extend(egui::Shape::dashed_line(&pts, stroke, 5.0, 3.0));
+        }
+    }
     for c in &app.collab.cursors {
         let Some((x, y)) = c.at else {
             continue;
@@ -880,6 +1108,71 @@ mod tests {
                 && a[0].doc.buffer(0, 0)[16..22].iter().all(|p| *p == BLUE)
         });
         assert_eq!(h.doc, g.doc);
+    }
+
+    #[test]
+    fn presence_follow_and_chat() {
+        let mut h = host();
+        h.add_frame();
+        h.add_layer();
+        let code = h.collab.code.clone();
+        let mut g = join(&h, "Guest", &code);
+        let mut g2 = join(&h, "Other", &code);
+        settle(&mut [&mut h, &mut g, &mut g2], |a| {
+            a[1].collab.joined && a[2].collab.joined && a[0].collab.people.len() == 3
+        });
+        // each guest knows who it is
+        assert_ne!(g.collab.me, 0);
+        assert_ne!(g.collab.me, g2.collab.me);
+
+        // the host moves to frame 2, layer 1, selects, and zooms in on a corner
+        h.set_frame(1);
+        h.layer = 0;
+        h.selection = Some(crate::selection::Sel::rect(1, 2, 3, 4));
+        h.view.zoom = 20.0;
+        h.view.pan = egui::vec2(40.0, 60.0);
+        settle(&mut [&mut h, &mut g, &mut g2], |a| {
+            a[1].collab
+                .cursors
+                .iter()
+                .any(|c| c.who == 0 && c.frame == 1)
+        });
+        let seen = g
+            .collab
+            .cursors
+            .iter()
+            .find(|c| c.who == 0)
+            .unwrap()
+            .clone();
+        assert_eq!((seen.layer, seen.sel), (0, Some([1, 2, 3, 4])));
+        let [cx, cy, zoom] = seen.view.unwrap();
+        assert_eq!(zoom, 20.0);
+        assert_eq!((cx, cy), (4.0 - 2.0, 4.0 - 3.0));
+        // other guests see each other too, through the host
+        assert!(g2.collab.cursors.iter().any(|c| c.who == 0));
+
+        // follow: the guest's view lands where the host is looking
+        g.collab.follow = Some(0);
+        settle(&mut [&mut h, &mut g, &mut g2], |a| a[1].frame == 1);
+        assert_eq!(g.view.zoom, 20.0);
+        assert_eq!(g.view.pan, egui::vec2(40.0, 60.0));
+        // and stops once the guest moves the view themselves
+        g.view.zoom = 3.0;
+        settle(&mut [&mut h, &mut g, &mut g2], |a| {
+            a[1].collab.follow.is_none()
+        });
+
+        // chat reaches everyone, with names
+        g.send_chat("  hello\nthere  ");
+        settle(&mut [&mut h, &mut g, &mut g2], |a| {
+            a[0].collab.chat.len() == 1 && a[2].collab.chat.len() == 1
+        });
+        assert_eq!(
+            h.collab.chat[0],
+            (g.collab.me, "Guest".to_string(), "hellothere".to_string())
+        );
+        assert_eq!(g2.collab.chat[0].1, "Guest");
+        assert_eq!(g.collab.chat.len(), 1, "its own message, once");
     }
 
     #[test]

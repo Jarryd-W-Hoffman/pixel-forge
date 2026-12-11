@@ -153,6 +153,8 @@ pub struct App {
 
     /// Show faint previous/next frames on the canvas.
     pub onion: bool,
+    /// Onion skin: how many frames before and after to show, 1–3 each.
+    pub onion_depth: (u8, u8),
     pub playback: crate::anim::Playback,
     /// For each document image: does it have any visible pixels? Drawn as
     /// filled or hollow cels in the timeline; empty means rebuild.
@@ -166,6 +168,8 @@ pub struct App {
     pub cel_drag: Option<usize>,
     /// The loop played and exported: a tag index, or `None` for every frame.
     pub play_tag: Option<usize>,
+    /// Play loops just these frames (first, last) instead of a tag.
+    pub loop_frames: Option<(usize, usize)>,
     /// The floating preview window, when open.
     pub preview: Option<crate::panels::Preview>,
     /// What the timeline's open right-click menu is for.
@@ -302,12 +306,14 @@ impl App {
             export_kind: Default::default(),
             export_sheet: Default::default(),
             onion: true,
+            onion_depth: (1, 1),
             playback: crate::anim::Playback::default(),
             image_filled: Vec::new(),
             range: None,
             layer_range: None,
             cel_drag: None,
             play_tag: None,
+            loop_frames: None,
             preview: None,
             menu_target: None,
             renaming: None,

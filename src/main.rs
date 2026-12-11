@@ -38,6 +38,7 @@ mod live_ui;
 mod look;
 mod normals;
 mod palette;
+mod palette_tools;
 mod panels;
 mod parallel;
 mod paths;

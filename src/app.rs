@@ -155,6 +155,8 @@ pub struct App {
     pub onion: bool,
     /// Onion skin: how many frames before and after to show, 1–3 each.
     pub onion_depth: (u8, u8),
+    /// See the canvas (and palette) as someone with colour blindness.
+    pub vision: crate::palette_tools::Vision,
     pub playback: crate::anim::Playback,
     /// For each document image: does it have any visible pixels? Drawn as
     /// filled or hollow cels in the timeline; empty means rebuild.
@@ -307,6 +309,7 @@ impl App {
             export_sheet: Default::default(),
             onion: true,
             onion_depth: (1, 1),
+            vision: Default::default(),
             playback: crate::anim::Playback::default(),
             image_filled: Vec::new(),
             range: None,
@@ -964,6 +967,20 @@ impl App {
                     if ui.button(tr("New ramp…")).clicked() {
                         self.dialog = Some(Dialog::Ramp(crate::ramp::RampOptions::new(primary)));
                     }
+                    if ui
+                        .button(tr("From image…"))
+                        .on_hover_text(tr("Take the best colours from a photo, painting or screenshot"))
+                        .clicked()
+                    {
+                        self.palette_from_image();
+                    }
+                    if ui
+                        .button(tr("Check palette…"))
+                        .on_hover_text(tr("Find colours that are hard to tell apart, including with colour blindness"))
+                        .clicked()
+                    {
+                        self.dialog = Some(Dialog::PaletteCheck(0.05));
+                    }
                     ui.separator();
                     if ui.button(tr("Load palette…")).clicked() {
                         self.load_palette();
@@ -998,6 +1015,14 @@ impl App {
                     .on_hover_text(tr("Only the canvas: more room to draw"));
                 ui.checkbox(&mut self.show_slices, tr("Slices"))
                     .on_hover_text(tr("Show slices when another tool is in use"));
+                ui.menu_button(tr("Colour vision"), |ui| {
+                    for v in crate::palette_tools::Vision::ALL {
+                        if ui.radio_value(&mut self.vision, v, v.label()).changed() {
+                            self.dirty = true;
+                        }
+                    }
+                    ui.weak(tr("Only how it shows here: the art isn't changed"));
+                });
                 ui.separator();
                 ui.checkbox(&mut self.show_custom_grid, tr("Custom grid"))
                     .on_hover_text(tr("Lines every few pixels, set in Grid settings"));
@@ -1231,7 +1256,9 @@ impl App {
 
     fn swatch(&mut self, ui: &mut Ui, index: usize, c: Rgba, in_range: bool) {
         let (rect, resp) = ui.allocate_exact_size(Vec2::splat(24.0), egui::Sense::click());
-        let col = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
+        // shown as the canvas is (colour vision), picked as it really is
+        let s = self.vision.see(c);
+        let col = Color32::from_rgba_unmultiplied(s[0], s[1], s[2], s[3]);
         let painter = ui.painter();
         painter.rect_filled(rect, 2.0, col);
         if in_range {

@@ -50,6 +50,12 @@ impl App {
                 Dialog::Ramp(o) => crate::ramp::ramp_ui(self, ui, o, enter, esc),
                 Dialog::Tween(o) => crate::tween::tween_ui(self, ui, o, enter, esc),
                 Dialog::Timing(o) => crate::timing::timing_ui(self, ui, o, enter, esc),
+                Dialog::PaletteFromImage(d) => {
+                    crate::palette_tools::from_image_ui(self, ui, d, enter, esc)
+                }
+                Dialog::PaletteCheck(limit) => {
+                    crate::palette_tools::check_ui(self, ui, limit, enter, esc)
+                }
                 Dialog::Normals(o) => crate::normals::normals_ui(self, ui, o, enter, esc),
                 Dialog::Adjust {
                     adj,

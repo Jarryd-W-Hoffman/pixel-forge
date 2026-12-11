@@ -18,6 +18,7 @@ mod cli;
 mod collab;
 mod collab_ui;
 mod colour;
+mod commands;
 mod devshot;
 mod dialogs;
 mod dither;

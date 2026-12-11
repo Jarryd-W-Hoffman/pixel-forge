@@ -47,6 +47,8 @@ pub enum Action {
     MoveCelsLeft,
     MoveCelsRight,
     Tween,
+    CommandPalette,
+    FocusMode,
 }
 
 impl Action {
@@ -85,6 +87,8 @@ impl Action {
             ToggleGrid,
             ToggleHistory,
             TogglePanels,
+            CommandPalette,
+            FocusMode,
             RepeatScript,
             ScriptEditor,
             TileFlipH,
@@ -109,7 +113,9 @@ impl Action {
             Tool(_) => "Tools",
             SwapColours | BrushSmaller | BrushBigger => "Colour and brush",
             PrevFrame | NextFrame | PlayPause | MoveCelsLeft | MoveCelsRight | Tween => "Animation",
-            FitWindow | ToggleGrid | ToggleHistory | TogglePanels => "View",
+            FitWindow | ToggleGrid | ToggleHistory | TogglePanels | CommandPalette | FocusMode => {
+                "View"
+            }
             RepeatScript | ScriptEditor => "Scripts",
             TileFlipH | TileFlipV | TileTurn => "Tilemaps",
         }
@@ -156,6 +162,8 @@ impl Action {
             MoveCelsLeft => "move-cels-left",
             MoveCelsRight => "move-cels-right",
             Tween => "tween",
+            CommandPalette => "command-palette",
+            FocusMode => "focus-mode",
         }
         .into()
     }
@@ -200,6 +208,8 @@ impl Action {
             MoveCelsLeft => "Move the selected cels a frame left",
             MoveCelsRight => "Move the selected cels a frame right",
             Tween => "Tween cels…",
+            CommandPalette => "Command palette…",
+            FocusMode => "Focus mode",
         })
         .into()
     }
@@ -247,6 +257,8 @@ impl Action {
             MoveCelsLeft => vec![Binding::key(Key::Comma, false, false, true)],
             MoveCelsRight => vec![Binding::key(Key::Period, false, false, true)],
             Tween => vec![],
+            CommandPalette => vec![ctrl(Key::K), ctrl_shift(Key::P)],
+            FocusMode => vec![plain(Key::F11)],
         }
     }
 }

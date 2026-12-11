@@ -82,7 +82,7 @@ To add a language, copy one, translate the values, and add it to `LANGUAGES` in 
 | **Timeline at the top** | The timeline above the canvas |
 | **Side panel** order | The side panel's sections, top to bottom: **Up** and **Down** move one |
 
-Press <kbd>Tab</kbd> (or **View → Hide panels**) to hide the timeline, tool strip and side panel for more room to draw, and again to bring them back. The menus, tabs and status bar stay.
+Press <kbd>Tab</kbd> (or **View → Hide panels**) to hide the timeline, tool strip and side panel for more room to draw, and again to bring them back. The menus, tabs and status bar stay. For only the canvas, full screen, use [focus mode](25-commands-and-focus.md#focus-mode) (<kbd>F11</kbd>), and pin the commands you use most to the [quick bar](25-commands-and-focus.md#the-quick-bar).
 
 ![A custom theme in German, rearranged: the timeline at the top, the tools on the right, and the side panel on the left with the tool options above the colours.](images/custom-theme.png)
 

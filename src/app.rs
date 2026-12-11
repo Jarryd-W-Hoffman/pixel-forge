@@ -3,7 +3,7 @@
 use eframe::egui::{self, Color32, Key, RichText, TextureHandle, Ui, Vec2};
 
 use crate::canvas::{self, View};
-use crate::colour::{self, Dither};
+use crate::colour::Dither;
 use crate::document::{Document, Rgba};
 use crate::edit::Gesture;
 use crate::files::{Dialog, Pending};
@@ -45,6 +45,12 @@ pub struct App {
     pub show_history: bool,
     /// Only the canvas, menus and status bar show (Tab).
     pub hide_panels: bool,
+    /// The command palette, while it's open.
+    pub palette: Option<crate::commands::Palette>,
+    /// Focus mode: only the canvas, full screen.
+    pub focus: bool,
+    /// When focus mode started, to show how to leave for a moment.
+    pub focus_hint: f64,
     /// The lighting preview's light.
     pub light: crate::normals::Light,
     /// The param values each script (by name) last ran with.
@@ -249,6 +255,9 @@ impl App {
             autosaver: Default::default(),
             show_history: false,
             hide_panels: false,
+            palette: None,
+            focus: false,
+            focus_hint: 0.0,
             script_params: Default::default(),
             plugins: None,
             plugins_failed: Default::default(),
@@ -337,7 +346,7 @@ impl App {
     }
 
     /// Pick a sheet image, then ask how to cut it.
-    fn import_sheet_dialog(&mut self) {
+    pub fn import_sheet_dialog(&mut self) {
         let Some(path) = crate::platform::FileDialog::new()
             .add_filter("Sprite sheet image", &["png", "gif"])
             .pick_file()
@@ -431,7 +440,7 @@ impl App {
         self.check_path_draft();
     }
 
-    fn export_png(&mut self, scale: u32) {
+    pub fn export_png(&mut self, scale: u32) {
         self.commit_floating();
         self.export_scale = scale;
         if crate::platform::WEB {
@@ -561,6 +570,8 @@ impl App {
                 if self.cancel_path() {
                 } else if self.gesture.is_some() {
                     self.cancel_gesture();
+                } else if self.focus && self.selection.is_none() && self.floating.is_none() {
+                    self.toggle_focus(ctx);
                 } else {
                     self.deselect();
                 }
@@ -589,6 +600,8 @@ impl App {
             Action::MoveCelsLeft => self.move_cels(-1),
             Action::MoveCelsRight => self.move_cels(1),
             Action::Tween => self.open_tween(),
+            Action::CommandPalette => self.open_command_palette(),
+            Action::FocusMode => self.toggle_focus(ctx),
         }
     }
 
@@ -832,12 +845,7 @@ impl App {
                 }
                 ui.separator();
                 if ui.button(tr("Replace colour…")).clicked() {
-                    self.dialog = Some(Dialog::ReplaceColour {
-                        from: self.primary,
-                        to: self.secondary,
-                        tolerance: 0,
-                        scope: colour::Scope::Cel,
-                    });
+                    self.open_replace_colour();
                 }
             });
             ui.menu_button(tr("Image"), |ui| {
@@ -868,11 +876,7 @@ impl App {
                     });
                 }
                 if ui.button(pick(tr("Rotate and scale selection…"), tr("Rotate and scale layer…"))).clicked() {
-                    self.dialog = Some(Dialog::Transform {
-                        degrees: 0.0,
-                        percent: 100.0,
-                        how: crate::transform::Resample::RotSprite,
-                    });
+                    self.open_rotate_scale();
                 }
                 ui.menu_button(tr("Tilemap"), |ui| self.tilemap_menu(ui));
                 ui.menu_button(tr("Adjustments"), |ui| {
@@ -883,7 +887,7 @@ impl App {
                         ("Curves…", Adjustment::curves()),
                         ("Invert colours", Adjustment::Invert),
                     ] {
-                        if ui.button(label).clicked() {
+                        if ui.button(tr(label)).clicked() {
                             self.open_adjust(adj);
                             ui.close();
                         }
@@ -897,19 +901,11 @@ impl App {
                     self.dialog = Some(Dialog::Normals(Default::default()));
                 }
                 if ui.button(tr("Outline…")).clicked() {
-                    self.dialog = Some(Dialog::Outline {
-                        colour: self.primary,
-                        place: crate::transform::OutlinePlace::Outside,
-                        shape: crate::transform::OutlineShape::Round,
-                    });
+                    self.open_outline();
                 }
                 ui.separator();
                 if ui.button(tr("Canvas size…")).clicked() {
-                    self.dialog = Some(Dialog::Resize {
-                        width: self.doc.width,
-                        height: self.doc.height,
-                        anchor: (1, 1),
-                    });
+                    self.open_canvas_size();
                 }
                 ui.separator();
                 ui.menu_button(tr("Colour mode"), |ui| {
@@ -923,10 +919,7 @@ impl App {
                         .clicked()
                         && !self.doc.indexed
                     {
-                        self.dialog = Some(Dialog::Indexed {
-                            dither: Dither::None,
-                            changes: colour::off_palette(&self.doc),
-                        });
+                        self.open_indexed();
                         ui.close();
                     }
                 });
@@ -1013,12 +1006,27 @@ impl App {
                 let hide = format!("{}  ({})", tr("Hide panels"), self.keymap.label(Action::TogglePanels));
                 ui.checkbox(&mut self.hide_panels, hide)
                     .on_hover_text(tr("Only the canvas: more room to draw"));
+                if ui
+                    .add(self.item(tr("Focus mode"), Action::FocusMode))
+                    .on_hover_text(tr("Full screen with only the canvas; Esc leaves"))
+                    .clicked()
+                {
+                    let ctx = ui.ctx().clone();
+                    self.toggle_focus(&ctx);
+                }
+                if ui
+                    .add(self.item(tr("Command palette…"), Action::CommandPalette))
+                    .on_hover_text(tr("Find and run any command by typing its name"))
+                    .clicked()
+                {
+                    self.open_command_palette();
+                }
                 ui.checkbox(&mut self.show_slices, tr("Slices"))
                     .on_hover_text(tr("Show slices when another tool is in use"));
                 ui.menu_button(tr("Colour vision"), |ui| {
                     for v in crate::palette_tools::Vision::ALL {
-                        if ui.radio_value(&mut self.vision, v, v.label()).changed() {
-                            self.dirty = true;
+                        if ui.radio(self.vision == v, v.label()).clicked() {
+                            self.set_vision(v);
                         }
                     }
                     ui.weak(tr("Only how it shows here: the art isn't changed"));
@@ -1059,7 +1067,7 @@ impl App {
                         ((2, 1), "Wide (2:1)"),
                         ((1, 2), "Tall (1:2)"),
                     ] {
-                        if ui.radio(self.doc.aids.pixel_ratio == r, label).clicked() {
+                        if ui.radio(self.doc.aids.pixel_ratio == r, tr(label)).clicked() {
                             self.set_pixel_ratio(r);
                             ui.close();
                         }
@@ -1086,8 +1094,7 @@ impl App {
                 .on_hover_text(tr("Repeat the canvas around itself; painting wraps across the edges"));
                 let mut open = self.preview.is_some();
                 if ui.checkbox(&mut open, tr("Preview window")).changed() {
-                    let now = ui.input(|i| i.time);
-                    self.preview = open.then(|| crate::panels::Preview::new(self, now));
+                    self.toggle_preview();
                 }
             });
             ui.menu_button(tr("Scripts"), |ui| self.scripts_menu(ui));
@@ -1103,11 +1110,7 @@ impl App {
         let is_map = self.tileset().is_some();
         let is_group = self.doc.layers[self.layer].group;
         if ui.button(tr("New tilemap layer…")).clicked() {
-            self.dialog = Some(Dialog::Tilemap {
-                convert: false,
-                tile_w: 16,
-                tile_h: 16,
-            });
+            self.open_tilemap(false);
         }
         if ui
             .add_enabled(
@@ -1116,11 +1119,7 @@ impl App {
             )
             .clicked()
         {
-            self.dialog = Some(Dialog::Tilemap {
-                convert: true,
-                tile_w: 16,
-                tile_h: 16,
-            });
+            self.open_tilemap(true);
         }
         if ui
             .add_enabled(is_map, egui::Button::new(tr("Convert to pixel layer")))
@@ -1651,7 +1650,7 @@ impl eframe::App for App {
             crate::platform::set_unsaved(self.first_modified_tab().is_some());
         }
         self.handle_window(&ctx);
-        if self.dialog.is_none() {
+        if self.dialog.is_none() && self.palette.is_none() {
             self.shortcuts(&ctx);
         }
         self.tick_toast(&ctx);
@@ -1671,21 +1670,29 @@ impl eframe::App for App {
         devshot::record(&ctx, self);
         self.apply_look(&ctx);
 
-        egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));
-        egui::Panel::top("tab-bar")
-            .frame(
-                egui::Frame::new()
-                    .fill(ui.visuals().panel_fill)
-                    .inner_margin(egui::Margin {
-                        left: 6,
-                        right: 6,
-                        top: 4,
-                        bottom: 0,
-                    }),
-            )
-            .show(ui, |ui| self.tab_bar(ui));
-        egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
-        if !self.hide_panels {
+        let focus = self.focus;
+        if !focus {
+            egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));
+        }
+        if !focus && !self.settings.quick_bar.is_empty() {
+            egui::Panel::top("quick-bar").show(ui, |ui| self.quick_bar(ui));
+        }
+        if !focus {
+            egui::Panel::top("tab-bar")
+                .frame(
+                    egui::Frame::new()
+                        .fill(ui.visuals().panel_fill)
+                        .inner_margin(egui::Margin {
+                            left: 6,
+                            right: 6,
+                            top: 4,
+                            bottom: 0,
+                        }),
+                )
+                .show(ui, |ui| self.tab_bar(ui));
+            egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
+        }
+        if !self.hide_panels && !focus {
             let layout = self.settings.prefs.layout.clone();
             let timeline = if layout.timeline_top {
                 egui::Panel::top("timeline")
@@ -1725,6 +1732,8 @@ impl eframe::App for App {
         self.collab_window(&ctx);
         self.script_editor_window(&ctx);
         self.show_dialogs(&ctx);
+        self.command_palette(&ctx);
+        self.focus_overlay(&ctx);
     }
 }
 

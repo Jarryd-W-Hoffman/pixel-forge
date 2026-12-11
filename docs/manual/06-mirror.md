@@ -67,7 +67,41 @@ radial_points(p, spokes, kaleidoscope):
 
 Turns other than quarter turns land between pixels and are rounded, so with 6 or 12 spokes a long straight stroke can come out slightly uneven in some copies. Short strokes and dots look best.
 
+## Mirror across a curve
+
+**Curve** reflects across a line you draw yourself, straight or bent: the midrib of a curled leaf, the spine of a creature turning its head, the centre of a bent wing, feather or banner. Draw one side and the other follows the bend.
+
+![A curled leaf on a 48×40 canvas. Only the midrib, one half of the outline and the veins on one side were drawn; the other half of the outline and its veins appeared by themselves, bending with the leaf. A dashed line marks the midrib, which is the mirror's curve. The side panel shows Mirror set to Curve, with Redraw the curve and Clear.](images/curve-mirror.png)
+
+1. Under **Mirror**, choose **Curve**, then click **Draw the curve** (or find "Draw the mirror's curve" in the [command palette](25-commands-and-focus.md)).
+2. Drag along the canvas where the mirror should run. It's smoothed as you let go, shown as a dashed line, and nothing is painted.
+3. Draw on one side. Pencil, eraser, lines and shapes are reflected across the curve.
+
+**Redraw the curve** replaces it and **Clear** removes it. Past its ends, the curve carries straight on.
+
+### How it reflects
+
+Each point is reflected across the curve where the curve is closest to it, that is, across the line that just touches the curve there. On a straight curve that's an ordinary mirror. On a bent one the reflection bends too: what you draw on the inside of a bend comes out longer on the outside, and the other way round, by about (radius + distance) ÷ (radius − distance). So the mirror works best for details close to the curve. Far from a tight bend, shapes stretch a lot.
+
+```text
+the curve: the dragged pixels, corners cut twice (Chaikin), then a point every pixel,
+           each with a normal (across the curve, averaged over its two sides)
+
+reflect(p):
+    find the closest point q on the curve (the end pieces carry on straight)
+    n = the normal at q, blended between its two neighbouring points
+    d = (p − q) · n                 # how far p is from the curve, and which side
+    return p − 2 d n
+```
+
+Pixels need a little more care than points:
+
+- **A stroke's image is a stroke too.** As you drag, a second pencil follows the reflection of the pointer, joining its pixels up and removing L-corners the way [pixel perfect](04-drawing.md#pixel-perfect) does. One-pixel lines stay one pixel wide and clean on both sides.
+- **Shapes and stamps are sampled backwards.** For each pixel painted, the pixels around its reflection whose own reflection lands back on it are painted too. That's nearest-neighbour sampling, as when rotating art, so filled shapes come out with no holes where the reflection stretches, and no doubled pixels where it squeezes.
+
 ## Tips
+
+- **Keep it close.** The curve mirror is at its best for details within a few pixels of a gentle curve. Far from a tight bend, the far side stretches out of shape.
 
 - **Odd widths have a centre column** that mirrors onto itself, which is ideal for a nose or a spine. Even widths have no centre: the mirror line runs between two columns.
 - **Fill isn't mirrored.** Fill each side separately, or fill before drawing the mirrored outline.

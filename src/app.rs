@@ -120,6 +120,15 @@ pub struct App {
     pub text_draft: Option<crate::text_ui::TextDraft>,
     /// Noise for the spray and jumble.
     pub rng: u64,
+    /// Curve mirror: the last pixel painted and its image, to join up
+    /// a stretched reflection.
+    pub curve_prev: Option<(Point, Point)>,
+    /// A brush stroke mirrored across a curve, drawing its image as a
+    /// second stroke (see `mirror_stroke_to`).
+    pub curve_stroke: bool,
+    pub curve_path: Vec<Point>,
+    /// The next drag draws the curve mirror's axis.
+    pub drawing_axis: bool,
     /// Turned and flipped custom brushes for the stroke being drawn.
     pub stamp_cache: crate::dynamics::StampCache,
     /// The tool each tool-strip button shows: its group's last used.
@@ -301,6 +310,10 @@ impl App {
             terrain: None,
             rng: 0x9e37_79b9_7f4a_7c15,
             stamp_cache: Default::default(),
+            curve_prev: None,
+            curve_stroke: false,
+            curve_path: Vec::new(),
+            drawing_axis: false,
             group_tool: crate::tools::GROUPS.map(|g| g[0]),
             stroke_ink: Ink::Simple,
             stroke_other: [0, 0, 0, 0],
@@ -1530,6 +1543,39 @@ impl App {
                 });
                 ui.checkbox(&mut self.opts.kaleidoscope, tr("Kaleidoscope"))
                     .on_hover_text(tr("Reflect in each spoke too, like a snowflake"));
+            }
+            if self.opts.mirror == Mirror::Curve {
+                ui.horizontal(|ui| {
+                    let label = if self.opts.axis.is_some() {
+                        tr("Redraw the curve")
+                    } else {
+                        tr("Draw the curve")
+                    };
+                    if ui
+                        .selectable_label(self.drawing_axis, label)
+                        .on_hover_text(tr(
+                            "Then drag on the canvas: strokes are reflected across that curve",
+                        ))
+                        .clicked()
+                    {
+                        if self.drawing_axis {
+                            self.drawing_axis = false;
+                        } else {
+                            self.draw_axis();
+                        }
+                    }
+                    if ui
+                        .add_enabled(self.opts.axis.is_some(), egui::Button::new(tr("Clear")))
+                        .clicked()
+                    {
+                        self.opts.axis = None;
+                    }
+                });
+                if self.drawing_axis {
+                    ui.weak(tr("Drag along the canvas to draw the mirror's curve"));
+                } else if self.opts.axis.is_none() {
+                    ui.weak(tr("No curve yet: strokes aren't mirrored"));
+                }
             }
         }
     }

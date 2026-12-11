@@ -87,6 +87,7 @@
 ### 🦋 Symmetry
 
 - **Mirror drawing** on the X axis, the Y axis or both. Dashed guides show the mirror lines, and the pencil, eraser and shapes all follow them.
+- **Mirror across a curve:** draw the mirror line yourself, straight or bent, and strokes and shapes are reflected across it, following the bend: curled leaves, bent wings, a creature turning its head.
 - **Radial symmetry:** 2 to 16 copies round the centre, and **Kaleidoscope** reflects each one too, for snowflakes, mandalas and round emblems.
 
 <p align="center">
@@ -496,8 +497,9 @@ Pixel Forge is built in milestones, each a pull request:
 | M31 | Live collaboration: host or join a session on the local network with a code; strokes, layers and pointers shared live | ✅ Done |
 | M32 | Collaboration follow, chat and presence; deeper onion skin, timing curves, loop selected frames; palette from image, colour-vision preview, palette check | ✅ Done |
 | v1.1 | Release: text, dither, symmetry and isometric aids, live collaboration, timing curves and palette tools; version 1.1.0 | ✅ Done |
-| M33 | Usability: a command palette for every command, a quick bar of pinned commands, and full-screen focus mode | 🚧 In progress |
-| M34 | Brush dynamics: spacing, scatter, size and colour jitter, random flips, and custom brushes that turn with the stroke; presets for dotted lines, foliage, stars and chains | 🚧 In progress |
+| M33 | Usability: a command palette for every command, a quick bar of pinned commands, and full-screen focus mode | ✅ Done |
+| M34 | Brush dynamics: spacing, scatter, size and colour jitter, random flips, and custom brushes that turn with the stroke; presets for dotted lines, foliage, stars and chains | ✅ Done |
+| M35 | Mirror across a curve you draw: strokes reflected as strokes of their own, shapes sampled backwards so they have no holes | 🚧 In progress |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

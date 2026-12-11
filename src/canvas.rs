@@ -423,7 +423,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     crate::collab_ui::draw_cursors(app, &painter, canvas);
 
     // mirror axes
-    if app.opts.mirror != Mirror::Off && app.tool.uses_brush() {
+    if app.opts.mirror != Mirror::Off && (app.tool.uses_brush() || app.drawing_axis) {
         let guide = Stroke::new(1.0, Color32::from_rgb(80, 200, 230));
         let c = canvas.center();
         if matches!(app.opts.mirror, Mirror::X | Mirror::Both) {
@@ -447,6 +447,25 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 6.0,
                 4.0,
             ));
+        }
+        if app.opts.mirror == Mirror::Curve {
+            // the axis, or the one being dragged out
+            let to_screen = |(x, y): (f32, f32)| canvas.min + egui::vec2(x, y) * cell;
+            let line: Vec<Pos2> = match &app.gesture {
+                Some(crate::edit::Gesture::Axis { pts }) => pts
+                    .iter()
+                    .map(|p| to_screen((p.0 as f32 + 0.5, p.1 as f32 + 0.5)))
+                    .collect(),
+                _ => app
+                    .opts
+                    .axis
+                    .as_ref()
+                    .map(|a| a.pts.iter().map(|&p| to_screen(p)).collect())
+                    .unwrap_or_default(),
+            };
+            if line.len() > 1 {
+                painter.extend(egui::Shape::dashed_line(&line, guide, 6.0, 4.0));
+            }
         }
         if app.opts.mirror == Mirror::Radial {
             // a spoke for each copy, out to the canvas edge

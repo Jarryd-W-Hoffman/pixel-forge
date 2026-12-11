@@ -1536,7 +1536,11 @@ impl App {
 
     fn status_bar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            match self.hover_px {
+            // a recording's pointer isn't a real one: keep the status bar still
+            match self
+                .hover_px
+                .filter(|_| crate::devshot::pointer().is_none())
+            {
                 Some((x, y)) => {
                     ui.monospace(format!("{x:>4}, {y:<4}"));
                     let i = (y as u32 * self.doc.width + x as u32) as usize;

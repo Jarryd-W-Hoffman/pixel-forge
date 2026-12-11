@@ -116,6 +116,10 @@ The side panel shows a picture of it; **Back to a shape brush** forgets it. Cust
 
 Normally the pencil and eraser stamp their brush at every pixel along a stroke, which makes a solid line. The **Stroke** section under the brush options changes how the stamps are laid down: spaced out, scattered, varied in size and colour, or turned to follow the stroke. With it you can paint dotted lines, foliage, star fields, chains and ropes in one stroke each.
 
+![The night garden being painted, one stroke per preset, with the brush outline following each stroke: Stars scatters stars of three sizes across the sky, Foliage zigzags over three bushes leaving clumps of leaves in five greens, Dotted lays a path across the grass, and Along the stroke hangs a chain of links along a curve. The side panel switches preset for each stroke.](images/brush-dynamics.gif)
+
+The finished picture, and the settings for the Foliage preset:
+
 ![A 64×40 night garden, each part one or two strokes: stars of three sizes and four colours scattered across the sky (Stars), clumps of leaves in five greens (Foliage), a chain of brown links sagging along a curve (Along the stroke, with a custom brush), and a dotted path across the grass (Dotted). The side panel shows the Stroke section with the Foliage preset: spacing 3 px, scatter 4 px, size jitter 70%, colour jitter on the next colours of the ramp.](images/brush-dynamics.png)
 
 | Setting | What it does |

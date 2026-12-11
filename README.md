@@ -53,7 +53,7 @@
 - **Brush dynamics:** space stamps out, scatter them, vary their size and colour along a palette ramp, flip them at random, or turn a custom brush to follow the stroke. Presets for dotted lines, scatter, foliage, stars and chains along a path.
 
 <p align="center">
-    <img src="docs/manual/images/brush-dynamics.png" alt="A night garden painted with brush dynamics: scattered stars in several sizes and colours, foliage clumps in five greens, a chain of links along a curve and a dotted path." width="700">
+    <img src="docs/manual/images/brush-dynamics.gif" alt="A night garden painted stroke by stroke with brush dynamics: scattered stars in several sizes and colours, foliage clumps in five greens, a dotted path and a chain of links along a curve, with the side panel switching preset for each stroke." width="700">
 </p>
 
 - **Inks:** Simple, Blend, Lock alpha (paint only inside the art) and Behind (paint only behind it), for the pencil, shapes and fill.

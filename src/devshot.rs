@@ -21,7 +21,13 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Scenes that are also recorded as animated GIFs (`PF_RECORD`).
-pub const RECORDINGS: [&str; 4] = ["animation", "tween", "preview", "collaborate"];
+pub const RECORDINGS: [&str; 5] = [
+    "animation",
+    "tween",
+    "preview",
+    "collaborate",
+    "brush-dynamics",
+];
 
 /// Every documentation scene, in the order the script renders them.
 pub const SCENES: [&str; 82] = [
@@ -378,17 +384,106 @@ fn sliced(app: &mut App) {
     app.slice = Some(0);
 }
 
-/// A night garden drawn with brush dynamics: stars scattered across the
-/// sky, foliage bushes, a dotted path and a chain hung along a curve.
-fn night_garden(app: &mut App) {
-    use crate::dynamics::Dynamics;
-    let preset = |name: &str| {
-        Dynamics::presets()
-            .into_iter()
-            .find(|(n, _)| *n == name)
-            .unwrap()
-            .1
-    };
+/// One stroke of the night garden: the preset and brush it's drawn with,
+/// and the path.
+struct GardenStroke {
+    preset: &'static str,
+    colour: u32,
+    brush: u32,
+    /// The palette range used as the ramp.
+    ramp: (usize, usize),
+    /// Drawn with the chain-link custom brush.
+    chain: bool,
+    path: Vec<raster::Point>,
+}
+
+/// Every pixel along a path of corner points.
+fn along(corners: &[raster::Point]) -> Vec<raster::Point> {
+    let mut out = vec![corners[0]];
+    for w in corners.windows(2) {
+        out.extend(raster::line(w[0], w[1]).into_iter().skip(1));
+    }
+    out
+}
+
+/// The night garden's strokes, in the order they're painted.
+fn garden_strokes() -> Vec<GardenStroke> {
+    let mut v = vec![GardenStroke {
+        preset: "Stars",
+        colour: 0xd8c070,
+        brush: 3,
+        ramp: (2, 5),
+        chain: false,
+        path: along(&[(4, 4), (60, 6), (8, 12), (58, 13)]),
+    }];
+    for (x0, x1, top) in [(2, 22, 23), (38, 61, 22), (25, 33, 27)] {
+        // zigzag over each bush, top to bottom
+        let mut pts = Vec::new();
+        for (k, y) in (top..=30).step_by(2).enumerate() {
+            let (a, b) = if k % 2 == 0 { (x0, x1) } else { (x1, x0) };
+            pts.push((a, y));
+            pts.push((b, y));
+        }
+        v.push(GardenStroke {
+            preset: "Foliage",
+            colour: 0x3f7f3a,
+            brush: 4,
+            ramp: (6, 10),
+            chain: false,
+            path: along(&pts),
+        });
+    }
+    v.push(GardenStroke {
+        preset: "Dotted",
+        colour: 0xc8b8a0,
+        brush: 1,
+        ramp: (6, 10),
+        chain: false,
+        path: along(&[(2, 36), (30, 34), (62, 37)]),
+    });
+    let curve: Vec<raster::Point> = (0..=48)
+        .map(|k| {
+            let t = (k as f32 / 48.0) * std::f32::consts::PI;
+            (8 + k, 15 + (t.sin() * 6.0) as i32)
+        })
+        .collect();
+    v.push(GardenStroke {
+        preset: "Along the stroke",
+        colour: 0xa07850,
+        brush: 1,
+        ramp: (6, 10),
+        chain: true,
+        path: along(&curve),
+    });
+    v
+}
+
+/// Pick a stroke's brush, preset and colours, as you would in the panel.
+fn garden_brush(app: &mut App, s: &GardenStroke) {
+    app.opts.dynamics = crate::dynamics::Dynamics::presets()
+        .into_iter()
+        .find(|(n, _)| *n == s.preset)
+        .unwrap()
+        .1;
+    app.palette_range = Some(s.ramp);
+    app.opts.brush = s.brush;
+    app.opts.brush_shape = crate::tools::BrushShape::Circle;
+    app.opts.custom_brush = s.chain.then(|| {
+        let link = [0xa07850u32, 0xc8b8a0, 0xa07850, 0x6b4a2e, 0, 0x6b4a2e];
+        crate::tools::CustomBrush {
+            w: 3,
+            h: 2,
+            pixels: link
+                .iter()
+                .map(|&c| if c == 0 { [0, 0, 0, 0] } else { rgb(c) })
+                .collect(),
+        }
+    });
+    use_tool(app, Tool::Pencil, rgb(s.colour));
+}
+
+/// The night garden's sky, grass and palette, before any stroke.
+fn garden_ground(app: &mut App) {
     app.doc.palette = [
         0x141a33, 0x1f2a4d, // sky
         0x8a7a4a, 0xd8c070, 0xfff0b0, 0xffffff, // stars, dim to bright
@@ -399,75 +494,101 @@ fn night_garden(app: &mut App) {
     .map(rgb)
     .collect();
     app.rng = 7;
-    use_tool(app, Tool::Rect, rgb(0x141a33));
     app.opts.shape_filled = true;
-    gesture(app, &[(0, 0), (63, 39)]);
-    use_tool(app, Tool::Rect, rgb(0x1f2a4d));
-    gesture(app, &[(0, 16), (63, 39)]);
-    use_tool(app, Tool::Rect, rgb(0x1d3b24));
-    gesture(app, &[(0, 30), (63, 39)]);
-    app.opts.shape_filled = false;
-    // stars: a 3px circle brush, any colour on the star ramp
-    app.palette_range = Some((2, 5));
-    use_tool(app, Tool::Pencil, rgb(0xd8c070));
-    app.opts.brush = 3;
-    app.opts.brush_shape = crate::tools::BrushShape::Circle;
-    app.opts.dynamics = preset("Stars");
-    gesture(app, &[(4, 4), (60, 6), (8, 12), (58, 13)]);
-    // bushes: foliage, next colours on the leaf ramp
-    app.palette_range = Some((6, 10));
-    use_tool(app, Tool::Pencil, rgb(0x3f7f3a));
-    app.opts.brush = 4;
-    app.opts.dynamics = preset("Foliage");
-    for (x0, x1, top) in [(2, 22, 23), (38, 61, 22), (25, 33, 27)] {
-        // zigzag over the bush, top to bottom
-        let mut pts = Vec::new();
-        for (k, y) in (top..=30).step_by(2).enumerate() {
-            let (a, b) = if k % 2 == 0 { (x0, x1) } else { (x1, x0) };
-            pts.push((a, y));
-            pts.push((b, y));
-        }
-        gesture(app, &pts);
+    for (c, a, b) in [
+        (0x141a33, (0, 0), (63, 39)),
+        (0x1f2a4d, (0, 16), (63, 39)),
+        (0x1d3b24, (0, 30), (63, 39)),
+    ] {
+        use_tool(app, Tool::Rect, rgb(c));
+        gesture(app, &[a, b]);
     }
-    // a dotted path across the grass
-    use_tool(app, Tool::Pencil, rgb(0xc8b8a0));
-    app.opts.brush = 1;
-    app.opts.dynamics = preset("Dotted");
-    gesture(app, &[(2, 36), (30, 34), (62, 37)]);
-    // a chain along a curve: a 3×2 link, end to end, turning as it goes
-    let link = [
-        0xa07850u32,
-        0xc8b8a0,
-        0xa07850,
-        0x6b4a2e,
-        0x00000000,
-        0x6b4a2e,
-    ];
-    app.opts.custom_brush = Some(crate::tools::CustomBrush {
-        w: 3,
-        h: 2,
-        pixels: link
-            .iter()
-            .map(|&c| if c == 0 { [0, 0, 0, 0] } else { rgb(c) })
-            .collect(),
-    });
-    app.opts.dynamics = preset("Along the stroke");
-    use_tool(app, Tool::Pencil, rgb(0xa07850));
-    let curve: Vec<raster::Point> = (0..=48)
-        .map(|k| {
-            let x = 8 + k;
-            let t = (k as f32 / 48.0) * std::f32::consts::PI;
-            (x, 15 + (t.sin() * 6.0) as i32)
-        })
-        .collect();
-    gesture(app, &curve);
-    // the panel shows the foliage brush, ready to paint
-    app.opts.custom_brush = None;
-    app.opts.brush = 4;
-    app.palette_range = Some((6, 10));
-    app.primary = rgb(0x3f7f3a);
-    app.opts.dynamics = preset("Foliage");
+    app.opts.shape_filled = false;
     app.name = "night garden".into();
+}
+
+/// A night garden drawn with brush dynamics: stars scattered across the
+/// sky, foliage bushes, a dotted path and a chain hung along a curve. When
+/// recording, only the ground: the strokes are painted as it plays.
+fn night_garden(app: &mut App) {
+    garden_ground(app);
+    if std::env::var_os("PF_RECORD").is_some() {
+        garden_brush(app, &garden_strokes()[0]);
+        return;
+    }
+    let strokes = garden_strokes();
+    for s in &strokes {
+        garden_brush(app, s);
+        gesture(app, &s.path);
+    }
+    // the panel shows the foliage brush, ready to paint
+    garden_brush(app, &strokes[1]);
+}
+
+/// The recording, a picture at a time: (stroke, how far along it, how
+/// long the picture shows). A stroke's pictures move a few pixels each;
+/// its last one is held a moment.
+fn garden_frames() -> Vec<(usize, usize, u32)> {
+    const STEP: usize = 4;
+    let strokes = garden_strokes();
+    let mut out = Vec::new();
+    for (i, s) in strokes.iter().enumerate() {
+        let n = s.path.len();
+        let mut at = 0;
+        loop {
+            let last = at + 1 >= n;
+            let hold = match (last, i + 1 == strokes.len()) {
+                (true, true) => 3000,
+                (true, false) => 500,
+                _ => 50,
+            };
+            out.push((i, at, hold));
+            if last {
+                break;
+            }
+            at = (at + STEP).min(n - 1);
+        }
+    }
+    out
+}
+
+thread_local! {
+    /// The stroke being painted, kept here between pictures: with no
+    /// button really held, the canvas would end it.
+    static STROKE: std::cell::RefCell<Option<crate::edit::Gesture>> = const { std::cell::RefCell::new(None) };
+    /// Where the recording shows the pointer, as there's no real one.
+    static POINTER: std::cell::Cell<Option<raster::Point>> = const { std::cell::Cell::new(None) };
+}
+
+/// The pointer a recording has placed on the canvas, if any.
+pub fn pointer() -> Option<raster::Point> {
+    POINTER.with(|p| p.get())
+}
+
+/// Paint the night garden up to picture `k` of the recording.
+fn garden_step(app: &mut App, k: usize) {
+    let frames = garden_frames();
+    let strokes = garden_strokes();
+    let (i, at, _) = frames[k];
+    let s = &strokes[i];
+    let m = egui::Modifiers::NONE;
+    let from = if k > 0 && frames[k - 1].0 == i {
+        app.gesture = STROKE.with_borrow_mut(|g| g.take());
+        frames[k - 1].1 + 1
+    } else {
+        garden_brush(app, s);
+        app.press(s.path[0], false, m);
+        1
+    };
+    for &p in &s.path[from..=at] {
+        app.drag(p, m);
+    }
+    POINTER.with(|c| c.set(Some(s.path[at])));
+    if at + 1 == s.path.len() {
+        app.release();
+    } else {
+        STROKE.with_borrow_mut(|g| *g = app.gesture.take());
+    }
 }
 
 /// An apple tree: red apples among green leaves, the classic pair that
@@ -1688,6 +1809,13 @@ pub fn tick(ctx: &egui::Context, frame_no: &mut u32) {
 
 /// The frames a recording steps through, and how long each shows (ms).
 fn recording_steps(name: &str, app: &App) -> Vec<(usize, u32)> {
+    if name == "brush-dynamics" {
+        return garden_frames()
+            .into_iter()
+            .enumerate()
+            .map(|(k, (_, _, ms))| (k, ms))
+            .collect();
+    }
     if name == "collaborate" {
         let n = collab_frames().len();
         return (0..n)
@@ -1927,6 +2055,7 @@ pub fn record(ctx: &egui::Context, app: &mut App) {
         let (frame, _) = rec.steps[rec.next];
         match &mut app.preview {
             _ if name == "collaborate" => collab_step(app, frame),
+            _ if name == "brush-dynamics" => garden_step(app, frame),
             Some(p) if name == "preview" => {
                 // shown playing, but each step is held until it's saved
                 p.playback.playing = true;

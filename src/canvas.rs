@@ -225,7 +225,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     };
     // where the pointer really is (tiled copies included), and the canvas
     // pixel that means
-    let raw_hover = hover.map(to_px);
+    let raw_hover = crate::devshot::pointer().or(hover.map(to_px));
     app.hover_px = raw_hover
         .map(|p| app.tiled.wrap(p, w, h))
         .filter(|p| app.doc.in_bounds(p.0, p.1));

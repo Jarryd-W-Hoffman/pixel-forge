@@ -29,6 +29,8 @@ var _shake := 0.0
 var _since_fall := 9.0  # a splash touches several water tiles: count it once
 var _demo_t := 0.0
 var _demo_shot := 0.0
+var _demo_foe: Node2D = null
+var _demo_hold := 0.0  # how long it has stood fighting this one
 
 
 func _ready() -> void:
@@ -297,12 +299,45 @@ func _clear() -> void:
 		get_tree().create_timer(2.0).timeout.connect(Game.next_level)
 
 
-## GLOAMWICK_DEMO=1: plays itself (for recording the README's clip).
+## GLOAMWICK_DEMO=1: plays itself (for recording the README's clip). It runs
+## right, jumps gaps and walls, and stops to fight what's in its way: an arrow
+## while something is in line further off, the sword once it's close.
 func _autopilot(delta: float) -> void:
 	_demo_t += delta
-	var go_right := _demo_t > 0.6
+	var foe: Node2D = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e._dead:
+			continue
+		var d: Vector2 = e.global_position - player.global_position
+		# only what it can hit: level with it (the bow) or within the sword's reach
+		var in_line := d.x > 0.0 and d.x < 110.0 and absf(d.y) < 9.0
+		var in_reach := d.x > -4.0 and d.x < 26.0 and absf(d.y) < 18.0
+		if (in_line or in_reach) and (foe == null or d.x < foe.global_position.x - player.global_position.x):
+			foe = e
+	if foe != _demo_foe:
+		_demo_foe = foe
+		_demo_hold = 0.0
+	var fighting := foe != null and player.is_on_floor() and _demo_hold < 2.5
+	if fighting:
+		_demo_hold += delta
+		var d: Vector2 = foe.global_position - player.global_position
+		if d.x < 26.0 and absf(d.y) < 18.0:
+			player.attack()
+		elif absf(d.y) < 9.0 and Game.arrows > 0 and _demo_t - _demo_shot > 0.7:
+			_demo_shot = _demo_t
+			player.shoot()
+	var go_right := _demo_t > 0.6 and not fighting
 	if go_right and not Input.is_action_pressed("right"):
 		Input.action_press("right")
+	elif not go_right and Input.is_action_pressed("right"):
+		Input.action_release("right")
+	if fighting:
+		if Input.is_action_pressed("jump"):
+			Input.action_release("jump")
+		return
+	# swing at anything met on the move
+	if foe != null and foe.global_position.x - player.global_position.x < 24.0:
+		player.attack()
 	var ahead := player.global_position + Vector2(18, 0)
 	var cell := Vector2i(ahead / 16.0)
 	var under := Vector2i((player.global_position + Vector2(14, 14)) / 16.0)
@@ -312,18 +347,7 @@ func _autopilot(delta: float) -> void:
 		var below := row[clampi(under.x, 0, row.length() - 1)] if under.x < row.length() else "."
 		var front: String = rows[clampi(cell.y, 0, rows.size() - 1)]
 		var block := front[clampi(cell.x, 0, front.length() - 1)] if cell.x < front.length() else "."
-		wants_jump = below in [".", "~", "w"] or block in ["g", "L", "R", "c", "#", "m", "s", "[", "^"] \
-			or int(_demo_t * 10) % 37 == 0
-	# fight: cut what's close in front, shoot what's further along
-	for e in get_tree().get_nodes_in_group("enemies"):
-		if e._dead:
-			continue
-		var d: Vector2 = e.global_position - player.global_position
-		if d.x > 0.0 and d.x < 26.0 and absf(d.y) < 16.0:
-			player.attack()
-		elif d.x > 40.0 and d.x < 120.0 and absf(d.y) < 10.0 and Game.arrows > 0 and _demo_t - _demo_shot > 0.8:
-			_demo_shot = _demo_t
-			player.shoot()
+		wants_jump = below in [".", "~", "w"] or block in ["g", "L", "R", "c", "#", "m", "s", "[", "^"]
 	if wants_jump and not Input.is_action_pressed("jump"):
 		Input.action_press("jump")
 	elif not wants_jump and Input.is_action_pressed("jump") and player.velocity.y > 40.0:

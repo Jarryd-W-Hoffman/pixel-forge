@@ -4,6 +4,8 @@
 
 ![Gloamwick being played: the hero runs and jumps across Mossy Steps, cuts down slimes, shoots a bat, collects coins, a gem and arrows, lights a lantern post and opens the chest](docs/gameplay.gif)
 
+![Lantern Caves: the hero cuts two slimes with one swing, shoots arrows along the stone ledges, refills the quiver from bundles and reaches the chest](docs/gameplay-caves.gif)
+
 ## Play it
 
 1. Install [Godot 4.4 or later](https://godotengine.org/download) (the standard build; C# isn't needed).

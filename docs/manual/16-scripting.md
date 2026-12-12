@@ -365,6 +365,8 @@ run(script):
 
 The [Ember Hollow example](../../examples/ember-hollow) is built this way: one `kit.rhai` with the palette and the UI pieces, and a script per sprite or screen.
 
+Inside your own functions, `sprite` isn't there (pass it in, or write the function with `this` and call it as `sprite.name(…)`), but `CLEAR`, `params` and `event` are.
+
 ## Colours
 
 A colour is a number, `0xRRGGBBAA`: `0xff0000ff` is opaque red, and `CLEAR` (0) is fully transparent.

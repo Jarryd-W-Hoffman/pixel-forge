@@ -1,6 +1,6 @@
 // size 16 16
 import "kit";
-// The hero: a hooded adventurer with a red scarf. Tags: idle, run, jump, hurt.
+// The hero: a hooded adventurer with a red scarf. Tags: idle, run, jump, fall, hurt.
 let c = C();
 sprite.palette = kit_palette();
 sprite.rename_layer(0, "Hero");
@@ -88,9 +88,35 @@ let jump = [
     "..oo......ooo...",
 ];
 
+let fall = [
+    ".soRrrgggggos...",
+    ".oo.oggggggoo...",
+    "....oGnyynGo....",
+    "....ogggggggo...",
+    "....oGGo.oGGo...",
+    "...oddo...oddo..",
+    "...ooo....ooo...",
+];
+// knocked back: arms flung out, eyes shut, mouth open
+let hurt_body = [
+    "..oRrrgggggo....",
+    "osoRogggggggoso.",
+    ".o.ooGnyynGo.o..",
+    "....ogggggggo...",
+    "...oGGo..oGGo...",
+    "..oddo....oddo..",
+    "..ooo......ooo..",
+];
+let hurt_head = heads.map(|r| r);
+hurt_head[6] = "...obBsssSsSo...";
+hurt_head[7] = "...oBBssosSo....";
+
 fn hero_frame(head, body, dy, keys) {
-    this.art(head, 0, dy, keys, false);
-    this.art(body, 0, 9 + dy, keys, false);
+    this.hero_at(head, body, 0, dy, keys);
+}
+fn hero_at(head, body, dx, dy, keys) {
+    this.art(head, dx, dy, keys, false);
+    this.art(body, dx, 9 + dy, keys, false);
 }
 
 // idle: 2 frames, a breath
@@ -120,12 +146,23 @@ sprite.frame = f;
 sprite.hero_frame(heads, jump, 0, keys);
 sprite.add_tag("jump", f, f);
 
-// hurt: the idle pose flashed white
+// fall
 let f = sprite.add_frame();
 sprite.frame = f;
-let flash = #{};
-for k in keys.keys() { flash[k] = c.white; }
-flash["o"] = c.red;
-sprite.hero_frame(heads, body_idle, 0, flash);
-sprite.set_duration(f, 120);
-sprite.add_tag("hurt", f, f);
+sprite.hero_frame(heads, fall, 0, keys);
+sprite.add_tag("fall", f, f);
+
+// hurt: knocked back a pixel, then the same pose flashed light
+let flash = #{
+    "o": c.wine, "b": c.ice, "B": c.sky, "s": c.white, "S": c.skin, "e": c.wine,
+    "r": c.pink, "R": c.red, "g": c.lime, "G": c.leaf, "n": c.tan, "d": c.brown,
+    "y": c.cream, "w": c.white,
+};
+let first = sprite.frames;
+for look in [keys, flash] {
+    let f = sprite.add_frame();
+    sprite.frame = f;
+    sprite.hero_at(hurt_head, hurt_body, -1, 0, look);
+    sprite.set_duration(f, 80);
+}
+sprite.add_tag("hurt", first, first + 1);

@@ -308,14 +308,18 @@
 
 [**Ember Hollow**](examples/ember-hollow) is a small, matching set of platformer art made entirely with Pixel Forge's scripting:
 - an animated hero, a slime, a bat and a coin;
-- a 16-tile tileset and item icons;
+- a 24-tile tileset and item icons;
 - a UI kit of panels, buttons, checkboxes, sliders, a dialogue box and bars;
 - title, pause, options, game-over and HUD screens.
 
 It comes as `.pxf` projects to open and edit, game-ready exports (sheets with JSON, sliced UI, GIF previews), and the scripts that drew it all, sharing one `kit.rhai`.
 
 <p align="center">
-    <img src="examples/ember-hollow/export/screens/title@3x.png" alt="Ember Hollow's title screen: a hooded hero by a campfire under a dusk sky, the logo, and a wooden menu panel with New Game highlighted." width="700">
+    <img src="examples/ember-hollow/export/screens/title.gif" alt="Ember Hollow's title screen, animated: a hooded hero by a flickering campfire under a twinkling dusk sky, the logo, and a wooden menu panel with New Game highlighted." width="640">
+</p>
+
+<p align="center">
+    <img src="examples/ember-hollow/export/screens/hud@3x.png" alt="An Ember Hollow level built from the kit's tiles: grassy ledges over water, a lantern post, a slime, a bat, a coin arc and the HUD with hearts, lantern oil and counters." width="640">
 </p>
 
 | Hero | Slime | Bat | Coin |
@@ -539,7 +543,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M39 | Ramps: shading along every ramp found in the palette, and hue-shift shading for art already drawn | ✅ Done |
 | M40 | Speed on big canvases: redraw only what a structural step or frame change altered, blend each layer only inside its bounds, shared blank cels, parallel texture conversion, rigged parts posed at their own size | ✅ Done |
 | v1.2 | Release: command palette and quick bar, brush dynamics, curve mirror, animation helpers, sound for lip sync, rigging, palette ramps and hue-shift shading, faster big canvases; version 1.2.0 | ✅ Done |
-| M41 | Scripting fixes from making a real asset kit: `import` other scripts from the script's folder (and Rhai's own file access closed off), text in the built-in fonts, blending, `--new WxH` from the command line, deeper nesting; the Ember Hollow example kit | 🚧 In progress |
+| M41 | Scripting fixes from making a real asset kit: `import` other scripts from the script's folder (and Rhai's own file access closed off), text in the built-in fonts, blending, `--new WxH` from the command line, deeper nesting; the Ember Hollow example kit | ✅ Done |
+| M42 | Ember Hollow polish: dithered skies and solid lettering, an animated title, a level built from the tileset, more tiles, hero fall and hurt frames, the lantern theme; `CLEAR`, `params` and `event` inside script functions | 🚧 In progress |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

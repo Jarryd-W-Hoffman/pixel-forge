@@ -1,0 +1,34 @@
+; Gloamwick, a small platformer made with Pixel Forge's example art.
+; Open this folder in Godot 4.4 or later and press Play.
+
+config_version=5
+
+[application]
+
+config/name="Gloamwick"
+config/description="A tale of the last lantern: keep your light burning through two levels."
+run/main_scene="res://game/title.tscn"
+config/features=PackedStringArray("4.4", "GL Compatibility")
+config/icon="res://export/ui/items-lantern.png"
+
+[autoload]
+
+Game="*res://game/game.gd"
+
+[display]
+
+window/size/viewport_width=320
+window/size/viewport_height=180
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="viewport"
+window/stretch/scale_mode="integer"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=0
+2d/snap/snap_2d_transforms_to_pixel=true
+2d/snap/snap_2d_vertices_to_pixel=true
+environment/defaults/default_clear_color=Color(0.059, 0.043, 0.086, 1)

@@ -213,6 +213,16 @@ It uses **Aseprite's JSON format** (the "array" layout), so the importers and pl
 }
 ```
 
+Reading it yourself takes only a few lines. This is how the [Gloamwick](../../examples/gloamwick) game turns each tag into a Godot animation (`game/sheet.gd`):
+
+```text
+for each tag in meta.frameTags:
+    add an animation named tag.name
+    for i from tag.from to tag.to:
+        add frames[i].frame (x, y, w, h) of the sheet, shown for frames[i].duration ms
+```
+
+
 - `frame` is where the frame sits in the PNG, in pixels, after scaling (just the trimmed part, when trimmed).
 - `trimmed`, `spriteSourceSize` and `sourceSize` say where a trimmed frame goes in the full frame.
 - `duration` is in milliseconds.

@@ -304,27 +304,34 @@
 - **Sprite sheets** in a grid or packed tightly, trimmed, padded and extruded, with **JSON in Aseprite's format**, so existing importers for Godot, Unity, GameMaker and Phaser read the frames, durations, tags and slices.
 - **Slices:** named regions with 9-slice centres for stretchy UI and pivots for placing sprites, in the JSON and exported as their own PNGs.
 
-## Example: a game asset kit
+## Example: a game made with Pixel Forge
 
-[**Ember Hollow**](examples/ember-hollow) is a small, matching set of platformer art made entirely with Pixel Forge's scripting:
-- an animated hero, a slime, a bat and a coin;
-- a 24-tile tileset and item icons;
-- a UI kit of panels, buttons, checkboxes, sliders, a dialogue box and bars;
-- title, pause, options, game-over and HUD screens.
-
-It comes as `.pxf` projects to open and edit, game-ready exports (sheets with JSON, sliced UI, GIF previews), and the scripts that drew it all, sharing one `kit.rhai`.
+[**Gloamwick**](examples/gloamwick) is a short, complete Godot 4 platformer whose art was all made with Pixel Forge's scripting. Your lantern is your only light, and its oil is running out. Fight your way through with a sword and a bow, but mind your arrows. It has two levels, a title screen, options, pause, game over and an ending. Open `examples/gloamwick/project.godot` in Godot 4.4+ and press Play.
 
 <p align="center">
-    <img src="examples/ember-hollow/export/screens/title.gif" alt="Ember Hollow's title screen, animated: a hooded hero by a flickering campfire under a twinkling dusk sky, the logo, and a wooden menu panel with New Game highlighted." width="640">
+    <img src="examples/gloamwick/docs/gameplay.gif" alt="Gloamwick being played: the hooded hero runs and jumps across grassy ledges over water at dusk, cuts down slimes, shoots a bat, collects coins, a gem and arrows, lights a lantern post and opens the chest at the end of the level." width="640">
+</p>
+
+The game loads Pixel Forge's exports directly: sprite sheets with Aseprite-format JSON become animations, the tileset becomes a Godot `TileSet`, the UI kit becomes a theme, and an exported bitmap font labels the menus. The art also stands alone as an asset kit you can use in your own games:
+- an animated hero (with sword and bow attacks), a slime, a bat, a coin, a campfire, a sword slash and an arrow;
+- a 24-tile tileset and item icons;
+- a UI kit of panels, buttons, checkboxes, sliders, a dialogue box and bars;
+- parallax backgrounds, a logo, banners and a bitmap font;
+- title, pause, options, game-over and HUD mock-up screens.
+
+It comes as `.pxf` projects to open and edit, game-ready exports, and the scripts that drew it all, sharing one `kit.rhai`.
+
+<p align="center">
+    <img src="examples/gloamwick/export/screens/title.gif" alt="Gloamwick's title mock-up, animated: a hooded hero by a flickering campfire under a twinkling dusk sky, the logo, and a wooden menu panel with New Game highlighted." width="640">
 </p>
 
 <p align="center">
-    <img src="examples/ember-hollow/export/screens/hud@3x.png" alt="An Ember Hollow level built from the kit's tiles: grassy ledges over water, a lantern post, a slime, a bat, a coin arc and the HUD with hearts, lantern oil and counters." width="640">
+    <img src="examples/gloamwick/export/screens/hud@3x.png" alt="A Gloamwick level built from the kit's tiles: grassy ledges over water, a lantern post, a slime, a bat, a coin arc and the HUD with hearts, lantern oil and counters." width="640">
 </p>
 
 | Hero | Slime | Bat | Coin |
 | --- | --- | --- | --- |
-| ![The hero running](examples/ember-hollow/export/previews/hero-run.gif) | ![The slime bouncing](examples/ember-hollow/export/previews/slime-idle.gif) | ![The bat flapping](examples/ember-hollow/export/previews/bat-fly.gif) | ![The coin spinning](examples/ember-hollow/export/previews/coin-spin.gif) |
+| ![The hero running](examples/gloamwick/export/previews/hero-run.gif) | ![The slime bouncing](examples/gloamwick/export/previews/slime-idle.gif) | ![The bat flapping](examples/gloamwick/export/previews/bat-fly.gif) | ![The coin spinning](examples/gloamwick/export/previews/coin-spin.gif) |
 
 ## User manual
 
@@ -543,8 +550,9 @@ Pixel Forge is built in milestones, each a pull request:
 | M39 | Ramps: shading along every ramp found in the palette, and hue-shift shading for art already drawn | ✅ Done |
 | M40 | Speed on big canvases: redraw only what a structural step or frame change altered, blend each layer only inside its bounds, shared blank cels, parallel texture conversion, rigged parts posed at their own size | ✅ Done |
 | v1.2 | Release: command palette and quick bar, brush dynamics, curve mirror, animation helpers, sound for lip sync, rigging, palette ramps and hue-shift shading, faster big canvases; version 1.2.0 | ✅ Done |
-| M41 | Scripting fixes from making a real asset kit: `import` other scripts from the script's folder (and Rhai's own file access closed off), text in the built-in fonts, blending, `--new WxH` from the command line, deeper nesting; the Ember Hollow example kit | ✅ Done |
-| M42 | Ember Hollow polish: dithered skies and solid lettering, an animated title, a level built from the tileset, more tiles, hero fall and hurt frames, the lantern theme; `CLEAR`, `params` and `event` inside script functions | 🚧 In progress |
+| M41 | Scripting fixes from making a real asset kit: `import` other scripts from the script's folder (and Rhai's own file access closed off), text in the built-in fonts, blending, `--new WxH` from the command line, deeper nesting; the Gloamwick example kit | ✅ Done |
+| M42 | Gloamwick polish: dithered skies and solid lettering, an animated title, a level built from the tileset, more tiles, hero fall and hurt frames, the lantern theme; `CLEAR`, `params` and `event` inside script functions | ✅ Done |
+| M43 | Gloamwick becomes a playable Godot 4 game: two levels, sword and bow combat with ammo, menus, options, saving, sounds made in code, a headless self-test; game art (attack frames, slash, arrows, parallax layers, logo, banners, bitmap font) | 🚧 In progress |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

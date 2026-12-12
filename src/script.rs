@@ -853,12 +853,12 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// The Ember Hollow example's scripts all compile with their kit, and
+    /// The Gloamwick example's scripts all compile with their kit, and
     /// the small ones run (the big screens are built by its build.sh).
     #[test]
     fn the_example_kit_builds() {
         let dir =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/ember-hollow/scripts");
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/gloamwick/scripts");
         let vars = Vars {
             folder: Some(dir.clone()),
             ..Default::default()

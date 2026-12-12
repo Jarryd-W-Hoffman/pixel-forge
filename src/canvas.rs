@@ -268,6 +268,26 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         (0, 0)
     };
     app.move_light(app.hover_px.map(|p| (p.0 as f32 + 0.5, p.1 as f32 + 0.5)));
+    if std::mem::take(&mut app.recheck) && !app.dirty {
+        // a structural step or another frame: redraw only what looks different
+        let now = crate::redraw::Drawn::of(app.shown_doc(), app.frame, onion, app.vision);
+        let change = match &app.drawn {
+            Some(d) if app.texture.is_some() && !app.view_needs_full_redraw() => d.changes(&now),
+            _ => None,
+        };
+        match change {
+            Some(None) => {}
+            Some(Some(r)) => {
+                app.damage = Some(match app.damage {
+                    Some([x0, y0, x1, y1]) => {
+                        [x0.min(r[0]), y0.min(r[1]), x1.max(r[2]), y1.max(r[3])]
+                    }
+                    None => r,
+                })
+            }
+            None => app.dirty = true,
+        }
+    }
     if app.damage.is_some() && app.view_needs_full_redraw() {
         app.dirty = true;
     }
@@ -297,22 +317,29 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ));
         app.vision.see_all(&mut px);
         app.image_filled.clear();
-        let bytes: Vec<u8> = px.iter().flatten().copied().collect();
-        let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &bytes);
+        let img = crate::redraw::texture_image(&px, w as usize, h as usize);
         match &mut app.texture {
             Some(t) => t.set(img, CANVAS_TEXTURE),
             None => app.texture = Some(ctx.load_texture("canvas", img, CANVAS_TEXTURE)),
         }
         app.dirty = false;
         app.damage = None;
+        app.drawn = Some(crate::redraw::Drawn::of(
+            app.shown_doc(),
+            app.frame,
+            onion,
+            app.vision,
+        ));
     } else if let (Some([x0, y0, x1, y1]), Some(t)) = (app.damage.take(), &mut app.texture) {
         // only what the brush touched since the last frame
         let (rw, rh) = (x1 - x0 + 1, y1 - y0 + 1);
         let mut px = crate::anim::onion_region(&app.doc, app.frame, onion, true, [x0, y0, rw, rh]);
         app.vision.see_all(&mut px);
-        let bytes: Vec<u8> = px.iter().flatten().copied().collect();
-        let img = egui::ColorImage::from_rgba_unmultiplied([rw as usize, rh as usize], &bytes);
+        let img = crate::redraw::texture_image(&px, rw as usize, rh as usize);
         t.set_partial([x0 as usize, y0 as usize], img, CANVAS_TEXTURE);
+        app.drawn = Some(crate::redraw::Drawn::of(
+            &app.doc, app.frame, onion, app.vision,
+        ));
     }
     let style = app.settings.prefs.checker;
     if app.checker.as_ref().is_some_and(|(c, _)| *c != style) {

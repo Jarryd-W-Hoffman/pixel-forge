@@ -315,6 +315,70 @@ fn speed_report() {
     saver.flush();
     drop(h);
 
+    // --- sparse layers, linked frames, rigging (M40) --------------------
+    let mut doc = Document::new(2048, 2048);
+    for l in 1..8 {
+        doc.add_layer(l, format!("Layer {}", l + 1));
+    }
+    for l in 0..8 {
+        // a 400×400 patch per layer, each somewhere else
+        let (ox, oy) = (100 + l as u32 * 200, 300 + l as u32 * 150);
+        let px = doc.buffer_mut(0, l);
+        for y in oy..oy + 400 {
+            for x in ox..ox + 400 {
+                px[(y * 2048 + x) as usize] = [x as u8, y as u8, l as u8 * 30, 220];
+            }
+        }
+    }
+    for f in 1..8 {
+        doc.duplicate_frame_linked(f - 1); // every layer linked…
+    }
+    let mut h = Harness::new(doc);
+    h.app.onion = false;
+    h.app.dirty = true;
+    r.once(
+        "2048×2048, 8 sparse layers: full redraw frame",
+        h.pass(vec![]),
+    );
+    for f in 1..8 {
+        // …except the top one, which moves a little each frame
+        h.app.doc.unlink(f, 7);
+        let px = h.app.doc.buffer_mut(f, 7);
+        px.rotate_right(f * 9);
+    }
+    h.app.set_frame(0);
+    h.app.dirty = true;
+    h.pass(vec![]);
+    let steps: Vec<Duration> = (1..8)
+        .map(|f| {
+            h.app.set_frame(f);
+            h.pass(vec![])
+        })
+        .collect();
+    r.frames(
+        "2048×2048, 8 sparse layers, linked frames: next frame",
+        &steps,
+    );
+    r.once(
+        "2048×2048, 8 sparse layers: add a layer",
+        time(|| {
+            h.app.add_layer();
+            h.pass(vec![])
+        })
+        .0,
+    );
+    h.app.doc.layers[0].pivot = Some((300, 500));
+    r.once(
+        "2048×2048, 8 sparse layers: pose a part (RotSprite)",
+        time(|| {
+            let how = crate::transform::Resample::RotSprite;
+            let mut cache = crate::rig::UpCache::new();
+            h.app.doc.set_pose(0, 0, (300, 0, 0), how, &mut cache);
+        })
+        .0,
+    );
+    drop(h);
+
     // --- a long animation -----------------------------------------------
     let mut h = Harness::new(big(256, 256, 12, 120));
     r.frames("256×256, 12 layers, 120 frames: idle", &h.hover(30));
@@ -422,7 +486,51 @@ fn undoing_a_stroke_redraws_only_its_area() {
     assert!(h.uploaded < full / 4);
     assert_eq!(h.app.doc.composite(0), drawn);
 
+    // a structural step that changes nothing on screen sends nothing
     h.app.add_layer();
+    assert!(h.app.recheck && !h.app.dirty);
+    h.pass(vec![]);
+    // (a glyph or two of the new layer's name may go to the font texture)
+    assert!(
+        h.uploaded < 4096,
+        "a blank new layer: no redraw ({} bytes)",
+        h.uploaded
+    );
     h.app.undo();
-    assert!(h.app.dirty, "structural: everything");
+    h.pass(vec![]);
+    assert!(
+        h.uploaded < 4096,
+        "and undoing it: none either ({} bytes)",
+        h.uploaded
+    );
+    assert_eq!(h.app.doc.composite(0), drawn);
+}
+
+#[test]
+fn another_frame_redraws_only_what_differs() {
+    // two frames, the background linked, a small sprite moved
+    let mut doc = big(512, 512, 2, 1);
+    doc.add_frame(1);
+    doc.frames[1].cels[0] = doc.frames[0].cels[0];
+    let mut px = vec![[0, 0, 0, 0]; 512 * 512];
+    px[100 * 512 + 100] = [255, 0, 0, 255];
+    doc.images[doc.frames[1].cels[1].image] = std::sync::Arc::new(px);
+    let blank = doc.frames[1].cels[1].image;
+    let mut px = vec![[0, 0, 0, 0]; 512 * 512];
+    px[100 * 512 + 120] = [255, 0, 0, 255];
+    doc.images[doc.frames[0].cels[1].image] = std::sync::Arc::new(px);
+    assert_ne!(blank, doc.frames[0].cels[1].image);
+    let mut h = Harness::new(doc);
+    h.app.onion = false;
+    h.app.dirty = true;
+    h.pass(vec![]);
+    h.app.set_frame(1);
+    assert!(!h.app.dirty);
+    h.pass(vec![]);
+    assert!(
+        h.uploaded > 0 && h.uploaded <= 21 * 4 * 2,
+        "sent {} bytes",
+        h.uploaded
+    );
+    assert_eq!(h.app.frame, 1);
 }

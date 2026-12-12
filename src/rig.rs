@@ -101,39 +101,114 @@ impl Affine {
     }
 }
 
-/// The 8× Scale2x copy RotSprite samples from.
-pub fn upscale(px: &[Rgba], w: u32, h: u32) -> Arc<Vec<Rgba>> {
-    let mut b = (px.to_vec(), w as i32, h as i32);
-    for _ in 0..3 {
-        b = crate::transform::scale2x(&b.0, b.1, b.2);
-    }
-    Arc::new(b.0)
+/// A part's rest art, cut to the box around its solid pixels (so a
+/// small part on a big canvas costs only its own size), with the 8×
+/// Scale2x copy RotSprite samples from, made when first needed.
+pub struct Part {
+    pub x0: i32,
+    pub y0: i32,
+    pub w: i32,
+    pub h: i32,
+    pub px: Vec<Rgba>,
+    up: std::sync::OnceLock<Vec<Rgba>>,
 }
 
-/// `rest` drawn through `m`, on a canvas the same size. `up` is its 8×
-/// copy, for RotSprite.
-pub fn render(rest: &[Rgba], w: u32, h: u32, m: &Affine, up: Option<&[Rgba]>) -> Vec<Rgba> {
-    let mut out = vec![TRANSPARENT; rest.len()];
-    let (wi, hi) = (w as i32, h as i32);
+impl Part {
+    /// The solid pixels of `rest` (on a `cw`×`ch` canvas), with a clear
+    /// pixel of margin so Scale2x sees the edges. None if it's all clear.
+    pub fn cut(rest: &[Rgba], cw: u32, ch: u32) -> Option<Part> {
+        let (cw, ch) = (cw as i32, ch as i32);
+        let (mut x0, mut y0, mut x1, mut y1) = (cw, ch, -1, -1);
+        for (i, c) in rest.iter().enumerate() {
+            if c[3] > 0 {
+                let (x, y) = (i as i32 % cw, i as i32 / cw);
+                x0 = x0.min(x);
+                y0 = y0.min(y);
+                x1 = x1.max(x);
+                y1 = y1.max(y);
+            }
+        }
+        if x1 < 0 {
+            return None;
+        }
+        let (x0, y0) = (x0 - 1, y0 - 1);
+        let (w, h) = (x1 - x0 + 2, y1 - y0 + 2);
+        let mut px = vec![TRANSPARENT; (w * h) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let (sx, sy) = (x0 + x, y0 + y);
+                if sx >= 0 && sy >= 0 && sx < cw && sy < ch {
+                    px[(y * w + x) as usize] = rest[(sy * cw + sx) as usize];
+                }
+            }
+        }
+        Some(Part {
+            x0,
+            y0,
+            w,
+            h,
+            px,
+            up: Default::default(),
+        })
+    }
+
+    fn up(&self) -> &[Rgba] {
+        self.up.get_or_init(|| {
+            let mut b = (self.px.clone(), self.w, self.h);
+            for _ in 0..3 {
+                b = crate::transform::scale2x(&b.0, b.1, b.2);
+            }
+            b.0
+        })
+    }
+}
+
+/// `part` drawn through `m` on a clear `cw`×`ch` canvas; RotSprite
+/// samples its 8× copy. Only the box the part lands in is visited.
+pub fn render(part: &Part, cw: u32, ch: u32, m: &Affine, rotsprite: bool) -> Vec<Rgba> {
+    let (wi, hi) = (cw as i32, ch as i32);
+    let mut out = vec![TRANSPARENT; (cw * ch) as usize];
     if let Some((ox, oy)) = m.shift() {
-        for y in 0..hi {
-            for x in 0..wi {
-                let (sx, sy) = (x - ox, y - oy);
-                if sx >= 0 && sy >= 0 && sx < wi && sy < hi {
-                    out[(y * wi + x) as usize] = rest[(sy * wi + sx) as usize];
+        for y in 0..part.h {
+            for x in 0..part.w {
+                let (tx, ty) = (part.x0 + x + ox, part.y0 + y + oy);
+                let c = part.px[(y * part.w + x) as usize];
+                if c[3] > 0 && tx >= 0 && ty >= 0 && tx < wi && ty < hi {
+                    out[(ty * wi + tx) as usize] = c;
                 }
             }
         }
         return out;
     }
+    // where the part's box lands
+    let corners = [(0, 0), (part.w, 0), (0, part.h), (part.w, part.h)]
+        .map(|(x, y)| m.apply(((part.x0 + x) as f32, (part.y0 + y) as f32)));
+    let lo_x = corners
+        .iter()
+        .map(|c| c.0)
+        .fold(f32::MAX, f32::min)
+        .floor()
+        .max(0.0) as i32;
+    let lo_y = corners
+        .iter()
+        .map(|c| c.1)
+        .fold(f32::MAX, f32::min)
+        .floor()
+        .max(0.0) as i32;
+    let hi_x = (corners.iter().map(|c| c.0).fold(f32::MIN, f32::max).ceil() as i32).min(wi);
+    let hi_y = (corners.iter().map(|c| c.1).fold(f32::MIN, f32::max).ceil() as i32).min(hi);
     let inv = m.inverse();
-    let k = if up.is_some() { 8.0 } else { 1.0 };
-    let (sw, sh) = (wi * k as i32, hi * k as i32);
-    let src = up.unwrap_or(rest);
-    for y in 0..hi {
-        for x in 0..wi {
+    let (k, src) = if rotsprite {
+        (8, part.up())
+    } else {
+        (1, &part.px[..])
+    };
+    let (sw, sh) = (part.w * k, part.h * k);
+    for y in lo_y..hi_y {
+        for x in lo_x..hi_x {
             let (sx, sy) = inv.apply((x as f32 + 0.5, y as f32 + 0.5));
-            let (bx, by) = ((sx * k).floor() as i32, (sy * k).floor() as i32);
+            let bx = ((sx - part.x0 as f32) * k as f32).floor() as i32;
+            let by = ((sy - part.y0 as f32) * k as f32).floor() as i32;
             if bx >= 0 && by >= 0 && bx < sw && by < sh {
                 out[(y * wi + x) as usize] = src[(by * sw + bx) as usize];
             }
@@ -234,22 +309,14 @@ impl Document {
                 continue; // never posed, and still at rest
             }
             let rest = self.rest_of(frame, l);
-            let up = match how {
-                Resample::RotSprite if m.shift().is_none() => Some(
-                    cache
-                        .entry(rest)
-                        .or_insert_with(|| upscale(&self.images[rest], w, h))
-                        .clone(),
-                ),
-                _ => None,
+            let part = cache
+                .entry(rest)
+                .or_insert_with(|| Part::cut(&self.images[rest], w, h).map(Arc::new))
+                .clone();
+            let px = match part {
+                Some(p) => render(&p, w, h, &m, how == Resample::RotSprite),
+                None => vec![TRANSPARENT; (w * h) as usize],
             };
-            let px = render(
-                &self.images[rest],
-                w,
-                h,
-                &m,
-                up.as_deref().map(|v| v.as_slice()),
-            );
             let pose = Pose {
                 rest,
                 ..cel.pose.unwrap_or_default()
@@ -286,8 +353,9 @@ impl Document {
     }
 }
 
-/// 8× copies of rest art, by image index, made once per gesture.
-pub type UpCache = HashMap<usize, Arc<Vec<Rgba>>>;
+/// Rest art cut to size (and its 8× copies), by image index, made once
+/// per gesture.
+pub type UpCache = HashMap<usize, Option<Arc<Part>>>;
 
 /// What a Pose tool drag does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -665,6 +733,24 @@ mod tests {
             .filter(|(_, c)| c[3] > 0)
             .map(|(i, _)| ((i % w) as i32, (i / w) as i32))
             .collect()
+    }
+
+    #[test]
+    fn a_small_part_on_a_big_canvas_costs_only_its_size() {
+        let mut d = Document::new(2048, 2048);
+        for x in 1000..1010 {
+            let i = d.index(x, 1000).unwrap();
+            d.buffer_mut(0, 0)[i] = RED;
+        }
+        let part = Part::cut(d.buffer(0, 0), 2048, 2048).unwrap();
+        assert_eq!((part.x0, part.y0, part.w, part.h), (999, 999, 12, 3));
+        d.layers[0].pivot = Some((1000, 1000));
+        let mut cache = UpCache::new();
+        d.set_pose(0, 0, (900, 0, 0), Resample::RotSprite, &mut cache);
+        let n = d.buffer(0, 0).iter().filter(|c| c[3] > 0).count();
+        assert_eq!(n, 10, "turned whole, RotSprite and all");
+        let i = d.index(1000, 1009).unwrap();
+        assert_eq!(d.buffer(0, 0)[i], RED);
     }
 
     #[test]

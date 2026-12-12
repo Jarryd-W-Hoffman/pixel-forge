@@ -211,6 +211,11 @@ pub struct App {
     /// Just these pixels changed (min x, min y, max x, max y): painting
     /// re-uploads only this part of the texture.
     pub damage: Option<[u32; 4]>,
+    /// The document may have changed under the canvas (a structural step,
+    /// another frame): compare with what's drawn before redrawing.
+    pub recheck: bool,
+    /// What the canvas texture shows (see [`crate::redraw`]).
+    pub drawn: Option<crate::redraw::Drawn>,
     /// The marching-ants outline of a shaped selection, kept until the
     /// selection changes: (which selection, its edges).
     pub outline_cache: Option<(SelKey, Vec<(Point, Point)>)>,
@@ -360,6 +365,8 @@ impl App {
             checker: None,
             dirty: true,
             damage: None,
+            recheck: false,
+            drawn: None,
             outline_cache: None,
             hover_px: None,
             toast: None,

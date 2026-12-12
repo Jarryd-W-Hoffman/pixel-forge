@@ -2,8 +2,6 @@
 //! exporting many frames at once. In the browser (no threads here) it all
 //! happens in turn, with the same results.
 
-use crate::document::Rgba;
-
 /// How many threads to use.
 pub fn threads() -> usize {
     if cfg!(target_arch = "wasm32") {
@@ -15,7 +13,7 @@ pub fn threads() -> usize {
 
 /// Fill `out` piece by piece on every core: `f` gets each piece and the
 /// index of its first pixel. Small images aren't split.
-pub fn fill(out: &mut [Rgba], f: impl Fn(usize, &mut [Rgba]) + Sync) {
+pub fn fill<T: Send>(out: &mut [T], f: impl Fn(usize, &mut [T]) + Sync) {
     const SMALLEST: usize = 64 * 1024;
     let pieces = (out.len() / SMALLEST).clamp(1, threads());
     if pieces == 1 {

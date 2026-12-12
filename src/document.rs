@@ -240,6 +240,23 @@ impl Document {
         self.new_image(vec![TRANSPARENT; len])
     }
 
+    /// `n` blank cels, each its own (unlinked), sharing one clear image
+    /// until something is drawn on them (copy on write): a new layer on a
+    /// long animation doesn't allocate a canvas for every frame.
+    fn blank_cels(&mut self, n: usize) -> Vec<Cel> {
+        let blank = Image::new(vec![TRANSPARENT; self.len()]);
+        (0..n)
+            .map(|_| {
+                self.images.push(blank.clone());
+                Cel {
+                    image: self.images.len() - 1,
+                    opacity: 255,
+                    pose: None,
+                }
+            })
+            .collect()
+    }
+
     /// Is this cel linked to the same cel in the previous frame?
     pub fn linked_to_previous(&self, frame: usize, layer: usize) -> bool {
         frame > 0 && self.cel(frame - 1, layer).image == self.cel(frame, layer).image
@@ -297,8 +314,8 @@ impl Document {
     /// Insert a blank layer at `at` in every frame.
     pub fn add_layer(&mut self, at: usize, name: impl Into<String>) {
         self.layers.insert(at, LayerInfo::new(name));
-        for f in 0..self.frames.len() {
-            let cel = self.blank_cel();
+        let cels = self.blank_cels(self.frames.len());
+        for (f, cel) in cels.into_iter().enumerate() {
             self.frames[f].cels.insert(at, cel);
         }
     }
@@ -357,7 +374,7 @@ impl Document {
     /// Insert a blank frame at `at`, timed like the frame before it.
     pub fn add_frame(&mut self, at: usize) {
         let delay_ms = self.frames[at.saturating_sub(1).min(self.frames.len() - 1)].delay_ms;
-        let cels = (0..self.layers.len()).map(|_| self.blank_cel()).collect();
+        let cels = self.blank_cels(self.layers.len());
         self.frames.insert(at, Frame { cels, delay_ms });
         self.tags_insert(at);
     }
@@ -486,19 +503,34 @@ impl Document {
             });
             return out;
         }
-        let shown: Vec<(&[Rgba], u8)> = self
+        // each layer only where it has pixels (see crate::redraw::bounds)
+        let w = self.width as usize;
+        let shown: Vec<(&[Rgba], u8, [usize; 4])> = self
             .layers
             .iter()
             .zip(&self.frames[frame].cels)
             .map(|(info, cel)| (info, cel, mul(info.opacity, cel.opacity)))
             .filter(|(info, _, a)| info.visible && !info.reference && !info.normal && *a > 0)
-            .map(|(_, cel, a)| (self.images[cel.image].as_slice(), a))
+            .filter_map(|(_, cel, a)| {
+                let img = &self.images[cel.image];
+                let b = crate::redraw::bounds(img, self.width)?;
+                Some((img.as_slice(), a, b.map(|v| v as usize)))
+            })
             .collect();
         let mut out = vec![TRANSPARENT; self.len()];
         crate::parallel::fill(&mut out, |start, piece| {
-            for (img, a) in &shown {
-                for (dst, src) in piece.iter_mut().zip(&img[start..]) {
-                    *dst = blend(*dst, *src, *a);
+            let end = start + piece.len();
+            for &(img, a, [x0, y0, x1, y1]) in &shown {
+                let rows = (start / w).max(y0)..=((end - 1) / w).min(y1);
+                for y in rows {
+                    let lo = (y * w + x0).max(start);
+                    let hi = (y * w + x1 + 1).min(end);
+                    if lo >= hi {
+                        continue;
+                    }
+                    for (dst, src) in piece[lo - start..hi - start].iter_mut().zip(&img[lo..hi]) {
+                        *dst = blend(*dst, *src, a);
+                    }
                 }
             }
         });

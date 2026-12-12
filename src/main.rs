@@ -54,6 +54,7 @@ mod plugins;
 mod prefs;
 mod ramp;
 mod raster;
+mod redraw;
 mod references;
 mod rig;
 mod script;

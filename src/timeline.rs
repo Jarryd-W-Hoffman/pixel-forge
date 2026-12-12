@@ -55,7 +55,7 @@ impl App {
             self.cancel_gesture();
             self.commit_floating();
             self.frame = frame;
-            self.dirty = true;
+            self.recheck = true;
         }
     }
 
@@ -441,7 +441,7 @@ impl App {
                     let restart =
                         self.audio.as_ref().is_some_and(|a| a.start_frame == f) || f < self.frame;
                     self.frame = f;
-                    self.dirty = true;
+                    self.recheck = true;
                     if restart {
                         self.sync_sound();
                     }

@@ -518,7 +518,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M37 | Sound for lip sync: WAV import, a waveform row in the timeline, playback with the animation, and mouth timing from the voice's loudness | ✅ Done |
 | M38 | Rigging: pivots on layers and groups, the Pose tool, poses saved per cel, Tween poses with easing | ✅ Done |
 | M39 | Ramps: shading along every ramp found in the palette, and hue-shift shading for art already drawn | ✅ Done |
-| M40 | Speed on big canvases: redraw only what a structural step or frame change altered, blend each layer only inside its bounds, shared blank cels, parallel texture conversion, rigged parts posed at their own size | 🚧 In progress |
+| M40 | Speed on big canvases: redraw only what a structural step or frame change altered, blend each layer only inside its bounds, shared blank cels, parallel texture conversion, rigged parts posed at their own size | ✅ Done |
+| v1.2 | Release: command palette and quick bar, brush dynamics, curve mirror, animation helpers, sound for lip sync, rigging, palette ramps and hue-shift shading, faster big canvases; version 1.2.0 | ✅ Done |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

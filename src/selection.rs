@@ -270,6 +270,8 @@ pub struct Floating {
     pub before: Vec<Rgba>,
     /// Layer contents with the lifted area cleared; re-stamped every move.
     pub base: Vec<Rgba>,
+    /// The selection it was lifted from (`None` for a paste), to put it back.
+    pub origin: Option<Sel>,
 }
 
 impl Floating {
@@ -306,6 +308,7 @@ impl Floating {
             layer,
             before,
             base,
+            origin: Some(sel.clone()),
         };
         f.apply(doc);
         f
@@ -325,6 +328,7 @@ impl Floating {
             layer,
             base: before.clone(),
             before,
+            origin: None,
         };
         f.apply(doc);
         f

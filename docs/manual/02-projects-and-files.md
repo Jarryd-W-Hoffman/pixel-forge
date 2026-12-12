@@ -107,7 +107,9 @@ resize(new_w, new_h, anchor):           # anchor.x, anchor.y ∈ {0 left/top, 1 
 
 ![After a crash, Pixel Forge offers to recover the unsaved work.](images/recover-dialog.png)
 
-A minute after your first unsaved change, Pixel Forge quietly saves a copy to its own folder. It does this again a minute after each later change, waiting until you finish any stroke in progress. Each tab has its own copy, and switching away from a tab with fresh changes saves its copy straight away. A copy is deleted when you save that file or close its tab, and they're all deleted when you quit normally. (The minute can be changed, or autosave turned off, in [Preferences](14-preferences.md).)
+As soon as you pause for three seconds after a change, Pixel Forge quietly saves a copy to its own folder. If you keep working without a pause, it saves anyway a minute after your first unsaved change, waiting until you finish any stroke in progress. Each tab has its own copy, and switching away from a tab with fresh changes saves its copy straight away. A copy is deleted when you save that file or close its tab, and they're all deleted when you quit normally. (The minute can be changed, or autosave turned off, in [Preferences](14-preferences.md).)
+
+If no file dialog can be shown at all (on Linux that needs xdg-desktop-portal or zenity), Save and Open say so in the status bar rather than silently doing nothing.
 
 If Pixel Forge closes without quitting properly (a crash or a power cut), the copies are still there next time, and you're asked:
 

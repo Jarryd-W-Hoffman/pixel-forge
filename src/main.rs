@@ -50,6 +50,7 @@ mod paths;
 #[cfg(test)]
 mod perf;
 mod platform;
+mod play;
 mod plugins;
 mod prefs;
 mod ramp;

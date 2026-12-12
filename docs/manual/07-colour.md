@@ -96,7 +96,7 @@ It finds the colours the same way as [Reduce colours](#reduce-colours): median c
 
 ## Shading
 
-The pencil's **Shading** ink doesn't paint a colour. It moves each pixel one step along a **ramp** of palette colours: a left click goes one step forward, a right click one step back. With a ramp running dark to light, that's highlight and shadow at the stroke of a brush, always in your palette's colours.
+The pencil's **Shading** ink doesn't paint a colour. It moves each pixel one step along a **ramp** of palette colours: a left click goes one step forward to the ramp's next colour, a right click one step back. Ramps usually run dark to light, so left usually lightens and right darkens. With a ramp running dark to light, that's highlight and shadow at the stroke of a brush, always in your palette's colours.
 
 ![Shading the potion: the purple ramp is picked (bars under four swatches), a right-click stroke has darkened the right side by one step, and a left-click stroke lightened the top left.](images/shading.png)
 

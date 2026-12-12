@@ -1292,8 +1292,20 @@ impl App {
     }
 
     pub fn open_outline(&mut self) {
+        // outlines are almost always dark: start with the palette's darkest
+        // colour (the primary is often the art's own colour, which would vanish)
+        let luma =
+            |c: &crate::document::Rgba| 299 * c[0] as u32 + 587 * c[1] as u32 + 114 * c[2] as u32;
+        let colour = self
+            .doc
+            .palette
+            .iter()
+            .filter(|c| c[3] == 255)
+            .min_by_key(|c| luma(c))
+            .copied()
+            .unwrap_or([0, 0, 0, 255]);
         self.dialog = Some(Dialog::Outline {
-            colour: self.primary,
+            colour,
             place: crate::transform::OutlinePlace::Outside,
             shape: crate::transform::OutlineShape::Round,
             frames: Default::default(),
@@ -1551,5 +1563,46 @@ mod tests {
         a.select_all();
         a.perform(Action::Cancel, &ctx);
         assert!(a.focus && a.selection.is_none());
+    }
+
+    #[test]
+    fn esc_puts_moved_pixels_back_then_deselects() {
+        let mut a = app();
+        let ctx = egui::Context::default();
+        let red = crate::palette::rgb(0xff0000);
+        let i = a.doc.index(1, 1).unwrap();
+        a.doc.buffer_mut(0, 0)[i] = red;
+        let before = a.doc.buffer(0, 0).to_vec();
+        a.selection = Some(crate::selection::Sel::rect(0, 0, 3, 3));
+        a.nudge(0, 1);
+        a.nudge(1, 0);
+        assert_ne!(a.doc.buffer(0, 0).to_vec(), before, "the block moved");
+        a.perform(Action::Cancel, &ctx);
+        assert_eq!(a.doc.buffer(0, 0).to_vec(), before, "Esc puts it back");
+        assert!(a.floating.is_none());
+        assert_eq!(a.selection, Some(crate::selection::Sel::rect(0, 0, 3, 3)));
+        assert!(!a.history.can_undo(), "nothing to undo: it never happened");
+        a.perform(Action::Cancel, &ctx);
+        assert!(a.selection.is_none(), "a second Esc deselects");
+    }
+
+    #[test]
+    fn undo_and_redo_move_the_selection_with_the_pixels() {
+        use crate::selection::Sel;
+        let mut a = app();
+        let i = a.doc.index(1, 1).unwrap();
+        a.doc.buffer_mut(0, 0)[i] = crate::palette::rgb(0xff0000);
+        a.selection = Some(Sel::rect(0, 0, 3, 3));
+        a.nudge(2, 0);
+        a.commit_floating();
+        assert_eq!(a.selection, Some(Sel::rect(2, 0, 3, 3)));
+        a.undo();
+        assert_eq!(
+            a.selection,
+            Some(Sel::rect(0, 0, 3, 3)),
+            "back with the pixels"
+        );
+        a.redo();
+        assert_eq!(a.selection, Some(Sel::rect(2, 0, 3, 3)));
     }
 }

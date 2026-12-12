@@ -184,7 +184,12 @@ fn describe_change(a: &Document, b: &Document) -> String {
 struct Step {
     edit: Edit,
     label: String,
+    /// The selection before and after, for steps that moved it (a moved
+    /// block of pixels), so undo and redo put the outline back too.
+    selection: Option<(Option<Sel>, Option<Sel>)>,
 }
+
+type Sel = crate::selection::Sel;
 
 /// Most memory the undo history may hold before dropping old steps.
 pub const BYTE_BUDGET: usize = 256 * 1024 * 1024;
@@ -286,7 +291,11 @@ impl History {
             }
         }
         self.redo.clear();
-        self.undo.push(Step { edit, label });
+        self.undo.push(Step {
+            edit,
+            label,
+            selection: None,
+        });
         if self.undo.len() > self.cap {
             self.undo.remove(0);
         }
@@ -320,6 +329,25 @@ impl History {
         e.edit.redo(doc);
         self.undo.push(e);
         true
+    }
+
+    /// Record that the newest step also moved the selection.
+    pub fn set_selection(&mut self, before: Option<Sel>, after: Option<Sel>) {
+        if let Some(s) = self.undo.last_mut() {
+            s.selection = Some((before, after));
+        }
+    }
+
+    /// The selection to show after the last undo (`redo: false`) or redo,
+    /// if that step moved it.
+    pub fn stepped_selection(&self, redo: bool) -> Option<Option<Sel>> {
+        let (step, pick_after) = if redo {
+            (self.undo.last()?, true)
+        } else {
+            (self.redo.last()?, false)
+        };
+        let (before, after) = step.selection.clone()?;
+        Some(if pick_after { after } else { before })
     }
 
     /// Where the next undo (or redo) changes pixels, if that's all it

@@ -614,6 +614,14 @@ fn items() -> Vec<Item> {
             None,
         ),
         (
+            "image.hue-shift",
+            "Hue-shift shading…",
+            "Image › Adjustments",
+            always,
+            |a| a.dialog = Some(Dialog::HueShift(Default::default())),
+            None,
+        ),
+        (
             "rig.tween-poses",
             "Tween poses",
             "Pose",

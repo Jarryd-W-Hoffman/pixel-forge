@@ -19,8 +19,8 @@ pub enum Gesture {
         before: Vec<Rgba>,
         last: Point,
         colour: Rgba,
-        /// Shading ink: the step along the ramp (+1 or -1) and the ramp.
-        shade: Option<(i32, Vec<Rgba>)>,
+        /// Shading ink: the step along the ramps (+1 or -1) and the ramps.
+        shade: Option<(i32, Vec<Vec<Rgba>>)>,
         /// Distinct points painted so far, for pixel-perfect corner removal.
         path: Vec<Point>,
         /// Brush dynamics: how far the stroke has gone since the last stamp.
@@ -240,7 +240,7 @@ impl App {
         &mut self,
         p: Point,
         step: i32,
-        ramp: &[Rgba],
+        ramps: &[Vec<Rgba>],
         before: &[Rgba],
         stamp: &[(Point, Option<Rgba>)],
     ) {
@@ -257,7 +257,7 @@ impl App {
                 let Some(i) = self.doc.index(q.0, q.1) else {
                     continue;
                 };
-                if let Some(c) = palette::shade(ramp, before[i], step) {
+                if let Some(c) = palette::shade_any(ramps, before[i], step) {
                     let buf = self.doc.buffer_mut(frame, layer);
                     if buf[i] != c {
                         buf[i] = c;
@@ -272,7 +272,7 @@ impl App {
         &mut self,
         p: Point,
         colour: Rgba,
-        shade: &Option<(i32, Vec<Rgba>)>,
+        shade: &Option<(i32, Vec<Vec<Rgba>>)>,
         before: &[Rgba],
     ) {
         match shade {
@@ -299,7 +299,7 @@ impl App {
         &mut self,
         q: Point,
         colour: Rgba,
-        shade: &Option<(i32, Vec<Rgba>)>,
+        shade: &Option<(i32, Vec<Vec<Rgba>>)>,
         before: &[Rgba],
     ) {
         let Some(axis) = self.opts.axis.clone().filter(|_| self.curve_stroke) else {
@@ -338,7 +338,7 @@ impl App {
         p: Point,
         dir: Point,
         colour: Rgba,
-        shade: &Option<(i32, Vec<Rgba>)>,
+        shade: &Option<(i32, Vec<Vec<Rgba>>)>,
         before: &[Rgba],
     ) {
         let (at, stamp, colour) = self.dynamic_stamp(p, dir, colour);
@@ -545,7 +545,7 @@ impl App {
                     colour
                 };
                 let shade = (tool == Tool::Pencil && self.opts.ink == Ink::Shading)
-                    .then(|| (if secondary { -1 } else { 1 }, self.ramp()));
+                    .then(|| (if secondary { -1 } else { 1 }, self.shading_ramps()));
                 // a custom brush paints its own colours with the left button
                 self.stroke_own_colours = tool == Tool::Pencil && !secondary;
                 let mut travel = 0.0;

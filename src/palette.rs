@@ -101,6 +101,12 @@ pub fn shade(ramp: &[Rgba], c: Rgba, step: i32) -> Option<Rgba> {
     Some(ramp[j as usize])
 }
 
+/// Shading across several ramps: the step along whichever ramp holds
+/// `c` (the first, if several do).
+pub fn shade_any(ramps: &[Vec<Rgba>], c: Rgba, step: i32) -> Option<Rgba> {
+    ramps.iter().find_map(|r| shade(r, c, step))
+}
+
 /// Ordered-dither threshold for (x, y) from an n×n Bayer matrix (n = 2, 4
 /// or 8), in 0..1. A pixel at gradient position t takes the second colour
 /// when t > threshold, which spreads the change into a regular pattern.

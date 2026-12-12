@@ -33,7 +33,9 @@ pub const RECORDINGS: [&str; 8] = [
 ];
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 91] = [
+pub const SCENES: [&str; 93] = [
+    "hue-shift-dialog",
+    "shading-ramps",
     "pose-tool",
     "rig",
     "lip-sync-sound-dialog",
@@ -545,6 +547,42 @@ fn waving(app: &mut App, tool: bool) {
     app.onion = false;
     app.tool = Tool::Pose;
     app.name = "waving".into();
+}
+
+/// Two balls shaded with flat ramps (lightness only, no hue shift), and
+/// the Hue-shift shading dialog open on them.
+fn flat_balls(app: &mut App) {
+    use crate::ramp::{ramp, RampOptions};
+    let green = ramp(&RampOptions {
+        hue_shift: 0,
+        steps: 5,
+        ..RampOptions::new(rgb(0x4caf50))
+    });
+    let red = ramp(&RampOptions {
+        hue_shift: 0,
+        steps: 5,
+        ..RampOptions::new(rgb(0xd84a3a))
+    });
+    app.opts.shape_filled = true;
+    for (ramp, cx) in [(&green, 10), (&red, 29)] {
+        // dark rim to a light spot up and to the left
+        for (k, c) in ramp.iter().enumerate() {
+            let r = 9 - 2 * k as i32;
+            let off = k as i32;
+            use_tool(app, Tool::Ellipse, *c);
+            gesture(
+                app,
+                &[(cx - r - off, 12 - r - off), (cx + r - off, 12 + r - off)],
+            );
+        }
+    }
+    app.opts.shape_filled = false;
+    app.tool = Tool::Pencil;
+    app.dialog = Some(Dialog::HueShift(crate::ramp::HueShift {
+        strength: 50,
+        ..Default::default()
+    }));
+    app.name = "flat balls".into();
 }
 
 /// A face with its mouth shapes, each on its own frame, tagged by name.
@@ -1072,6 +1110,7 @@ pub fn scene(name: &str) -> App {
         "curve-mirror" => App::with_document(Document::new(48, 40)),
         "smear" | "smear-dialog" => App::with_document(Document::new(48, 20)),
         "rig" | "pose-tool" => App::with_document(Document::new(40, 40)),
+        "hue-shift-dialog" => App::with_document(Document::new(40, 24)),
         "lip-sync" | "lip-sync-dialog" | "lip-sync-sound" | "lip-sync-sound-dialog" => {
             App::with_document(Document::new(32, 32))
         }
@@ -1080,10 +1119,10 @@ pub fn scene(name: &str) -> App {
         "isometric" => App::with_document(Document::new(64, 48)),
         "new-dialog" => App::with_document(Document::new(32, 32)),
         "workspace" | "zoomed-out" | "selection" | "floating" | "eyedropper" | "resize-dialog"
-        | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "gradient"
-        | "replace-dialog" | "edit-colour" | "lospec-dialog" | "lasso" | "magic-wand"
-        | "transform-dialog" | "outline" | "tabs" | "curves-dialog" | "ramp-dialog"
-        | "pixel-shape" | "variants-dialog" => App::with_document(demo_document()),
+        | "unsaved-dialog" | "recover-dialog" | "layers" | "shading" | "shading-ramps"
+        | "gradient" | "replace-dialog" | "edit-colour" | "lospec-dialog" | "lasso"
+        | "magic-wand" | "transform-dialog" | "outline" | "tabs" | "curves-dialog"
+        | "ramp-dialog" | "pixel-shape" | "variants-dialog" => App::with_document(demo_document()),
         "big-canvas" => App::with_document(big_document()),
         "tilemap" => App::with_document(tile_world()),
         "history" | "light-theme" | "custom-theme" | "prefs-look" | "interface-size"
@@ -1106,6 +1145,7 @@ pub fn scene(name: &str) -> App {
         "curve-mirror" => curled_leaf(&mut app),
         "smear" | "smear-dialog" => swing(&mut app, name == "smear"),
         "rig" | "pose-tool" => waving(&mut app, name == "pose-tool"),
+        "hue-shift-dialog" => flat_balls(&mut app),
         "lip-sync" | "lip-sync-dialog" => talking_face(&mut app, name == "lip-sync"),
         "lip-sync-sound" | "lip-sync-sound-dialog" => {
             app.import_audio_bytes("hello.wav", &crate::audio::encode_wav(&voice(), 16000));
@@ -1829,9 +1869,10 @@ pub fn scene(name: &str) -> App {
             app.view.fit_pending = false;
             app.tool = Tool::Pencil;
         }
-        "shading" => {
-            // the purple ramp of the default palette: dark to light
-            app.palette_range = Some((26, 29));
+        "shading" | "shading-ramps" => {
+            // the purple ramp of the default palette: dark to light (or,
+            // for shading-ramps, every ramp the palette has)
+            app.palette_range = (name == "shading").then_some((26, 29));
             app.tool = Tool::Pencil;
             app.opts.ink = crate::tools::Ink::Shading;
             app.opts.brush = 3;

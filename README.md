@@ -145,6 +145,7 @@
 
 - **Adjustments:** hue/saturation, brightness/contrast, curves (per channel) and invert, previewed live, on a cel, a layer, everything or just the palette.
 - **Ramp generator:** a dark-to-light ramp from any colour, with hue shifting (cool shadows, warm highlights), added to the palette as your shading ramp.
+- **Every ramp at once:** the Shading ink finds the ramps in your palette and steps each pixel along its own. **Hue-shift shading** turns flat-shaded art's shadows cooler and highlights warmer.
 - **Shading brush:** Shift+click a ramp of swatches, then paint to step pixels one colour lighter or darker along it, never leaving your palette.
 - **Indexed mode:** every pixel is a palette colour. Edit a swatch and the art follows; load another palette for an instant **palette swap**.
 - **Replace colour** across a cel, a layer's frames or the whole document, with tolerance.
@@ -514,8 +515,9 @@ Pixel Forge is built in milestones, each a pull request:
 | M34 | Brush dynamics: spacing, scatter, size and colour jitter, random flips, and custom brushes that turn with the stroke; presets for dotted lines, foliage, stars and chains | ✅ Done |
 | M35 | Mirror across a curve you draw: strokes reflected as strokes of their own, shapes sampled backwards so they have no holes | ✅ Done |
 | M36 | Animation helpers: smear frames (stretched or multiples), lip sync from typed dialogue, and outlining a layer on many frames at once | ✅ Done |
-| M37 | Sound for lip sync: WAV import, a waveform row in the timeline, playback with the animation, and mouth timing from the voice's loudness | 🚧 In progress |
-| M38 | Rigging: pivots on layers and groups, the Pose tool, poses saved per cel, Tween poses with easing | 🚧 In progress |
+| M37 | Sound for lip sync: WAV import, a waveform row in the timeline, playback with the animation, and mouth timing from the voice's loudness | ✅ Done |
+| M38 | Rigging: pivots on layers and groups, the Pose tool, poses saved per cel, Tween poses with easing | ✅ Done |
+| M39 | Ramps: shading along every ramp found in the palette, and hue-shift shading for art already drawn | 🚧 In progress |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

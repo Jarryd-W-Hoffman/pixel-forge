@@ -714,3 +714,20 @@ fn mossy_actors(frame) {
     this.bat(262, 30, frame);
     for i in 0..5 { this.coin(122 + i * 15, [62, 52, 48, 52, 62][i], (i + frame) % 4); }
 }
+
+// --- For the Godot game ---------------------------------------------------
+
+// A ridge that repeats every `w` pixels (whole waves only), so it tiles.
+fn ridge_loop(w, h, base, amp, seed, fill, top) {
+    let tau = 6.283185307;
+    for x in 0..w {
+        let f = x.to_float() / w.to_float() * tau;
+        let s = seed.to_float();
+        let a = (f * 2.0 + s).sin() * 0.5;
+        let b = (f * 5.0 + s * 2.0).sin() * 0.3;
+        let d = (f * 11.0 + s * 3.0).sin() * 0.2;
+        let y = base + (amp.to_float() * (a + b + d)).to_int();
+        this.line(x, y, x, h - 1, fill);
+        this.set(x, y, top);
+    }
+}

@@ -9,11 +9,9 @@ sprite.landscape(320, 180);
 
 let logo = sprite.add_layer("Logo");
 sprite.layer = logo;
-let name = "EMBER";
-let name2 = "HOLLOW";
-sprite.fancy_text(name, 160 - sprite.width_of(name, 3) / 2, 18, [c.cream, c.gold], c.ink, c.wine, 3);
-sprite.fancy_text(name2, 160 - sprite.width_of(name2, 3) / 2, 44, [c.gold, c.orange], c.ink, c.wine, 3);
-sprite.centred_text("A TALE OF THE LAST LANTERN", 160, 72, c.ice, 1);
+let name = "GLOAMWICK";
+sprite.fancy_text(name, 160 - sprite.width_of(name, 4) / 2, 22, [c.cream, c.gold], c.ink, c.wine, 4);
+sprite.centred_text("A TALE OF THE LAST LANTERN", 160, 64, c.ice, 1);
 
 let menu = sprite.add_layer("Menu");
 sprite.layer = menu;
@@ -35,7 +33,7 @@ let twinkle = [];
 for i in 0..60 {
     let x = hash(i, 1, 3) * 320 / 1000;
     let y = hash(i, 2, 3) * 72 / 1000;
-    let on_logo = x > 100 && x < 220 && y > 12;   // keep clear of the lettering
+    let on_logo = x > 48 && x < 272 && y > 14;   // keep clear of the lettering
     if i % 13 != 0 && i % 7 != 0 && !on_logo && twinkle.len() < 8 { twinkle.push([x, y]); }
 }
 for f in 0..4 {

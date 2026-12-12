@@ -279,11 +279,11 @@ Text in the fonts that come with Pixel Forge (the [Text tool](23-text.md)'s *Pla
 // a title with a one-pixel outline and a shadow, centred
 let o = #{size: 3, align: "centre"};
 let x = sprite.width / 2;
-sprite.text(x + 1, 13, "EMBER", rgb(110, 31, 42), o);            // shadow
+sprite.text(x + 1, 13, "GLOAM", rgb(110, 31, 42), o);            // shadow
 for d in [[-1, 0], [1, 0], [0, -1], [0, 1]] {
-    sprite.text(x + d[0], 10 + d[1], "EMBER", rgb(26, 20, 35), o); // outline
+    sprite.text(x + d[0], 10 + d[1], "GLOAM", rgb(26, 20, 35), o); // outline
 }
-sprite.text(x, 10, "EMBER", rgb(244, 197, 66), o);
+sprite.text(x, 10, "GLOAM", rgb(244, 197, 66), o);
 ```
 
 ### Selection
@@ -363,7 +363,7 @@ run(script):
     `import "name" as x;` loads the file as module x the same way
 ```
 
-The [Ember Hollow example](../../examples/ember-hollow) is built this way: one `kit.rhai` with the palette and the UI pieces, and a script per sprite or screen.
+The [Gloamwick example](../../examples/gloamwick) is built this way: one `kit.rhai` with the palette and the UI pieces, and a script per sprite or screen. Its art goes on to make a playable Godot game in the same folder. `game/sheet.gd` there shows how to turn an exported sheet and its JSON into Godot animations, and `export.sh` shows how to write a BMFont `.fnt` for a font drawn in a script.
 
 Inside your own functions, `sprite` isn't there (pass it in, or write the function with `this` and call it as `sprite.name(…)`), but `CLEAR`, `params` and `event` are.
 

@@ -3,8 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PF=${PF:-pixel-forge}
-rm -rf export && mkdir -p export/{sprites,previews,tiles,ui,screens}
-for n in hero slime bat coin; do
+# keep the .import files beside the exports: Godot reads its import settings from them
+find export -type f ! -name "*.import" -delete 2>/dev/null
+mkdir -p export/{sprites,previews,tiles,ui,screens,game}
+for n in hero slime bat coin campfire; do
   # one sheet per sprite, with Aseprite-format JSON (frames, durations, tags)
   "$PF" --export --as sheet --json -o "export/sprites/$n.png" "art/$n.pxf"
   # animated previews, 4× and one per tag
@@ -22,6 +24,22 @@ for n in title pause options gameover hud; do
   "$PF" --export -o "export/screens/$n.png" "art/$n.pxf"
   "$PF" --export --scale 3 -o "export/screens/${n}@3x.png" "art/$n.pxf"
 done
+# the Godot game's own pieces: parallax layers, logo, banners, font
+for n in sky hills_far hills_near logo font; do
+  "$PF" --export -o "export/game/$n.png" "art/$n.pxf"
+done
+"$PF" --export --split-slices -o export/game art/banners.pxf
+python3 - <<'PY'
+# a BMFont file for font.png: characters 32-126, 6x10 cells, 16 a row
+chars = [f"char id={c} x={(c - 32) % 16 * 6} y={(c - 32) // 16 * 10} width=6 height=10 xoffset=0 yoffset=0 xadvance=6 page=0 chnl=15"
+         for c in range(32, 127)]
+open("export/game/font.fnt", "w").write("\n".join([
+    'info face="Plain 5x7" size=10 bold=0 italic=0 charset="" unicode=1 stretchH=100 smooth=0 aa=1 padding=0,0,0,0 spacing=0,0',
+    "common lineHeight=10 base=7 scaleW=96 scaleH=60 pages=1 packed=0",
+    'page id=0 file="font.png"',
+    f"chars count={len(chars)}",
+    *chars, ""]))
+PY
 # the palette, from the prelude
 python3 - <<'PY'
 import re

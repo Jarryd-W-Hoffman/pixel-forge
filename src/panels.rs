@@ -175,8 +175,12 @@ impl App {
             ui.separator();
             let mut ms = self.doc.frames[self.frame].delay_ms;
             ui.label(tr("Duration"));
+            // fixed widths: the buttons after these mustn't shift as the
+            // number gets longer or shorter
+            let h = ui.spacing().interact_size.y;
             if ui
-                .add(
+                .add_sized(
+                    [72.0, h],
                     egui::DragValue::new(&mut ms)
                         .range(10..=10_000)
                         .suffix(" ms"),
@@ -186,7 +190,10 @@ impl App {
             {
                 self.set_delay(ms, false);
             }
-            ui.weak(format!("{:.1} fps", 1000.0 / ms as f32));
+            ui.add_sized(
+                [56.0, h],
+                egui::Label::new(egui::RichText::new(format!("{:.1} fps", 1000.0 / ms as f32)).weak()),
+            );
             if ui
                 .small_button(tr("All frames"))
                 .on_hover_text(tr("Give every frame this duration"))
@@ -501,7 +508,22 @@ impl App {
                         name_rect.shrink2(Vec2::new(0.0, 1.0)),
                         egui::TextEdit::singleline(text),
                     );
-                    edit.request_focus();
+                    // focus (and select the whole name) once, when the rename
+                    // starts: grabbing focus every frame would stop Enter or a
+                    // click elsewhere from ever finishing it
+                    if std::mem::take(&mut self.rename_fresh) {
+                        edit.request_focus();
+                        if let Some(mut st) =
+                            egui::text_edit::TextEditState::load(ui.ctx(), edit.id)
+                        {
+                            let all = egui::text::CCursorRange::two(
+                                egui::text::CCursor::new(0),
+                                egui::text::CCursor::new(text.chars().count()),
+                            );
+                            st.cursor.set_char_range(Some(all));
+                            st.store(ui.ctx(), edit.id);
+                        }
+                    }
                     let esc = ui.input(|inp| inp.key_pressed(egui::Key::Escape));
                     if edit.lost_focus() || esc {
                         let text = text.clone();
@@ -565,6 +587,7 @@ impl App {
             }
             if resp.double_clicked() {
                 self.renaming = Some((layer, info.name.clone()));
+                self.rename_fresh = true;
             }
             if resp.secondary_clicked() {
                 self.set_layer(layer);
@@ -1043,6 +1066,7 @@ impl App {
                 ui.separator();
                 if ui.button(tr("Rename")).clicked() {
                     self.renaming = Some((l, self.doc.layers[l].name.clone()));
+                    self.rename_fresh = true;
                     ui.close();
                 }
                 if ui.button(tr("Duplicate")).clicked() {

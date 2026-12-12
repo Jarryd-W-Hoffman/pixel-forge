@@ -84,6 +84,8 @@ pub struct App {
     pub sync_at: Option<f64>,
     /// When the oldest change not yet autosaved happened (egui time).
     pub dirty_since: Option<f64>,
+    /// The revision last seen by autosave, and when it changed.
+    pub last_change: (u64, f64),
     /// Where settings and autosaves live; `None` in tests and scenes.
     pub storage: Option<Storage>,
     /// Writes autosaves without holding up the frame.
@@ -201,6 +203,8 @@ pub struct App {
     pub menu_target: Option<crate::panels::MenuTarget>,
     /// Layer being renamed and the text typed so far.
     pub renaming: Option<(usize, String)>,
+    /// The rename has just started: focus its field (once).
+    pub rename_fresh: bool,
 
     pub texture: Option<TextureHandle>,
     /// The reference layers, drawn under the art (`None`: there are none).
@@ -222,6 +226,8 @@ pub struct App {
     pub hover_px: Option<Point>,
     pub toast: Option<(String, f64)>,
     frame_no: u32,
+    /// Scripted input (`PF_PLAY`), for dogfooding and end-to-end checks.
+    play: Option<crate::play::Play>,
 }
 
 impl App {
@@ -297,6 +303,7 @@ impl App {
             synced_revision: 0,
             sync_at: None,
             dirty_since: None,
+            last_change: (0, 0.0),
             storage: None,
             settings: Settings::default(),
             dialog: None,
@@ -360,6 +367,7 @@ impl App {
             preview: None,
             menu_target: None,
             renaming: None,
+            rename_fresh: false,
             ref_texture: None,
             texture: None,
             checker: None,
@@ -371,6 +379,7 @@ impl App {
             hover_px: None,
             toast: None,
             frame_no: 0,
+            play: crate::play::Play::from_env(),
         }
     }
 
@@ -424,6 +433,9 @@ impl App {
         self.commit_floating();
         let patch = self.history.next_patch(false);
         if self.history.undo(&mut self.doc) {
+            if let Some(sel) = self.history.stepped_selection(false) {
+                self.selection = sel;
+            }
             self.after_step(patch);
         }
     }
@@ -434,6 +446,9 @@ impl App {
         self.commit_floating();
         let patch = self.history.next_patch(true);
         if self.history.redo(&mut self.doc) {
+            if let Some(sel) = self.history.stepped_selection(true) {
+                self.selection = sel;
+            }
             self.after_step(patch);
         }
     }
@@ -603,6 +618,8 @@ impl App {
                 if self.cancel_path() {
                 } else if self.gesture.is_some() {
                     self.cancel_gesture();
+                } else if self.cancel_floating() {
+                    // moved pixels go back; the next Esc deselects
                 } else if self.focus && self.selection.is_none() && self.floating.is_none() {
                     self.toggle_focus(ctx);
                 } else {
@@ -1533,7 +1550,8 @@ impl App {
             ui.weak(tr("Shift: add, Alt: subtract.\n\
                  Drag inside to move.\n\
                  Arrows nudge, Enter commits,\n\
-                 Del clears, Esc deselects."));
+                 Esc puts moved pixels back\n\
+                 (again: deselects), Del clears."));
         }
         if t == Tool::Slice {
             self.slice_panel(ui);
@@ -1725,6 +1743,12 @@ impl App {
 }
 
 impl eframe::App for App {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if let Some(play) = &mut self.play {
+            play.feed(ctx, raw);
+        }
+    }
+
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.autosaver.flush(); // don't lose an autosave, or leave a stale one
     }
@@ -1755,6 +1779,14 @@ impl eframe::App for App {
         }
         devshot::tick(&ctx, &mut self.frame_no);
         devshot::record(&ctx, self);
+        if crate::platform::take_dialog_failure() {
+            self.notify(tr("No file dialog could be opened, so nothing was saved or opened. Install xdg-desktop-portal (or zenity) and try again."));
+        }
+        if let Some(play) = &self.play {
+            crate::play::draw_pointer(&ctx, play.pointer());
+            // keep reading commands (a request made before the pass is dropped)
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
+        }
         self.apply_look(&ctx);
 
         let focus = self.focus;
@@ -1805,10 +1837,13 @@ impl eframe::App for App {
             } else {
                 egui::Panel::right("side")
             };
-            side.default_size(240.0).show(ui, |ui| {
+            // as wide as the widest tool's options, so changing tools never
+            // moves the canvas (the width only changes when you drag it)
+            side.default_size(330.0).show(ui, |ui| {
                 // long tool options (slices, say) scroll rather than vanish
                 egui::ScrollArea::vertical()
                     .id_salt("side")
+                    .auto_shrink([false, true])
                     .show(ui, |ui| self.side_panel(ui));
             });
         }

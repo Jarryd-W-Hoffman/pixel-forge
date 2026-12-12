@@ -11,6 +11,15 @@ use crate::history::Edit;
 use crate::settings::{self, Recovery};
 use crate::{io, palette};
 
+/// Seconds of no edits before autosave writes, however long the interval.
+const IDLE_AUTOSAVE_SECS: f64 = 3.0;
+
+/// Seconds until the next autosave is due (≤ 0: now), given the interval,
+/// how long the work has been unsaved and how long since the last edit.
+fn autosave_wait(every: f64, unsaved_for: f64, idle_for: f64) -> f64 {
+    (every - unsaved_for).min(IDLE_AUTOSAVE_SECS - idle_for)
+}
+
 /// Something done to the documents. Closing a tab or quitting may need
 /// the unsaved-changes prompt first; the rest open new tabs.
 #[derive(Clone, Debug, PartialEq)]
@@ -157,6 +166,23 @@ pub enum Dialog {
         error: Option<String>,
     },
     About,
+}
+
+impl Dialog {
+    /// Dialogs that change the picture: they open beside the canvas, not
+    /// over it, so the art (and any live preview) can be seen.
+    pub fn changes_picture(&self) -> bool {
+        matches!(
+            self,
+            Dialog::Outline { .. }
+                | Dialog::Adjust { .. }
+                | Dialog::Reduce { .. }
+                | Dialog::Variants { .. }
+                | Dialog::ReplaceColour { .. }
+                | Dialog::HueShift(_)
+                | Dialog::Normals(_)
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -572,8 +598,9 @@ impl App {
         });
     }
 
-    /// Write an autosave a while (a minute, unless changed in Preferences)
-    /// after the first unsaved change.
+    /// Write an autosave once editing pauses for a few seconds, or a while
+    /// (a minute, unless changed in Preferences) after the first unsaved
+    /// change if it never does.
     pub fn tick_autosave(&mut self, ctx: &egui::Context) {
         for e in self.autosaver.errors() {
             self.notify(crate::i18n::trf(
@@ -587,7 +614,10 @@ impl App {
         }
         let now = ctx.input(|i| i.time);
         let since = *self.dirty_since.get_or_insert(now);
-        let wait = every as f64 - (now - since);
+        if self.last_change.0 != self.revision {
+            self.last_change = (self.revision, now);
+        }
+        let wait = autosave_wait(every as f64, now - since, now - self.last_change.1);
         if wait > 0.0 {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
             return;
@@ -796,6 +826,18 @@ mod tests {
         assert!(a.modified);
         a.history.undo(&mut a.doc);
         assert_eq!((a.doc.width, a.doc.height), (4, 4));
+    }
+
+    #[test]
+    fn autosave_runs_when_editing_pauses_or_the_interval_passes() {
+        // still drawing, a few seconds in: wait for a pause
+        assert!(autosave_wait(60.0, 5.0, 0.5) > 0.0);
+        // paused for 3 s: save now, long before the minute is up
+        assert!(autosave_wait(60.0, 10.0, 3.0) <= 0.0);
+        // drawing non-stop for a minute: save anyway
+        assert!(autosave_wait(60.0, 60.0, 0.1) <= 0.0);
+        // a short interval still wins over the pause
+        assert!(autosave_wait(1.0, 1.0, 0.0) <= 0.0);
     }
 
     #[test]

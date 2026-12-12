@@ -39,7 +39,21 @@ impl App {
         let Some(mut dialog) = self.dialog.take() else {
             return;
         };
-        let modal = egui::Modal::new(egui::Id::unique("pf-dialog")).show(ctx, |ui| {
+        let id = egui::Id::unique("pf-dialog");
+        let mut modal = egui::Modal::new(id);
+        if dialog.changes_picture() && !self.hide_panels && !self.focus {
+            // over the side panel with a light backdrop, so the canvas (and
+            // any preview on it) stays in view
+            let (align, x) = if self.settings.prefs.layout.panel_left {
+                (egui::Align2::LEFT_TOP, 60.0)
+            } else {
+                (egui::Align2::RIGHT_TOP, -12.0)
+            };
+            modal = modal
+                .area(egui::Modal::default_area(id).anchor(align, egui::vec2(x, 64.0)))
+                .backdrop_color(egui::Color32::from_black_alpha(24));
+        }
+        let modal = modal.show(ctx, |ui| {
             ui.set_width(360.0);
             let (enter, esc) =
                 ui.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
@@ -928,6 +942,8 @@ fn outline_ui(
     if app.selection.is_some() {
         ui.weak(tr("Only inside the selection."));
     }
+    ui.add_space(8.0);
+    outline_preview(app, ui, *colour, *place, *shape);
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
@@ -940,6 +956,70 @@ fn outline_ui(
         }
     });
     choice
+}
+
+/// This frame as it would look outlined, so the choice can be seen before
+/// it's made. Rebuilt only when the options change.
+fn outline_preview(
+    app: &App,
+    ui: &mut egui::Ui,
+    colour: Rgba,
+    place: OutlinePlace,
+    shape: OutlineShape,
+) {
+    type Cached = (
+        Rgba,
+        OutlinePlace,
+        OutlineShape,
+        usize,
+        u64,
+        egui::TextureHandle,
+    );
+    let id = egui::Id::unique("outline-preview");
+    let key = (colour, place, shape, app.frame, app.revision);
+    let cached: Option<Cached> = ui.data(|d| d.get_temp(id));
+    let tex = match cached {
+        Some((c, p, s, f, r, tex)) if (c, p, s, f, r) == key => tex,
+        _ => {
+            let mut doc = app.doc.clone();
+            let (w, h) = (doc.width as i32, doc.height as i32);
+            let before = doc.buffer(app.frame, app.layer).to_vec();
+            let paint = app.paint_colour(colour);
+            let out = crate::transform::outline(&before, w, h, paint, place, shape);
+            let buf = doc.buffer_mut(app.frame, app.layer);
+            for (i, p) in out.into_iter().enumerate() {
+                let at = ((i as i32) % w, (i as i32) / w);
+                if app.selection.as_ref().is_none_or(|s| s.contains(at)) {
+                    buf[i] = p;
+                }
+            }
+            let px: Vec<u8> = doc.composite(app.frame).into_iter().flatten().collect();
+            let image = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px);
+            let tex =
+                ui.ctx()
+                    .load_texture("outline-preview", image, egui::TextureOptions::NEAREST);
+            ui.data_mut(|d| d.insert_temp(id, (key.0, key.1, key.2, key.3, key.4, tex.clone())));
+            tex
+        }
+    };
+    // whole-pixel scale, at most 160 px on a side
+    let (w, h) = (app.doc.width as f32, app.doc.height as f32);
+    let fit = 160.0 / w.max(h);
+    let scale = if fit >= 1.0 { fit.floor() } else { fit };
+    let size = egui::vec2(w * scale, h * scale);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    if let Some((_, checker)) = &app.checker {
+        let uv =
+            egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(size.x / 16.0, size.y / 16.0));
+        ui.painter()
+            .image(checker.id(), rect, uv, egui::Color32::WHITE);
+    }
+    ui.painter().image(
+        tex.id(),
+        rect,
+        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        egui::Color32::WHITE,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]

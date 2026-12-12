@@ -415,18 +415,22 @@ impl App {
     }
 
     /// Diff the current layer against `before` and record it.
-    pub fn push_patch(&mut self, before: &[Rgba]) {
+    /// Record the change from `before` as an undo step. False if nothing
+    /// changed (or it went in as a tile edit).
+    pub fn push_patch(&mut self, before: &[Rgba]) -> bool {
         self.queue_event("draw");
         if self.tileset().is_some() {
             self.push_tile_change(before);
-            return;
+            return false;
         }
         let w = self.doc.width;
         if let Some(p) = Patch::diff(w, self.frame, self.layer, before, self.layer_buf()) {
             self.history.name_next(self.tool.label());
             self.history.push(Edit::Pixels(p), &self.doc);
             self.mark_modified();
+            return true;
         }
+        false
     }
 
     fn sample(&self, p: Point) -> Option<Rgba> {
@@ -1066,8 +1070,25 @@ impl App {
         self.selection = f.sel().clipped(w, h);
         let (frame, layer) = (self.frame, self.layer);
         (self.frame, self.layer) = (f.frame, f.layer);
-        self.push_patch(&f.before);
+        let pushed = self.push_patch(&f.before);
         (self.frame, self.layer) = (frame, layer);
+        if pushed {
+            // undo puts the outline back where the pixels came from
+            let before = f.origin.clone().or_else(|| self.selection.clone());
+            self.history.set_selection(before, self.selection.clone());
+        }
+    }
+
+    /// Put a floating block back where it came from, as if it had never
+    /// moved (a paste goes away). False if nothing was floating.
+    pub fn cancel_floating(&mut self) -> bool {
+        let Some(f) = self.floating.take() else {
+            return false;
+        };
+        *self.doc.buffer_mut(f.frame, f.layer) = f.before;
+        self.selection = f.origin;
+        self.dirty = true;
+        true
     }
 
     pub fn select_all(&mut self) {

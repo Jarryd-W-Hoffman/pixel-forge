@@ -21,7 +21,8 @@ stateDiagram-v2
     Floating --> Marquee: drag outside (commit)
     Floating --> None: click outside (commit)
     Selected --> None: Esc / Ctrl+D
-    Floating --> None: Esc / Ctrl+D (commits first)
+    Floating --> Selected: Esc (puts the pixels back)
+    Floating --> None: Ctrl+D (commits first)
 ```
 
 While it floats, the layer is rebuilt every time the block moves:
@@ -52,6 +53,8 @@ Because transparent pixels in the block don't overwrite what's underneath, you c
 
 - <kbd>Ctrl</kbd>+<kbd>A</kbd> selects the whole canvas.
 - Click anywhere without dragging (or press <kbd>Esc</kbd> or <kbd>Ctrl</kbd>+<kbd>D</kbd>) to deselect.
+- Changed your mind about a move? <kbd>Esc</kbd> while the block is still floating puts the pixels back where they were, as if you'd never moved them (a paste goes away). A second <kbd>Esc</kbd> deselects.
+- Undo and redo bring the selection outline back with the pixels, so after undoing a move the outline is where the pixels are.
 
 ## Lasso
 
@@ -147,7 +150,7 @@ Scale2x only ever copies existing colours, so the result stays in your palette. 
 
 ## Outline
 
-**Image → Outline…** draws a one-pixel outline around the art on the current cel, in any colour (it starts as your primary):
+**Image → Outline…** draws a one-pixel outline around the art on the current cel, in any colour (it starts as the darkest colour in your palette). The dialog opens beside the canvas and shows a preview of the frame as it would look, so you can try the options before committing:
 
 ![The potion with a yellow outline added around it.](images/outline.png)
 

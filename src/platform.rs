@@ -9,8 +9,76 @@ use std::path::Path;
 /// True in the browser build.
 pub const WEB: bool = cfg!(target_arch = "wasm32");
 
+/// The system's file dialog. In play mode (`PF_PLAY`) a scripted
+/// `answer` stands in for the person's choice, so a session can save and
+/// export without a dialog it can't see.
 #[cfg(not(target_arch = "wasm32"))]
-pub use rfd::FileDialog;
+pub struct FileDialog(rfd::FileDialog);
+
+#[cfg(not(target_arch = "wasm32"))]
+#[allow(dead_code)]
+impl FileDialog {
+    pub fn new() -> Self {
+        Self(rfd::FileDialog::new())
+    }
+    pub fn add_filter(self, name: impl Into<String>, extensions: &[impl ToString]) -> Self {
+        Self(self.0.add_filter(name, extensions))
+    }
+    pub fn set_file_name(self, name: impl Into<String>) -> Self {
+        Self(self.0.set_file_name(name))
+    }
+    pub fn set_directory(self, dir: impl AsRef<Path>) -> Self {
+        Self(self.0.set_directory(dir))
+    }
+    pub fn set_title(self, title: impl Into<String>) -> Self {
+        Self(self.0.set_title(title))
+    }
+    pub fn pick_file(self) -> Option<std::path::PathBuf> {
+        match crate::play::take_answer() {
+            Some(answer) => answer,
+            None => watch(|| self.0.pick_file()),
+        }
+    }
+    pub fn pick_folder(self) -> Option<std::path::PathBuf> {
+        match crate::play::take_answer() {
+            Some(answer) => answer,
+            None => watch(|| self.0.pick_folder()),
+        }
+    }
+    pub fn save_file(self) -> Option<std::path::PathBuf> {
+        match crate::play::take_answer() {
+            Some(answer) => answer,
+            None => watch(|| self.0.save_file()),
+        }
+    }
+}
+
+/// Set when a dialog came back empty too fast for anyone to have seen it:
+/// no portal or zenity to show one, rather than the person cancelling.
+#[cfg(not(target_arch = "wasm32"))]
+static DIALOG_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(not(target_arch = "wasm32"))]
+fn watch(show: impl FnOnce() -> Option<std::path::PathBuf>) -> Option<std::path::PathBuf> {
+    let start = std::time::Instant::now();
+    let picked = show();
+    if picked.is_none() && start.elapsed() < std::time::Duration::from_millis(250) {
+        DIALOG_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    picked
+}
+
+/// True (once) if a file dialog failed to open since the last call.
+pub fn take_dialog_failure() -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        DIALOG_FAILED.swap(false, std::sync::atomic::Ordering::Relaxed)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        false
+    }
+}
 
 /// The browser has no dialogs that hand back a path, so these never pick
 /// anything; the browser build goes through [`pick`] and [`download`].

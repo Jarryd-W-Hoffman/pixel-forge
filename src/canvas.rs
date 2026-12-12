@@ -719,7 +719,9 @@ fn draw_grid(
     step: (u32, u32),
     origin: (i32, i32),
 ) {
-    let stroke = Stroke::new(1.0, Color32::from_rgba_unmultiplied(0, 0, 0, 60));
+    // mid-grey: lighter than the dark checkerboard and empty canvas, darker
+    // than light pixels, so the grid shows everywhere
+    let stroke = Stroke::new(1.0, Color32::from_rgba_unmultiplied(128, 128, 128, 80));
     draw_grid_lines(painter, viewport, canvas, cell, size, step, origin, stroke);
 }
 

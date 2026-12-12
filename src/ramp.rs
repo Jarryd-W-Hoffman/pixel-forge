@@ -161,7 +161,7 @@ impl App {
     /// The Shading ink's options: which ramps it steps along.
     pub fn shading_options(&mut self, ui: &mut egui::Ui) {
         ui.weak(tr(
-            "Left: a step along the ramp, right: a step back. Pixels in no ramp are left alone.",
+            "Left: the ramp's next colour (usually lighter), right: the one before (usually darker). Pixels in no ramp are left alone.",
         ));
         if self.palette_range.is_some() {
             ui.label(tr("Ramp: the Shift+clicked range"));

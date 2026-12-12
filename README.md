@@ -192,7 +192,8 @@
 
 ### 🧩 Scripting
 
-- **Scripts in [Rhai](https://rhai.rs)** read and paint pixels, draw lines, boxes and ellipses, flood fill, copy cels, select, add tags and slices, place tilemap tiles, add layers and frames, and change the palette, as one undo step.
+- **Scripts in [Rhai](https://rhai.rs)** read and paint pixels, draw lines, boxes and ellipses, flood fill, blend see-through colours, write text in the built-in pixel fonts, copy cels, select, add tags and slices, place tilemap tiles, add layers and frames, and change the palette, as one undo step.
+- **Share helpers between scripts:** `import "kit";` brings in `kit.rhai` from the same folder, so a palette, a font or how your buttons look lives in one place.
 - **A script editor** inside the app: highlighted code with line numbers, templates to start from, the script's params as live controls, a searchable reference you click to insert, and a console. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> runs it, and each run can replace the last, so you can tweak and rerun.
 - **Live preview:** the canvas shows what a script would do as you type and move its params, before anything is applied.
 - **Suggestions as you type:** after `sprite.` and `params.`, and for the colour functions and keywords.
@@ -205,8 +206,8 @@
 - **A Scripts menu** of your own scripts and six examples (invert, drop shadow, grayscale, checkerboard, palette report, noise), plus <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> to repeat the last one.
 - **Script dialogs:** a script lists its settings in `// param:` lines (numbers, colours, choices, checkboxes, text) and Pixel Forge asks for them before it runs.
 - **Plugins:** a script with `// on: save` (or open, draw, new-frame, new-layer) runs by itself when that happens. Switch each one on or off in Scripts → Plugins.
-- **Sandboxed:** scripts can't touch files or the network, and runaway loops are stopped.
-- **From the command line:** `pixel-forge --script shadow.rhai hero.pxf --param dx=2 -o hero.png` in a build pipeline.
+- **Sandboxed:** scripts can't write files or use the network, read nothing but the scripts they import from their own folder, and runaway loops are stopped.
+- **From the command line:** `pixel-forge --script shadow.rhai hero.pxf --param dx=2 -o hero.png` in a build pipeline, or `--new 320x180` to start from a blank canvas.
 
 ### 🔀 Git and game engines
 
@@ -302,6 +303,24 @@
 - **Animated GIF, PNG and WebP** export of any tag, in its loop direction, with each frame's timing. APNG and WebP keep full colour and soft transparency.
 - **Sprite sheets** in a grid or packed tightly, trimmed, padded and extruded, with **JSON in Aseprite's format**, so existing importers for Godot, Unity, GameMaker and Phaser read the frames, durations, tags and slices.
 - **Slices:** named regions with 9-slice centres for stretchy UI and pivots for placing sprites, in the JSON and exported as their own PNGs.
+
+## Example: a game asset kit
+
+[**Ember Hollow**](examples/ember-hollow) is a small, matching set of platformer art made entirely with Pixel Forge's scripting:
+- an animated hero, a slime, a bat and a coin;
+- a 16-tile tileset and item icons;
+- a UI kit of panels, buttons, checkboxes, sliders, a dialogue box and bars;
+- title, pause, options, game-over and HUD screens.
+
+It comes as `.pxf` projects to open and edit, game-ready exports (sheets with JSON, sliced UI, GIF previews), and the scripts that drew it all, sharing one `kit.rhai`.
+
+<p align="center">
+    <img src="examples/ember-hollow/export/screens/title@3x.png" alt="Ember Hollow's title screen: a hooded hero by a campfire under a dusk sky, the logo, and a wooden menu panel with New Game highlighted." width="700">
+</p>
+
+| Hero | Slime | Bat | Coin |
+| --- | --- | --- | --- |
+| ![The hero running](examples/ember-hollow/export/previews/hero-run.gif) | ![The slime bouncing](examples/ember-hollow/export/previews/slime-idle.gif) | ![The bat flapping](examples/ember-hollow/export/previews/bat-fly.gif) | ![The coin spinning](examples/ember-hollow/export/previews/coin-spin.gif) |
 
 ## User manual
 
@@ -520,6 +539,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M39 | Ramps: shading along every ramp found in the palette, and hue-shift shading for art already drawn | ✅ Done |
 | M40 | Speed on big canvases: redraw only what a structural step or frame change altered, blend each layer only inside its bounds, shared blank cels, parallel texture conversion, rigged parts posed at their own size | ✅ Done |
 | v1.2 | Release: command palette and quick bar, brush dynamics, curve mirror, animation helpers, sound for lip sync, rigging, palette ramps and hue-shift shading, faster big canvases; version 1.2.0 | ✅ Done |
+| M41 | Scripting fixes from making a real asset kit: `import` other scripts from the script's folder (and Rhai's own file access closed off), text in the built-in fonts, blending, `--new WxH` from the command line, deeper nesting; the Ember Hollow example kit | 🚧 In progress |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

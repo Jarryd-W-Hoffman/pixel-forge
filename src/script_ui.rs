@@ -18,6 +18,22 @@ impl App {
         self.storage.as_ref().map(|s| s.config.join("scripts"))
     }
 
+    /// Where a script's `import "name"` looks: a file script's own folder;
+    /// for what's in the editor, its file's folder; else your scripts folder.
+    pub fn script_folder(&self, info: &ScriptInfo) -> Option<PathBuf> {
+        info.folder()
+            .or_else(|| match info.source {
+                ScriptSource::Text(_) => self
+                    .script_editor
+                    .doc
+                    .path
+                    .as_ref()
+                    .and_then(|p| p.parent().map(|d| d.to_path_buf())),
+                _ => None,
+            })
+            .or_else(|| self.scripts_dir())
+    }
+
     /// Run a script on the current document, as one undo step; a script
     /// with params asks for them first.
     pub fn run_script(&mut self, info: &ScriptInfo) {
@@ -55,6 +71,7 @@ impl App {
                 .zip(values)
                 .collect(),
             event: event.to_string(),
+            folder: self.script_folder(info),
         };
         let out = script::run_with(&text, &self.doc, (self.frame, self.layer), sel, &vars)?;
         if let Some(sel) = out.selection {

@@ -61,6 +61,7 @@ mod script;
 mod script_api;
 mod script_complete;
 mod script_editor;
+mod script_import;
 mod script_params;
 mod script_preview;
 mod script_share;

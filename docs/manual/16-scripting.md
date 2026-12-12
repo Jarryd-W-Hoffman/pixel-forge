@@ -253,6 +253,38 @@ These paint on the current layer and frame, like `set`. Anything off the canvas 
 | `sprite.rect(x, y, w, h, colour)`, `sprite.fill_rect(…)` | A box's outline, or a filled box |
 | `sprite.ellipse(x, y, w, h, colour)`, `sprite.fill_ellipse(…)` | An ellipse in that box, outlined or filled |
 | `sprite.flood(x, y, colour)` | Fills the area of one colour around a pixel, like the fill tool |
+| `sprite.blend(x, y, colour)` | Lays a see-through colour over a pixel, as the pencil does |
+| `sprite.blend_rect(x, y, w, h, colour)` | The same over a box: a shadow, a tint, a dimmed backdrop |
+
+`set`, `fill` and the shapes put the colour in as it is, see-through or not, replacing the pixel. `blend` and `blend_rect` mix it with what's there: `rgba(0, 0, 0, 128)` darkens by half.
+
+### Text
+
+Text in the fonts that come with Pixel Forge (the [Text tool](23-text.md)'s *Plain 5×7* and *Tiny 3×5*):
+
+| | |
+| --- | --- |
+| `sprite.text(x, y, text, colour)` | Text with its top-left corner at x, y. `\n` starts a new line |
+| `sprite.text(x, y, text, colour, options)` | The same, with any of these options |
+| `sprite.measure(text)`, `sprite.measure(text, options)` | How big it comes out: `#{w, h}` |
+
+| Option | Means |
+| --- | --- |
+| `size` | How many times bigger, 1 to 64 (default 1) |
+| `font` | `"plain"` (5×7, the default) or `"tiny"` (3×5, capitals) |
+| `align` | `"left"` (default), `"centre"` or `"right"`: x is the text's left edge, middle or right edge |
+| `spacing`, `line_spacing` | Extra pixels between letters and between lines (default 0 and 1) |
+
+```rhai
+// a title with a one-pixel outline and a shadow, centred
+let o = #{size: 3, align: "centre"};
+let x = sprite.width / 2;
+sprite.text(x + 1, 13, "EMBER", rgb(110, 31, 42), o);            // shadow
+for d in [[-1, 0], [1, 0], [0, -1], [0, 1]] {
+    sprite.text(x + d[0], 10 + d[1], "EMBER", rgb(26, 20, 35), o); // outline
+}
+sprite.text(x, 10, "EMBER", rgb(244, 197, 66), o);
+```
 
 ### Selection
 
@@ -298,6 +330,41 @@ for row in 0..rows {
 
 Scripts can change locked and hidden layers. Painting doesn't stop at the selection either: use `sprite.selected(x, y)` to keep inside it, as the examples do.
 
+## Use other scripts: import
+
+Helpers you use in many scripts (a palette, a font, how your buttons look) can live in a script of their own. Put it in the same folder and import it by name:
+
+```rhai
+import "kit";              // kit.rhai's functions are yours: art(…), sprite.panel(…)
+import "kit" as kit;       // or Rhai's usual form: kit::panel(sprite, …)
+```
+
+With `import "kit";` a helper written with `this` works as a method on the sprite:
+
+```rhai
+// kit.rhai
+fn panel(x, y, w, h) {
+    this.fill_rect(x, y, w, h, colour("#fbeaa0"));
+    this.rect(x, y, w, h, colour("#1a1423"));
+}
+
+// title.rhai
+import "kit";
+sprite.panel(10, 10, 100, 60);
+```
+
+A script can import only scripts in **its own folder**, by plain name: `import "kit"` reads `kit.rhai` beside it, and names with `/`, `..` or a drive are refused. Its own folder is the file's folder for a script file and from the command line, and your scripts folder for the Examples and a new, unsaved editor tab. Imported scripts can import others, up to 16 deep. In the browser there are no folders, so scripts there can't import.
+
+```text
+run(script):
+    for each `import "name";` line (without `as`), and theirs in turn:
+        file = the script's folder / name.rhai      # plain names only
+        merge file's functions into the script      # the script's own win a clash
+    `import "name" as x;` loads the file as module x the same way
+```
+
+The [Ember Hollow example](../../examples/ember-hollow) is built this way: one `kit.rhai` with the palette and the UI pieces, and a script per sprite or screen.
+
 ## Colours
 
 A colour is a number, `0xRRGGBBAA`: `0xff0000ff` is opaque red, and `CLEAR` (0) is fully transparent.
@@ -331,7 +398,10 @@ Run a script on a file without opening a window, for build scripts and asset pip
 ```sh
 pixel-forge --script outline.rhai hero.pxf                 # saves back into hero.pxf
 pixel-forge --script grayscale.rhai hero.aseprite -o grey.png
+pixel-forge --script title.rhai --new 320x180 -o title.pxf # on a blank canvas
 ```
+
+`--new WxH` starts from a blank, transparent canvas of that size (up to 4096×4096) instead of a file, and needs `-o`.
 
 Give params with `--param NAME=VALUE` (as many as you need), in the same form as the defaults. The rest take their defaults:
 
@@ -345,7 +415,7 @@ What the script prints goes to the terminal. If it fails, the error goes to the 
 
 ## Safe to run
 
-Scripts can't read or write files, use the network or run programs: all they can reach is the `sprite`. A script that runs too long (500 million steps, roughly half a minute) is stopped with an error, so a mistake like an endless loop can't hang Pixel Forge for good. While a script runs, the window waits for it. A pixel-by-pixel script on a big canvas can take a few seconds.
+Scripts can't write files, use the network or run programs, and the only files they can read are other scripts in their own folder, with `import`: all else they can reach is the `sprite`. A script that runs too long (500 million steps, roughly half a minute) is stopped with an error, so a mistake like an endless loop can't hang Pixel Forge for good. While a script runs, the window waits for it. A pixel-by-pixel script on a big canvas can take a few seconds.
 
 ## Learn Rhai
 

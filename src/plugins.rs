@@ -107,6 +107,7 @@ impl App {
                 .map(|(v, p)| (p.name.clone(), v))
                 .collect(),
             event: event.to_string(),
+            folder: self.script_folder(info),
         };
         let sel = self.selection.clone();
         match script::run_with(&text, &self.doc, (self.frame, self.layer), sel, &vars) {

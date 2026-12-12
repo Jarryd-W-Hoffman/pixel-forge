@@ -26,6 +26,8 @@ pub enum Gesture {
         /// Brush dynamics: how far the stroke has gone since the last stamp.
         travel: f32,
     },
+    /// Posing a rigged part with the Pose tool.
+    Pose(Box<crate::rig::PoseDrag>),
     /// Dragging out the curve mirror's axis.
     Axis {
         pts: Vec<Point>,
@@ -480,6 +482,10 @@ impl App {
             self.press_slice(p);
             return;
         }
+        if tool == Tool::Pose {
+            self.press_pose(p, mods);
+            return;
+        }
         if tool == Tool::Text {
             self.press_text(p);
             self.gesture = Some(Gesture::Idle);
@@ -616,6 +622,7 @@ impl App {
             | Tool::Wand
             | Tool::Slice
             | Tool::Text
+            | Tool::Pose
             | Tool::Pan => {
                 unreachable!()
             }
@@ -812,6 +819,7 @@ impl App {
                 Gesture::Move { last: p }
             }
             g @ Gesture::Slice { .. } => self.drag_slice(g, p),
+            Gesture::Pose(d) => self.drag_pose(d, p),
             Gesture::Spray { before, colour } => {
                 self.spray_at(p, colour);
                 Gesture::Spray { before, colour }
@@ -893,6 +901,7 @@ impl App {
                 self.selection = None;
             }
             Some(g @ Gesture::Slice { .. }) => self.release_slice(g),
+            Some(Gesture::Pose(d)) => self.release_pose(d),
             Some(Gesture::Lasso { points, base, op }) => {
                 let (w, h) = (self.doc.width, self.doc.height);
                 self.selection = if points.len() == 1 && op == Op::Replace {
@@ -925,6 +934,7 @@ impl App {
                 self.selection = base;
             }
             Some(Gesture::Slice { before, .. }) => self.doc.slices = before,
+            Some(Gesture::Pose(d)) => self.cancel_pose(d),
             Some(Gesture::Path(d)) => {
                 let (frame, layer) = (self.frame, self.layer);
                 self.doc.buffer_mut(frame, layer).copy_from_slice(&d.before);

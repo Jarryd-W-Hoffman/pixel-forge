@@ -614,6 +614,25 @@ fn items() -> Vec<Item> {
             None,
         ),
         (
+            "rig.tween-poses",
+            "Tween poses",
+            "Pose",
+            |a| {
+                let (x, y) = a.selected_frames();
+                y >= x + 2
+            },
+            |a| a.tween_poses(a.pose_easing),
+            None,
+        ),
+        (
+            "rig.reset-pose",
+            "Reset pose",
+            "Pose",
+            |a| a.doc.bone_of(a.layer).is_some(),
+            |a| a.reset_pose(),
+            None,
+        ),
+        (
             "timeline.smear",
             "Smear frame…",
             "Timeline",

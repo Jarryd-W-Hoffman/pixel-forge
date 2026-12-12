@@ -18,6 +18,7 @@ These are the defaults. Almost every one can be changed in **File → Preference
 | <kbd>Shift</kbd>+<kbd>B</kbd> | Spray | <kbd>Shift</kbd>+<kbd>R</kbd> | Jumble |
 | <kbd>Shift</kbd>+<kbd>L</kbd> | Curve | <kbd>Shift</kbd>+<kbd>U</kbd> | Polygon |
 | <kbd>Shift</kbd>+<kbd>Q</kbd> | Contour | <kbd>T</kbd> | Text |
+| <kbd>J</kbd> | Pose | | |
 
 Tools that share a button in the tool strip: right-click the button for the others.
 

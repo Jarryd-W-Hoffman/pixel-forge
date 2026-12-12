@@ -133,6 +133,8 @@ pub struct App {
     pub sound_warned: bool,
     /// The next drag draws the curve mirror's axis.
     pub drawing_axis: bool,
+    /// The Pose tool's easing for Tween poses.
+    pub pose_easing: crate::tween::Easing,
     /// Turned and flipped custom brushes for the stroke being drawn.
     pub stamp_cache: crate::dynamics::StampCache,
     /// The tool each tool-strip button shows: its group's last used.
@@ -321,6 +323,7 @@ impl App {
             player: Default::default(),
             sound_warned: false,
             drawing_axis: false,
+            pose_easing: crate::tween::Easing::EaseInOut,
             group_tool: crate::tools::GROUPS.map(|g| g[0]),
             stroke_ink: Ink::Simple,
             stroke_other: [0, 0, 0, 0],
@@ -1530,6 +1533,9 @@ impl App {
         }
         if t == Tool::Slice {
             self.slice_panel(ui);
+        }
+        if t == Tool::Pose {
+            self.pose_panel(ui);
         }
         if t == Tool::Text {
             self.text_options(ui);

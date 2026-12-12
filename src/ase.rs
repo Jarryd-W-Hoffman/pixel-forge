@@ -651,6 +651,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                     Cel {
                         image,
                         opacity: *opacity,
+                        pose: None,
                     }
                 }
                 Some(CelData::Pixels {
@@ -681,6 +682,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                     Cel {
                         image: doc.images.len() - 1,
                         opacity: *opacity,
+                        pose: None,
                     }
                 }
                 Some(CelData::Tiles {
@@ -730,6 +732,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                     Cel {
                         image: doc.images.len() - 1,
                         opacity: *opacity,
+                        pose: None,
                     }
                 }
                 _ => {
@@ -737,6 +740,7 @@ pub fn from_ase(bytes: &[u8]) -> Result<AseFile, String> {
                     Cel {
                         image: doc.images.len() - 1,
                         opacity: 255,
+                        pose: None,
                     }
                 }
             };

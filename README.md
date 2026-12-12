@@ -271,6 +271,12 @@
 </p>
 
 - **Playback** of any tag (or just the selected frames) at real speed, a floating **preview window** that plays while you draw, and **onion skin** of up to three frames each way, fading with distance.
+- **Rigging:** give parts pivots and turn them with the **Pose** tool. Bones nest by layer group, and **Tween poses** fills in the frames between two poses (RotSprite keeps turned lines clean).
+
+<p align="center">
+    <img src="docs/manual/images/rig.gif" alt="A pixel-art figure waving: the arm is drawn once, rigged at the shoulder and elbow, and posed and tweened." width="400">
+</p>
+
 - **Animation helpers:** add a **smear frame** (stretched or multiples) between two poses, work out **lip sync** from a typed line of dialogue (timed to a WAV voice track, shown as a waveform under the timeline and played along) using your mouth shapes, and **outline** a layer on every frame at once.
 
 <p align="center">
@@ -310,7 +316,7 @@ The features above are the short version. The **[user manual](docs/manual/README
 | [Scripting](docs/manual/16-scripting.md) | [Git and game engines](docs/manual/17-git-and-game-engines.md) | [In the browser](docs/manual/18-in-the-browser.md) |
 | [Slices](docs/manual/19-slices.md) | [Drawing aids](docs/manual/20-drawing-aids.md) | [Normal maps and lighting](docs/manual/21-normal-maps-and-lighting.md) |
 | [Speed](docs/manual/22-speed.md) | [Text](docs/manual/23-text.md) | [Live collaboration](docs/manual/24-collaboration.md) |
-| [Command palette and focus mode](docs/manual/25-commands-and-focus.md) | | |
+| [Command palette and focus mode](docs/manual/25-commands-and-focus.md) | [Rigging and posing](docs/manual/26-rigging.md) | |
 
 ## Keyboard shortcuts
 
@@ -329,6 +335,7 @@ The features above are the short version. The **[user manual](docs/manual/README
 | <kbd>H</kbd> | Pan | | <kbd>0</kbd> / <kbd>#</kbd> | Fit to window, toggle grid |
 | <kbd>D</kbd> | Gradient | | <kbd>P</kbd> / <kbd>,</kbd> <kbd>.</kbd> | Play, previous / next frame |
 | <kbd>C</kbd> | Slice | | <kbd>Ctrl</kbd>+<kbd>K</kbd> / <kbd>F11</kbd> | Command palette, focus mode |
+| <kbd>J</kbd> | Pose | | | |
 
 ## Getting started
 
@@ -508,6 +515,7 @@ Pixel Forge is built in milestones, each a pull request:
 | M35 | Mirror across a curve you draw: strokes reflected as strokes of their own, shapes sampled backwards so they have no holes | ✅ Done |
 | M36 | Animation helpers: smear frames (stretched or multiples), lip sync from typed dialogue, and outlining a layer on many frames at once | ✅ Done |
 | M37 | Sound for lip sync: WAV import, a waveform row in the timeline, playback with the animation, and mouth timing from the voice's loudness | 🚧 In progress |
+| M38 | Rigging: pivots on layers and groups, the Pose tool, poses saved per cel, Tween poses with easing | 🚧 In progress |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

@@ -148,6 +148,7 @@ pub fn smoothed(doc: &Document, scale: u32) -> (Document, u32) {
             cels: vec![crate::document::Cel {
                 image: f,
                 opacity: 255,
+                pose: None,
             }],
             delay_ms: doc.frames[f].delay_ms,
         });

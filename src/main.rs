@@ -55,6 +55,7 @@ mod prefs;
 mod ramp;
 mod raster;
 mod references;
+mod rig;
 mod script;
 mod script_api;
 mod script_complete;

@@ -420,6 +420,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
     crate::guides::draw_custom_grid(app, &painter, viewport, canvas);
     crate::slices_ui::draw_slices(app, &painter, canvas);
+    if app.tool == crate::tools::Tool::Pose {
+        crate::rig::draw_bones(app, &painter, canvas, cell);
+    }
     crate::collab_ui::draw_cursors(app, &painter, canvas);
 
     // mirror axes

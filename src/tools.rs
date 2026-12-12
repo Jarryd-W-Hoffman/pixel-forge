@@ -24,6 +24,7 @@ pub enum Tool {
     Wand,
     Slice,
     Text,
+    Pose,
     Pan,
 }
 
@@ -32,7 +33,7 @@ pub const MAX_BRUSH: u32 = 32;
 
 /// The tool strip: one button per group, showing the group's last-used
 /// tool; right-click a button for the others.
-pub const GROUPS: [&[Tool]; 14] = [
+pub const GROUPS: [&[Tool]; 15] = [
     &[Tool::Pencil, Tool::Spray],
     &[Tool::Eraser],
     &[Tool::Fill],
@@ -46,11 +47,12 @@ pub const GROUPS: [&[Tool]; 14] = [
     &[Tool::Select, Tool::Lasso, Tool::Wand],
     &[Tool::Slice],
     &[Tool::Text],
+    &[Tool::Pose],
     &[Tool::Pan],
 ];
 
 impl Tool {
-    pub const ALL: [Tool; 20] = [
+    pub const ALL: [Tool; 21] = [
         Tool::Pencil,
         Tool::Spray,
         Tool::Eraser,
@@ -70,6 +72,7 @@ impl Tool {
         Tool::Wand,
         Tool::Slice,
         Tool::Text,
+        Tool::Pose,
         Tool::Pan,
     ];
 
@@ -94,6 +97,7 @@ impl Tool {
             Tool::Wand => "Magic wand",
             Tool::Slice => "Slice",
             Tool::Text => "Text",
+            Tool::Pose => "Pose",
             Tool::Pan => "Pan",
         })
     }
@@ -120,6 +124,7 @@ impl Tool {
             Tool::Wand => (Key::W, false),
             Tool::Slice => (Key::C, false),
             Tool::Text => (Key::T, false),
+            Tool::Pose => (Key::J, false),
             Tool::Pan => (Key::H, false),
         }
     }
@@ -413,6 +418,8 @@ pub struct ToolOptions {
     /// On a tilemap layer, drawing pixels on a tile changes every copy
     /// (or makes a new tile).
     pub tile_edit: crate::tilemap::TileEdit,
+    /// How the Pose tool redraws turned parts.
+    pub pose_resample: crate::transform::Resample,
 }
 
 impl ToolOptions {
@@ -461,6 +468,7 @@ impl Default for ToolOptions {
             dynamics: Default::default(),
             axis: None,
             tile_edit: crate::tilemap::TileEdit::Everywhere,
+            pose_resample: Default::default(),
         }
     }
 }

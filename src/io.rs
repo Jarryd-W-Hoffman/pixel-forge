@@ -98,6 +98,9 @@ struct PxfFile {
 struct PxfCel {
     image: usize,
     opacity: u8,
+    /// A rigged part's pose: [tenths of a degree, dx, dy, rest image].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pose: Option<[i64; 4]>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -138,6 +141,9 @@ struct PxfLayer {
     reference: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     normal: bool,
+    /// A bone's joint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pivot: Option<(i32, i32)>,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -421,6 +427,7 @@ pub fn to_pxf_as(doc: &Document, layout: PxfLayout) -> Result<Vec<u8>, String> {
                 collapsed: l.collapsed,
                 reference: l.reference,
                 normal: l.normal,
+                pivot: l.pivot,
             })
             .collect(),
         frames: doc
@@ -434,6 +441,9 @@ pub fn to_pxf_as(doc: &Document, layout: PxfLayout) -> Result<Vec<u8>, String> {
                     .map(|c| PxfCel {
                         image: c.image,
                         opacity: c.opacity,
+                        pose: c
+                            .pose
+                            .map(|p| [p.angle as i64, p.dx as i64, p.dy as i64, p.rest as i64]),
                     })
                     .collect(),
                 layers: Vec::new(),
@@ -524,6 +534,7 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
                 cels.push(Cel {
                     image: images.len() - 1,
                     opacity: 255,
+                    pose: None,
                 });
             }
             cels
@@ -536,9 +547,25 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
                 if c.image >= images.len() {
                     return Err(format!("frame {} uses a missing image", fi + 1));
                 }
+                let pose = match c.pose {
+                    Some([a, dx, dy, rest]) => {
+                        if rest < 0 || rest as usize >= images.len() {
+                            return Err(format!("frame {} poses a missing image", fi + 1));
+                        }
+                        let i16_of = |v: i64| v.clamp(i16::MIN as i64, i16::MAX as i64) as i16;
+                        Some(crate::document::Pose {
+                            angle: i16_of(a),
+                            dx: i16_of(dx),
+                            dy: i16_of(dy),
+                            rest: rest as usize,
+                        })
+                    }
+                    None => None,
+                };
                 cels.push(Cel {
                     image: c.image,
                     opacity: c.opacity,
+                    pose,
                 });
             }
             cels
@@ -619,6 +646,7 @@ pub fn from_pxf(bytes: &[u8]) -> Result<Document, String> {
             collapsed: l.collapsed,
             reference: l.reference,
             normal: l.normal,
+            pivot: l.pivot,
             ..LayerInfo::new(l.name)
         });
     }

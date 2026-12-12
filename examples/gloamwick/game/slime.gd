@@ -1,6 +1,6 @@
 extends CharacterBody2D
-## A slime: hops along, turning at walls and ledges. Stomp it; touch it
-## from the side and it stings.
+## A slime: hops along, turning at walls and ledges. Stomp it, cut it (one
+## swing) or shoot it (two arrows); touch it from the side and it stings.
 
 const Sheet := preload("res://game/sheet.gd")
 const SPEED := 22.0
@@ -9,9 +9,12 @@ var dir := -1
 var sprite: AnimatedSprite2D
 var _ledge: RayCast2D
 var _dead := false
+var hp := 2
+var _reel := 0.0  # knocked back, not patrolling
 
 
 func _ready() -> void:
+	add_to_group("enemies")
 	collision_layer = 4
 	collision_mask = 1
 	var shape := CollisionShape2D.new()
@@ -46,6 +49,12 @@ func _physics_process(delta: float) -> void:
 	if _dead:
 		return
 	velocity.y = minf(velocity.y + 640.0 * delta, 300.0)
+	if _reel > 0.0:
+		_reel -= delta
+		velocity.x = move_toward(velocity.x, 0.0, 300.0 * delta)
+		move_and_slide()
+		return
+	sprite.modulate = Color.WHITE
 	velocity.x = dir * SPEED
 	_ledge.position = Vector2(dir * 7, 4)
 	move_and_slide()
@@ -62,6 +71,20 @@ func _touched(body: Node) -> void:
 		squash()
 	else:
 		body.hurt(1, global_position.x)
+
+
+## Struck by the sword (2) or an arrow (1), from the side at `from_x`.
+func hit(damage: int, from_x: float) -> void:
+	if _dead:
+		return
+	hp -= damage
+	if hp <= 0:
+		squash()
+		return
+	Game.play("hit")
+	_reel = 0.35
+	sprite.modulate = Color(3, 3, 3)
+	velocity = Vector2(signf(global_position.x - from_x + 0.01) * 110.0, -90.0)
 
 
 func squash() -> void:

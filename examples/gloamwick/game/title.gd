@@ -71,7 +71,7 @@ func _ready() -> void:
 		buttons.append(UI.button("QUIT", 76, func() -> void: get_tree().quit()))
 	_menu = UI.menu(buttons, Vector2(206, 80), 3)
 	_ui.add_child(_menu)
-	_ui.add_child(UI.label("ARROWS OR WASD: MOVE   SPACE: JUMP   ESC: PAUSE", UI.LILAC, Vector2(4, 168)))
+	_ui.add_child(UI.label("MOVE: ARROWS  JUMP: Z  SWORD: X  BOW: C  PAUSE: ESC", UI.LILAC, Vector2(7, 168)))
 	(buttons[1] if Game.has_save() else buttons[0]).grab_focus()
 	if Game.demo:
 		get_tree().create_timer(2.5).timeout.connect(Game.new_game)

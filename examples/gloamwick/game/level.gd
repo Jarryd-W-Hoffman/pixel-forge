@@ -26,7 +26,9 @@ var overlay: CanvasLayer
 var done := false
 var _pause_menu: VBoxContainer
 var _shake := 0.0
+var _since_fall := 9.0  # a splash touches several water tiles: count it once
 var _demo_t := 0.0
+var _demo_shot := 0.0
 
 
 func _ready() -> void:
@@ -53,10 +55,26 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.level_name = info["name"]
 	add_child(hud)
+	if Game.level == 0:
+		_tip("X: SWORD    C: BOW (MIND YOUR ARROWS)")
 	overlay = CanvasLayer.new()
 	overlay.layer = 10
 	overlay.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(overlay)
+
+
+## A line of help along the bottom that fades after a few seconds.
+func _tip(text: String) -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 4
+	add_child(layer)
+	var l := UI.centred(text, UI.CREAM, 160, 166)
+	l.theme = Game.theme
+	layer.add_child(l)
+	var t := create_tween()
+	t.tween_interval(5.0)
+	t.tween_property(l, "modulate:a", 0.0, 1.0)
+	t.tween_callback(layer.queue_free)
 
 
 func _background() -> void:
@@ -96,9 +114,9 @@ func _build(width: int) -> void:
 					player.level = self
 					player.position = at
 					checkpoint = at
-				"o", "$", "*":
+				"o", "$", "*", "a":
 					var p := Pickup.new()
-					p.kind = {"o": "coin", "$": "gem", "*": "oil"}[ch]
+					p.kind = {"o": "coin", "$": "gem", "*": "oil", "a": "arrows"}[ch]
 					p.position = at
 					things.add_child(p)
 				"S":
@@ -151,6 +169,7 @@ func _physics_process(delta: float) -> void:
 	if Game.demo:
 		_autopilot(delta)
 	Game.time += delta
+	_since_fall += delta
 	Game.oil -= OIL_PER_SECOND * delta
 	if Game.oil <= 0.0:
 		Game.oil = 0.0
@@ -167,6 +186,9 @@ func _physics_process(delta: float) -> void:
 
 ## Into water or off the bottom: lose a heart, back to the last lantern post.
 func _fell() -> void:
+	if _since_fall < 0.5:
+		return
+	_since_fall = 0.0
 	Game.hp -= 2
 	shake(0.3)
 	if Game.hp <= 0:
@@ -180,6 +202,20 @@ func _fell() -> void:
 
 func shake(seconds: float) -> void:
 	_shake = seconds
+
+
+## A blow lands: everything stops for a moment, so it feels solid.
+func hitstop() -> void:
+	shake(0.08)
+	if not Game.hitstop:
+		return
+	Engine.time_scale = 0.05
+	await get_tree().create_timer(0.06, true, false, true).timeout
+	Engine.time_scale = 1.0
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 
 
 func lose(why: String) -> void:
@@ -278,6 +314,16 @@ func _autopilot(delta: float) -> void:
 		var block := front[clampi(cell.x, 0, front.length() - 1)] if cell.x < front.length() else "."
 		wants_jump = below in [".", "~", "w"] or block in ["g", "L", "R", "c", "#", "m", "s", "[", "^"] \
 			or int(_demo_t * 10) % 37 == 0
+	# fight: cut what's close in front, shoot what's further along
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e._dead:
+			continue
+		var d: Vector2 = e.global_position - player.global_position
+		if d.x > 0.0 and d.x < 26.0 and absf(d.y) < 16.0:
+			player.attack()
+		elif d.x > 40.0 and d.x < 120.0 and absf(d.y) < 10.0 and Game.arrows > 0 and _demo_t - _demo_shot > 0.8:
+			_demo_shot = _demo_t
+			player.shoot()
 	if wants_jump and not Input.is_action_pressed("jump"):
 		Input.action_press("jump")
 	elif not wants_jump and Input.is_action_pressed("jump") and player.velocity.y > 40.0:

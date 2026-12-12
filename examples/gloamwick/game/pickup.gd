@@ -1,5 +1,5 @@
 extends Area2D
-## Something to collect: a coin, a gem or a flask of lantern oil.
+## Something to collect: a coin, a gem, a flask of lantern oil or a bundle of arrows.
 
 const Sheet := preload("res://game/sheet.gd")
 const UI := preload("res://game/ui.gd")
@@ -25,7 +25,7 @@ func _ready() -> void:
 	else:
 		var s := Sprite2D.new()
 		# gem and potion (the oil flask) from the item icons
-		var x := 48 if kind == "gem" else 80
+		var x: int = {"gem": 48, "oil": 80, "arrows": 144}[kind]
 		s.texture = UI.icon("res://export/ui/items.png", Rect2(x, 0, 16, 16))
 		add_child(s)
 	body_entered.connect(_taken)
@@ -49,6 +49,9 @@ func _taken(body: Node) -> void:
 		"oil":
 			Game.oil = minf(Game.oil + 40.0, Game.MAX_OIL)
 			Game.play("oil")
+		"arrows":
+			Game.arrows = mini(Game.arrows + 3, Game.MAX_ARROWS)
+			Game.play("arrows")
 	set_deferred("monitoring", false)
 	var t := create_tween()
 	t.tween_property(self, "position:y", position.y - 10.0, 0.2)

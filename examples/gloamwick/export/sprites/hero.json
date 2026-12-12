@@ -219,6 +219,116 @@
         "h": 16
       },
       "duration": 80
+    },
+    {
+      "filename": "hero 10.pxf",
+      "frame": {
+        "x": 160,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "duration": 70
+    },
+    {
+      "filename": "hero 11.pxf",
+      "frame": {
+        "x": 176,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "duration": 70
+    },
+    {
+      "filename": "hero 12.pxf",
+      "frame": {
+        "x": 192,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "duration": 140
+    },
+    {
+      "filename": "hero 13.pxf",
+      "frame": {
+        "x": 208,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "duration": 120
+    },
+    {
+      "filename": "hero 14.pxf",
+      "frame": {
+        "x": 224,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "duration": 140
     }
   ],
   "meta": {
@@ -227,7 +337,7 @@
     "image": "hero.png",
     "format": "RGBA8888",
     "size": {
-      "w": 160,
+      "w": 240,
       "h": 16
     },
     "scale": "1",
@@ -266,6 +376,20 @@
         "to": 9,
         "direction": "forward",
         "color": "#9a48b0ff"
+      },
+      {
+        "name": "attack",
+        "from": 10,
+        "to": 12,
+        "direction": "forward",
+        "color": "#4ac0c0ff"
+      },
+      {
+        "name": "shoot",
+        "from": 13,
+        "to": 14,
+        "direction": "forward",
+        "color": "#e0543aff"
       }
     ],
     "layers": [

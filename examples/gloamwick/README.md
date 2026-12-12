@@ -1,8 +1,8 @@
 # Gloamwick: a small platformer made with Pixel Forge
 
-*A tale of the last lantern.* Gloamwick is a short, complete Godot 4 game: two levels, a title screen, options, pause, game over and an ending. Every picture in it was drawn by a [Pixel Forge script](../../docs/manual/16-scripting.md) and exported with Pixel Forge's command line. The sounds and music are made in code, so the game has no audio files.
+*A tale of the last lantern.* Gloamwick is a short, complete Godot 4 game: two levels, a sword and a bow, a title screen, options, pause, game over and an ending. Every picture in it was drawn by a [Pixel Forge script](../../docs/manual/16-scripting.md) and exported with Pixel Forge's command line. The sounds and music are made in code, so the game has no audio files.
 
-![Gloamwick being played: the hero runs and jumps across Mossy Steps, collects coins and a gem, lights a lantern post and opens the chest](docs/gameplay.gif)
+![Gloamwick being played: the hero runs and jumps across Mossy Steps, cuts down slimes, shoots a bat, collects coins, a gem and arrows, lights a lantern post and opens the chest](docs/gameplay.gif)
 
 ## Play it
 
@@ -15,6 +15,8 @@ Or from a terminal: `godot --path examples/gloamwick`.
 | --- | --- | --- |
 | Move | ← → or A D | D-pad, left stick |
 | Jump (hold for higher) | Space, Z, W or ↑ | A |
+| Sword | X or J | X |
+| Bow | C or K | Y |
 | Pause | Esc or P | Start |
 | Menus | arrow keys, Enter | D-pad, A |
 
@@ -22,16 +24,18 @@ Or from a terminal: `godot --path examples/gloamwick`.
 
 Your lantern is the only light, and it burns oil. Watch the bar under your hearts. **Lantern posts** refill it, and once lit they're where you come back to. **Flasks** top it up. If the oil runs out, the light goes and so does the run.
 
-- **Slimes** patrol the ground and **bats** loop through the air. Land on top of them; touching them any other way costs half a heart.
+- **Slimes** patrol the ground and **bats** loop through the air. Touching them costs half a heart, unless you land on top of them.
+- **The sword** cuts down anything right in front of you in one swing. **The bow** reaches further: a bat falls to one arrow, while a slime takes two (the first knocks it back). You start with 3 arrows and can carry 9. Bundles on the map give 3 more. An arrow that hits a wall sticks there, and you can walk over and pull it out. Arrows carry over to the next level, and a retry gives back what you started the level with.
 - **Spikes** cost half a heart. **Water** costs a whole one and sends you back to the last post.
 - Coins and gems are for the score. Four gems are hidden across the levels, and the ending counts how many you found.
 - Reach the **chest** to clear a level. Progress is saved between levels, so **Continue** on the title picks up there.
 
 | | |
 | --- | --- |
-| ![Title screen: the hero by a campfire under the logo, with New Game, Continue, Options and Quit](docs/game-title.png) | ![Level 1-1, Mossy Steps: hearts, oil, coins and gems in the HUD](docs/game-level1.png) |
-| ![Level 1-2, Lantern Caves: stone, a torch and a slime](docs/game-level2.png) | ![The pause menu on its parchment panel](docs/game-pause.png) |
-| ![Game over: the lantern has gone out](docs/game-game_over.png) | ![The end, with coins, gems found and time](docs/game-end.png) |
+| ![Title screen: the hero by a campfire under the logo, with New Game, Continue, Options and Quit](docs/game-title.png) | ![Level 1-1, Mossy Steps: hearts, oil, coins, gems and arrows in the HUD](docs/game-level1.png) |
+| ![Combat: the hero's sword swing knocks a slime back while an arrow flies toward a bat](docs/game-combat.png) | ![Level 1-2, Lantern Caves: stone, a torch and a slime](docs/game-level2.png) |
+| ![The pause menu on its parchment panel](docs/game-pause.png) | ![Game over: the lantern has gone out](docs/game-game_over.png) |
+| ![The end, with coins, gems found and time](docs/game-end.png) | |
 
 ## How the game is made
 
@@ -56,7 +60,8 @@ flowchart LR
 | `game/tiles.gd` | Builds the `TileSet` from `tiles.png`. Solid tiles get a full collision box; planks are one-way |
 | `game/ui.gd` | The `Theme` from the UI kit (button states, checkbox, slider) and helpers for panels and text in the exported bitmap font |
 | `game/level.gd` | Builds a level from its map: tiles, hazards, enemies, pickups, lantern posts and the chest. Also the darkness, camera, pause menu and level-clear panel |
-| `game/player.gd` | Running, jumping (with coyote time, a jump buffer and a lower jump when you let go early), stomping, getting hurt, and the lantern's light |
+| `game/player.gd` | Running, jumping (with coyote time, a jump buffer and a lower jump when you let go early), stomping, the sword and bow, getting hurt, and the lantern's light |
+| `game/arrow.gd` | An arrow in flight: it drops a little, hits the first enemy, or sticks in a wall to be picked up |
 | `game/slime.gd`, `bat.gd`, `pickup.gd`, `post.gd`, `goal.gd` | The things in a level |
 | `game/hud.gd`, `options.gd`, `title.gd`, `game_over.gd`, `end.gd` | The screens |
 | `game/levels/` | The maps as text, one character per tile, made by `make_levels.py` |
@@ -69,7 +74,7 @@ gggggggggggR...LggggggggggR[dddddddddddd]....LgggggggggR.......Lgggggggggggg
 ddddddddddd]~~~[dddddddddd][DDDDDDDDDDDD]~~~~[ddddddddd]~~~~~~~[dddddddddddd
 ```
 
-`@` start · `l` lantern post · `S` slime · `V` bat · `o` coin · `$` gem · `*` oil · `X` chest · `^` spikes · `~` water · `g L R d [ ]` grass and dirt
+`@` start · `l` lantern post · `S` slime · `V` bat · `o` coin · `$` gem · `*` oil · `a` arrows · `X` chest · `^` spikes · `~` water · `g L R d [ ]` grass and dirt
 
 ```text
 for each row y, each character x of the map:
@@ -77,11 +82,23 @@ for each row y, each character x of the map:
     else if it names a thing:  make it at (x·16 + 8, y·16 + 8)
 ```
 
+A sword swing is a box in front of the hero, checked only while the blade is moving, and each swing hits each enemy once:
+
+```text
+on attack:  swing = 0.28 s, struck = {}, show the slash
+each frame of a swing:
+    if 0.04 s < time into the swing < 0.18 s:
+        for each enemy overlapping the box in front:
+            if it isn't in struck:  add it, hit it for 2, freeze the game for 0.06 s
+```
+
+The short freeze ("hit-stop") is what makes a blow feel like it landed.
+
 The light is a `CanvasModulate` that darkens the whole level, plus `PointLight2D`s: one on the hero, whose size follows the oil left, and one on each lit post and the chest.
 
 ### Check it
 
-`game/check.tscn` is a self-test that runs without a window. It checks the maps, opens every screen and plays each level briefly: it runs, jumps, stomps a slime, walks into one, falls in water and picks up a coin.
+`game/check.tscn` is a self-test that runs without a window. It checks the maps, opens every screen and plays each level briefly: it runs, jumps, stomps a slime, walks into one, falls in water and picks up a coin. Then it fights: a sword swing on a slime, two arrows for another, an arrow at a bat, shooting with an empty quiver, an arrow stuck in a wall and pulled back out, a bundle that tops up the quiver, and a retry that gives arrows back.
 
 ```sh
 godot --headless --path examples/gloamwick res://game/check.tscn   # prints CHECK OK, exits 1 on a failure
@@ -98,9 +115,9 @@ The game's art is a matching set of pixel art for a 2D platformer, and you can u
 
 | | |
 | --- | --- |
-| **Sprites** | Hero (idle, run, jump, fall, hurt), slime (bounce, hurt), bat (fly), coin (spin): 16×16 (coin 12×12) |
+| **Sprites** | Hero (idle, run, jump, fall, hurt, sword attack, bow shot), slime (bounce, hurt), bat (fly), coin (spin), sword slash, arrow: 16×16 (coin 12×12, arrow 12×3) |
 | **Tiles** | 24 tiles at 16×16: grass with rounded edges, dirt and its edges, deep dirt, stone, mossy stone, brick, plank, spikes, ladder, water, flowers, bush, mushroom, crate, chest, torch, lantern post, sign |
-| **Items** | Heart (full, half, empty), gem, key, potion, star, sword, lantern |
+| **Items** | Heart (full, half, empty), gem, key, potion, star, sword, lantern, arrow bundle, bow |
 | **UI kit** | 9-slice panel, buttons (normal, hover, pressed), checkbox, slider, cursor, arrow, dialogue box, health and energy bars |
 | **Screens** | Title (also animated, `title.gif`), pause, options, game over, and an in-game HUD mock-up. The in-game screens show one level, *Mossy Steps*, built from the tileset with the real sprites (the HUD is its own layer) |
 | **For the game** | A campfire (burn), the logo, three parallax layers that tile sideways (sky, far hills, near hills), banners (paused, options, game over, level clear, the end) and a 6×10 bitmap font with a BMFont `.fnt` file for Godot |
@@ -108,9 +125,9 @@ The game's art is a matching set of pixel art for a 2D platformer, and you can u
 
 #### Sprites
 
-| Hero run | Hero idle | Slime | Bat | Coin |
-| --- | --- | --- | --- | --- |
-| ![](export/previews/hero-run.gif) | ![](export/previews/hero-idle.gif) | ![](export/previews/slime-idle.gif) | ![](export/previews/bat-fly.gif) | ![](export/previews/coin-spin.gif) |
+| Hero run | Hero idle | Sword | Bow | Slash | Slime | Bat | Coin |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ![](export/previews/hero-run.gif) | ![](export/previews/hero-idle.gif) | ![](export/previews/hero-attack.gif) | ![](export/previews/hero-shoot.gif) | ![](export/previews/slash-slash.gif) | ![](export/previews/slime-idle.gif) | ![](export/previews/bat-fly.gif) | ![](export/previews/coin-spin.gif) |
 
 ![Every hero frame](docs/hero-sheet.png)
 

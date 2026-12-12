@@ -6,7 +6,7 @@ PF=${PF:-pixel-forge}
 # keep the .import files beside the exports: Godot reads its import settings from them
 find export -type f ! -name "*.import" -delete 2>/dev/null
 mkdir -p export/{sprites,previews,tiles,ui,screens,game}
-for n in hero slime bat coin campfire; do
+for n in hero slime bat coin campfire slash arrow; do
   # one sheet per sprite, with Aseprite-format JSON (frames, durations, tags)
   "$PF" --export --as sheet --json -o "export/sprites/$n.png" "art/$n.pxf"
   # animated previews, 4× and one per tag

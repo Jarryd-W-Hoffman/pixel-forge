@@ -12,6 +12,8 @@ const SETTINGS := "user://settings.cfg"
 const SAVE := "user://save.cfg"
 const MAX_HP := 6  # three hearts, in halves
 const MAX_OIL := 100.0
+const MAX_ARROWS := 9
+const START_ARROWS := 3
 
 # the run
 var level := 0
@@ -19,6 +21,9 @@ var coins := 0
 var gems := 0
 var hp := MAX_HP
 var oil := MAX_OIL
+var arrows := START_ARROWS
+var level_arrows := START_ARROWS  # what a retry gives back
+var hitstop := true  # the brief freeze when a blow lands (off in the self-test)
 var time := 0.0
 var lost_to := ""  # what ended the run: "oil" or "hearts"
 
@@ -56,7 +61,7 @@ func _ready() -> void:
 	_screenshot()
 
 
-## GLOAMWICK_SHOT=out.png [GLOAMWICK_SCENE=level2|game_over|end|pause]
+## GLOAMWICK_SHOT=out.png [GLOAMWICK_SCENE=level1|level2|combat|pause|game_over|end]
 ## [GLOAMWICK_AT=seconds]: show that screen, save a picture of it, quit.
 ## For the README's pictures.
 func _screenshot() -> void:
@@ -69,6 +74,11 @@ func _screenshot() -> void:
 			level = 1 if scene == "level2" else 0
 			coins = 7
 			gems = 1
+			level_arrows = 5
+			start_level.call_deferred()
+		"combat":
+			coins = 9
+			level_arrows = 4
 			start_level.call_deferred()
 		"game_over":
 			lost_to = "oil"
@@ -81,6 +91,9 @@ func _screenshot() -> void:
 			get_tree().change_scene_to_file.call_deferred("res://game/end.tscn")
 	var at := float(OS.get_environment("GLOAMWICK_AT")) if OS.get_environment("GLOAMWICK_AT") != "" else 1.5
 	await get_tree().create_timer(at).timeout
+	if scene == "combat":
+		await _stage_combat()
+		await get_tree().create_timer(0.08).timeout
 	if scene == "pause":
 		var e := InputEventAction.new()
 		e.action = "pause"
@@ -99,15 +112,22 @@ func new_game() -> void:
 	coins = 0
 	gems = 0
 	time = 0.0
+	level_arrows = START_ARROWS
 	start_level()
 
 
 func start_level() -> void:
-	hp = MAX_HP
-	oil = MAX_OIL
-	lost_to = ""
+	reset_level()
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://game/level.tscn")
+
+
+## Full hearts, oil and the arrows the level began with.
+func reset_level() -> void:
+	hp = MAX_HP
+	oil = MAX_OIL
+	arrows = level_arrows
+	lost_to = ""
 
 
 func continue_game() -> void:
@@ -117,6 +137,7 @@ func continue_game() -> void:
 	coins = save.get_value("run", "coins", 0)
 	gems = save.get_value("run", "gems", 0)
 	time = save.get_value("run", "time", 0.0)
+	level_arrows = save.get_value("run", "arrows", START_ARROWS)
 	start_level()
 
 
@@ -136,6 +157,7 @@ func has_save() -> bool:
 func next_level() -> void:
 	print("cleared %s in %.1f s" % [LEVELS[level]["name"], time])
 	level += 1
+	level_arrows = arrows
 	if level >= LEVELS.size():
 		DirAccess.remove_absolute(SAVE)
 		get_tree().change_scene_to_file("res://game/end.tscn")
@@ -145,6 +167,7 @@ func next_level() -> void:
 	save.set_value("run", "coins", coins)
 	save.set_value("run", "gems", gems)
 	save.set_value("run", "time", time)
+	save.set_value("run", "arrows", arrows)
 	save.save(SAVE)
 	start_level()
 
@@ -198,6 +221,8 @@ func _inputs() -> void:
 	_action("left", [KEY_LEFT, KEY_A], [JOY_BUTTON_DPAD_LEFT], -1)
 	_action("right", [KEY_RIGHT, KEY_D], [JOY_BUTTON_DPAD_RIGHT], 1)
 	_action("jump", [KEY_SPACE, KEY_Z, KEY_W, KEY_UP], [JOY_BUTTON_A])
+	_action("attack", [KEY_X, KEY_J], [JOY_BUTTON_X])
+	_action("shoot", [KEY_C, KEY_K], [JOY_BUTTON_Y])
 	_action("pause", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START])
 
 
@@ -242,6 +267,12 @@ func _make_sounds() -> void:
 		"splash": _tone([[900.0, 200.0, 0.35]], "noise", 0.3),
 		"oil": _tone([[330.0, 660.0, 0.18]], "sine", 0.4),
 		"light": _tone([[523.0, 523.0, 0.08], [659.0, 659.0, 0.08], [784.0, 784.0, 0.08], [1047.0, 1047.0, 0.25]], "square", 0.16),
+		"swing": _tone([[1400.0, 300.0, 0.1]], "noise", 0.22),
+		"hit": _tone([[220.0, 60.0, 0.1]], "square", 0.32),
+		"bow": _tone([[180.0, 150.0, 0.14]], "sine", 0.5),
+		"thunk": _tone([[160.0, 80.0, 0.06]], "noise", 0.3),
+		"empty": _tone([[120.0, 120.0, 0.04]], "square", 0.12),
+		"arrows": _tone([[440.0, 440.0, 0.05], [660.0, 660.0, 0.05], [880.0, 880.0, 0.1]], "sine", 0.4),
 		"select": _tone([[660.0, 660.0, 0.05]], "square", 0.15),
 		"confirm": _tone([[660.0, 660.0, 0.05], [990.0, 990.0, 0.09]], "square", 0.15),
 		"clear": _tone([[523.0, 523.0, 0.12], [659.0, 659.0, 0.12], [784.0, 784.0, 0.12], [1047.0, 1047.0, 0.12], [784.0, 784.0, 0.1], [1047.0, 1047.0, 0.4]], "square", 0.16),
@@ -311,6 +342,27 @@ func _make_music() -> AudioStreamWAV:
 	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	w.loop_end = n
 	return w
+
+
+## For the README's combat picture: a slash on a slime, an arrow at a bat.
+func _stage_combat() -> void:
+	var lvl := get_tree().current_scene
+	var p: CharacterBody2D = lvl.player
+	var slime: Node2D = preload("res://game/slime.gd").new()
+	slime.position = p.position + Vector2(20, 0)
+	slime.dir = 1
+	lvl.add_child(slime)
+	var bat: Node2D = preload("res://game/bat.gd").new()
+	bat.position = p.position + Vector2(150, -30)
+	bat.frozen = true
+	lvl.add_child(bat)
+	var arrow: Node2D = preload("res://game/arrow.gd").new()
+	arrow.position = p.position + Vector2(104, -30)
+	arrow.velocity = Vector2(1, 0)
+	arrow.frozen = true
+	lvl.add_child(arrow)
+	await get_tree().create_timer(0.3).timeout
+	p.attack()
 
 
 ## The round, soft light every lamp in the game uses.

@@ -1,6 +1,6 @@
 // size 16 16
 import "kit";
-// The hero: a hooded adventurer with a red scarf. Tags: idle, run, jump, fall, hurt.
+// The hero: a hooded adventurer with a red scarf. Tags: idle, run, jump, fall, hurt, attack, shoot.
 let c = C();
 sprite.palette = kit_palette();
 sprite.rename_layer(0, "Hero");
@@ -166,3 +166,66 @@ for look in [keys, flash] {
     sprite.set_duration(f, 80);
 }
 sprite.add_tag("hurt", first, first + 1);
+
+// --- Combat ---------------------------------------------------------------
+// Drawn over a pose: "." leaves the pose as it is. The sword is silver with a
+// gold hilt; the bow is brown with a white string.
+let gear = #{
+    "w": c.white, "i": c.silver, "y": c.gold, "o": c.ink, "n": c.brown, "N": c.bark,
+    "s": c.skin, "g": c.green, "r": c.red,
+};
+let no_hand = body_idle.map(|r| r);
+no_hand[1] = ".orRogggggggo...";
+
+// attack: wind up (sword back), swing (arm out, blade forward), follow through
+let windup = [
+    "................", "................", "................", "................",
+    "................", "................", "................", "................",
+    "................", "................", "................", ".s..............",
+    "iwwy............", "................", "................", "................",
+];
+let swing = [
+    "................", "................", "................", "................",
+    "................", "................", "................", "................",
+    "................", "...........o....", "..........ssywww", "...........o....",
+    "................", "................", "................", "................",
+];
+let follow = [
+    "................", "................", "................", "................",
+    "................", "................", "................", "................",
+    "................", "................", "..........sso...", "............y...",
+    ".............w..", "..............w.", "...............i", "................",
+];
+let first = sprite.frames;
+let poses = [[no_hand, windup, 70], [no_hand, swing, 70], [body_idle, follow, 140]];
+for p in poses {
+    let f = sprite.add_frame();
+    sprite.frame = f;
+    sprite.hero_frame(heads, p[0], 0, keys);
+    sprite.art(p[1], 0, 0, gear, false);
+    sprite.set_duration(f, p[2]);
+}
+sprite.add_tag("attack", first, first + 2);
+
+// shoot: bow drawn with an arrow nocked, then loosed
+let drawn = [
+    "................", "................", "................", "................",
+    "................", "................", "................", ".............n..",
+    "............w.n.", "...........w..n.", ".........nnssnnw", "...........w..n.",
+    "............w.n.", ".............n..", "................", "................",
+];
+let loosed = [
+    "................", "................", "................", "................",
+    "................", "................", "................", ".............n..",
+    ".............wn.", ".............wn.", "...........sswn.", ".............wn.",
+    ".............wn.", ".............n..", "................", "................",
+];
+let first = sprite.frames;
+for p in [[drawn, 120], [loosed, 140]] {
+    let f = sprite.add_frame();
+    sprite.frame = f;
+    sprite.hero_frame(heads, no_hand, 0, keys);
+    sprite.art(p[0], 0, 0, gear, false);
+    sprite.set_duration(f, p[1]);
+}
+sprite.add_tag("shoot", first, first + 1);

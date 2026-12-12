@@ -538,13 +538,12 @@ impl App {
         }
         self.frame = self.frame.min(self.doc.frames.len() - 1);
         self.layer = self.layer.min(self.doc.layers.len() - 1);
-        self.texture = None;
         self.image_filled.clear();
         self.range = None;
         self.layer_range = None;
         self.cel_drag = None;
         self.renaming = None;
-        self.dirty = true;
+        self.recheck = true; // the canvas works out what (if anything) to redraw
     }
 
     /// Reopen autosaved work, each file in its own tab.

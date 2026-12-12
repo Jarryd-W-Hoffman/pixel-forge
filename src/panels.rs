@@ -49,7 +49,15 @@ impl App {
     fn refresh_filled(&mut self) {
         let filled = |img: &crate::document::Image| img.iter().any(|p| p[3] > 0);
         if self.image_filled.len() != self.doc.images.len() {
-            self.image_filled = self.doc.images.iter().map(filled).collect();
+            // remembered per image: a shared blank, or one that didn't change,
+            // isn't read again
+            let w = self.doc.width;
+            self.image_filled = self
+                .doc
+                .images
+                .iter()
+                .map(|img| crate::redraw::bounds(img, w).is_some())
+                .collect();
         } else {
             let i = self.doc.cel(self.frame, self.layer).image;
             self.image_filled[i] = filled(&self.doc.images[i]);

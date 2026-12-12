@@ -120,7 +120,7 @@
 
 - **Save and open projects** (`.pxf`): a small, documented format that keeps pixels, layers, frames and your palette. Saves are atomic, so a crash mid-save can't corrupt a file.
 - **Tabs:** work on several files at once, each with its own undo history and view.
-- **Any canvas size** up to 4096×4096, with presets, and **resize** later with an anchor for which edge stays put. Drawing takes about 1 ms a frame even on a 4096×4096 canvas: painting and undo redraw only what changed, big redraws and exports use every core, undo snapshots share unchanged pixels, and autosave runs in the background ([speed on big canvases](docs/manual/22-speed.md)).
+- **Any canvas size** up to 4096×4096, with presets, and **resize** later with an anchor for which edge stays put. Drawing takes about 1 ms a frame even on a 4096×4096 canvas: painting, undo, structural steps and frame changes redraw only what changed, sparse layers cost only their own area, big redraws and exports use every core, undo snapshots share unchanged pixels, and autosave runs in the background ([speed on big canvases](docs/manual/22-speed.md)).
 - **Open PNGs** to edit them. You can drag and drop files onto the window or pass them on the command line, and **Open recent** remembers your last 10 files.
 - **Never lose work:** you're asked before unsaved changes are discarded, and an autosave for every tab brings your work back after a crash.
 - **Command palette** (<kbd>Ctrl</kbd>+<kbd>K</kbd>): find and run any of over a hundred commands by typing a few letters of its name, with recent commands first. Star the ones you use most to pin them to a **quick bar**, and press <kbd>F11</kbd> for **focus mode**: just the canvas, full screen.
@@ -517,7 +517,8 @@ Pixel Forge is built in milestones, each a pull request:
 | M36 | Animation helpers: smear frames (stretched or multiples), lip sync from typed dialogue, and outlining a layer on many frames at once | ✅ Done |
 | M37 | Sound for lip sync: WAV import, a waveform row in the timeline, playback with the animation, and mouth timing from the voice's loudness | ✅ Done |
 | M38 | Rigging: pivots on layers and groups, the Pose tool, poses saved per cel, Tween poses with easing | ✅ Done |
-| M39 | Ramps: shading along every ramp found in the palette, and hue-shift shading for art already drawn | 🚧 In progress |
+| M39 | Ramps: shading along every ramp found in the palette, and hue-shift shading for art already drawn | ✅ Done |
+| M40 | Speed on big canvases: redraw only what a structural step or frame change altered, blend each layer only inside its bounds, shared blank cels, parallel texture conversion, rigged parts posed at their own size | 🚧 In progress |
 | Later | Publish the browser version on GitHub Pages: needs the repository public (free) or a paid plan for a private one. Turn on with Pages → GitHub Actions and the `PUBLISH_WEB` variable. Also run the four-platform release builds only for version tags, to save Actions minutes | 📋 Planned |
 
 ### Where Pixel Forge aims to be different

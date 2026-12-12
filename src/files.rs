@@ -246,6 +246,7 @@ impl App {
         self.range = None;
         self.play_tag = None;
         self.loop_frames = None;
+        self.clear_audio();
         self.preview = None;
         self.texture = None;
         self.dirty = true;

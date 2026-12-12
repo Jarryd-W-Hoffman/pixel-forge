@@ -11,6 +11,7 @@ mod app;
 mod appicon;
 mod ase;
 mod ase_write;
+mod audio;
 mod blend;
 mod brushes;
 mod canvas;

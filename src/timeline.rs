@@ -414,10 +414,12 @@ impl App {
                 self.frame = f;
                 self.dirty = true;
             }
+            self.sync_sound();
         }
     }
 
     pub fn stop_playback(&mut self) {
+        self.player.stop();
         if self.playback.playing {
             self.playback.playing = false;
             self.dirty = true; // bring the onion skin back
@@ -435,8 +437,14 @@ impl App {
         match self.playback.frame() {
             Some(f) if self.playback.playing => {
                 if f != self.frame {
+                    // the sound restarts when the loop comes back round to it
+                    let restart =
+                        self.audio.as_ref().is_some_and(|a| a.start_frame == f) || f < self.frame;
                     self.frame = f;
                     self.dirty = true;
+                    if restart {
+                        self.sync_sound();
+                    }
                 }
                 Some(wait)
             }

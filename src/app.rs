@@ -127,6 +127,10 @@ pub struct App {
     /// second stroke (see `mirror_stroke_to`).
     pub curve_stroke: bool,
     pub curve_path: Vec<Point>,
+    /// The sound track under the timeline, and what's playing it.
+    pub audio: Option<crate::audio::Audio>,
+    pub player: crate::audio::Player,
+    pub sound_warned: bool,
     /// The next drag draws the curve mirror's axis.
     pub drawing_axis: bool,
     /// Turned and flipped custom brushes for the stroke being drawn.
@@ -313,6 +317,9 @@ impl App {
             curve_prev: None,
             curve_stroke: false,
             curve_path: Vec::new(),
+            audio: None,
+            player: Default::default(),
+            sound_warned: false,
             drawing_axis: false,
             group_tool: crate::tools::GROUPS.map(|g| g[0]),
             stroke_ink: Ink::Simple,
@@ -681,6 +688,15 @@ impl App {
                     .clicked()
                 {
                     self.import_reference();
+                }
+                if ui
+                    .button(tr("Import sound…"))
+                    .on_hover_text(tr(
+                        "A WAV voice track under the timeline, to lip sync to and play along"
+                    ))
+                    .clicked()
+                {
+                    self.import_audio();
                 }
                 ui.separator();
                 if ui.add(self.item(tr("Save"), Action::Save)).clicked() {
@@ -1663,6 +1679,11 @@ impl App {
             // a script opens in the script editor, to read before installing
             if path.extension().is_some_and(|e| e == "rhai") {
                 self.open_script_path(&path);
+            } else if path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
+            {
+                self.import_audio_path(&path);
             } else {
                 self.request(Pending::Open(Some(path)));
             }

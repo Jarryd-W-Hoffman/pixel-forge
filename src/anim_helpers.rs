@@ -413,6 +413,82 @@ pub struct LipSync {
     pub frames: [Option<usize>; 9],
     /// The frame whose other layers (the body, the face) are held.
     pub base: usize,
+    /// Time the mouth to the sound track's loudness instead of the speed.
+    pub use_audio: bool,
+    /// With the sound: how often the mouth can change, frames a second.
+    pub fps: u32,
+}
+
+/// How much a shape matters when several letters share one frame: closed
+/// lips and open vowels are what the eye catches.
+fn weight(m: Mouth) -> u8 {
+    match m {
+        Mouth::Mbp => 8,
+        Mouth::A => 7,
+        Mouth::O => 6,
+        Mouth::E => 5,
+        Mouth::U => 4,
+        Mouth::Fv => 3,
+        Mouth::L => 2,
+        Mouth::Etc => 1,
+        Mouth::Rest => 0,
+    }
+}
+
+/// Below this level (against the loud parts) the voice is silent.
+const QUIET: f32 = 0.15;
+
+/// A mouth shape for each step of a sound's `envelope` (level, zero
+/// crossings). With `text`, its shapes are spread over the steps where
+/// there's sound, so the words move only while the voice does. Without,
+/// the shape follows the loudness: louder is wider, and hissy (many
+/// crossings) is teeth.
+///
+/// ```text
+/// letters = one shape per letter of the text (no rests: the sound has them)
+/// for each step k:
+///     quiet → Rest
+///     text  → the strongest shape of the letters this step covers
+///             (voiced steps so far / all voiced steps × letters)
+///     none  → level < 0.35: Etc, < 0.6: E if hissy else O, louder: A
+/// ```
+pub fn mouths_from_sound(env: &[(f32, f32)], text: &str) -> Vec<Mouth> {
+    let letters: Vec<Mouth> = mouths(text)
+        .into_iter()
+        .filter(|(m, _)| *m != Mouth::Rest) // the sound's own pauses are the gaps
+        .flat_map(|(m, n)| std::iter::repeat_n(m, n as usize))
+        .collect();
+    let voiced = env.iter().filter(|e| e.0 >= QUIET).count();
+    let mut k = 0;
+    env.iter()
+        .map(|&(level, crossings)| {
+            if level < QUIET {
+                return Mouth::Rest;
+            }
+            k += 1;
+            if letters.is_empty() {
+                return if level < 0.35 {
+                    Mouth::Etc
+                } else if level < 0.6 {
+                    if crossings > 0.12 {
+                        Mouth::E
+                    } else {
+                        Mouth::O
+                    }
+                } else {
+                    Mouth::A
+                };
+            }
+            let n = letters.len();
+            let a = (k - 1) * n / voiced;
+            let b = (k * n / voiced).max(a + 1).min(n);
+            letters[a..b]
+                .iter()
+                .copied()
+                .max_by_key(|m| weight(*m))
+                .unwrap_or(Mouth::Etc)
+        })
+        .collect()
 }
 
 impl LipSync {
@@ -434,6 +510,8 @@ impl LipSync {
             layer: app.layer,
             frames,
             base: app.frame,
+            use_audio: app.audio.is_some(),
+            fps: 12,
         }
     }
 
@@ -452,9 +530,25 @@ impl LipSync {
 
     /// The frames to add: (mouth frame, duration in ms), shapes that come
     /// out the same merged.
-    pub fn plan(&self) -> Vec<(Mouth, Option<usize>, u32)> {
-        let per = 1000 / self.speed.clamp(2, 40);
+    pub fn plan(&self, audio: Option<&crate::audio::Audio>) -> Vec<(Mouth, Option<usize>, u32)> {
         let mut out: Vec<(Mouth, Option<usize>, u32)> = Vec::new();
+        if let Some(a) = audio.filter(|_| self.use_audio) {
+            let step = 1000 / self.fps.clamp(4, 30);
+            let env = a.envelope(step);
+            for m in mouths_from_sound(&env, &self.text) {
+                let f = self.frame_for(m);
+                match out.last_mut() {
+                    Some((_, last, ms)) if *last == f => *ms += step,
+                    _ => out.push((m, f, step)),
+                }
+            }
+            let rest = self.frame_for(Mouth::Rest);
+            if out.last().is_none_or(|p| p.1 != rest) {
+                out.push((Mouth::Rest, self.frame_for(Mouth::Rest), step * 2));
+            }
+            return out;
+        }
+        let per = 1000 / self.speed.clamp(2, 40);
         for (m, n) in mouths(&self.text) {
             let f = self.frame_for(m);
             match out.last_mut() {
@@ -478,8 +572,9 @@ impl App {
     /// layer, which shares the mouth shape's cel: redraw a mouth and every
     /// frame using it changes too.
     pub fn apply_lip_sync(&mut self, o: &LipSync) {
-        let plan = o.plan();
-        if plan.is_empty() || o.text.trim().is_empty() {
+        let sound = o.use_audio && self.audio.is_some();
+        let plan = o.plan(self.audio.as_ref());
+        if plan.is_empty() || (o.text.trim().is_empty() && !sound) {
             return self.notify(tr("Type what the character says first"));
         }
         let o = o.clone();
@@ -504,6 +599,9 @@ impl App {
                 colour: TAG_COLOURS[n % TAG_COLOURS.len()],
             });
         });
+        if let Some(a) = self.audio.as_mut().filter(|_| sound) {
+            a.start_frame = start; // the sound plays from the first new frame
+        }
         self.set_frame(start);
     }
 }
@@ -530,8 +628,31 @@ pub fn lip_sync_ui(
         .num_columns(2)
         .spacing([12.0, 6.0])
         .show(ui, |ui| {
-            ui.label(tr("Speed"));
-            ui.add(egui::Slider::new(&mut o.speed, 4..=24).suffix(format!(" {}", tr("letters/s"))));
+            if let Some(a) = &app.audio {
+                ui.label(tr("Timing"));
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut o.use_audio, true, tr("From the sound"))
+                        .on_hover_text(trf(
+                            "The mouth moves while {name} is loud, and rests when it's quiet",
+                            &[("name", &a.name)],
+                        ));
+                    ui.selectable_value(&mut o.use_audio, false, tr("From the speed"))
+                        .on_hover_text(tr("Each letter gets the same time"));
+                });
+                ui.end_row();
+            }
+            if o.use_audio && app.audio.is_some() {
+                ui.label(tr("Frames a second"));
+                ui.add(egui::Slider::new(&mut o.fps, 6..=24))
+                    .on_hover_text(tr(
+                        "How often the mouth can change: 12 looks natural, 24 is busy",
+                    ));
+            } else {
+                ui.label(tr("Speed"));
+                ui.add(
+                    egui::Slider::new(&mut o.speed, 4..=24).suffix(format!(" {}", tr("letters/s"))),
+                );
+            }
             ui.end_row();
             ui.label(tr("Mouth layer"));
             egui::ComboBox::from_id_salt("lip-layer")
@@ -583,8 +704,13 @@ pub fn lip_sync_ui(
                 ui.end_row();
             }
         });
-    let plan = o.plan();
-    if !o.text.trim().is_empty() {
+    let sound = o.use_audio && app.audio.is_some();
+    let plan = o.plan(app.audio.as_ref());
+    if let Some(a) = app.audio.as_ref().filter(|_| sound) {
+        ui.add_space(6.0);
+        sound_strip(ui, a, &plan);
+    }
+    if !o.text.trim().is_empty() || sound {
         let names: Vec<&str> = plan.iter().map(|(m, _, _)| m.name()).collect();
         let ms: u32 = plan.iter().map(|(_, _, ms)| ms).sum();
         ui.add_space(4.0);
@@ -606,7 +732,7 @@ pub fn lip_sync_ui(
     ui.add_space(12.0);
     let mut choice = Choice::Keep;
     ui.horizontal(|ui| {
-        let ready = !o.text.trim().is_empty() && o.frames.iter().any(|f| f.is_some());
+        let ready = (!o.text.trim().is_empty() || sound) && o.frames.iter().any(|f| f.is_some());
         if ui
             .add_enabled(
                 ready,
@@ -623,6 +749,54 @@ pub fn lip_sync_ui(
         }
     });
     choice
+}
+
+/// The sound's waveform with the planned mouth shapes laid along it.
+fn sound_strip(ui: &mut egui::Ui, a: &crate::audio::Audio, plan: &[(Mouth, Option<usize>, u32)]) {
+    let total: u32 = plan.iter().map(|p| p.2).sum::<u32>().max(1);
+    let secs = (total as f32 / 1000.0).max(a.seconds());
+    let w = ui.available_width().min(520.0);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 54.0), egui::Sense::hover());
+    let p = ui.painter_at(rect);
+    p.rect_filled(rect, 3.0, egui::Color32::from_gray(28));
+    let wave = egui::Rect::from_min_max(rect.min, egui::pos2(rect.max.x, rect.max.y - 16.0));
+    let n = (w / 2.0) as usize;
+    for (k, v) in a.peaks(0.0, secs, n).into_iter().enumerate() {
+        let x = wave.left() + k as f32 * 2.0 + 1.0;
+        let h = v * wave.height() * 0.48;
+        p.line_segment(
+            [
+                egui::pos2(x, wave.center().y - h),
+                egui::pos2(x, wave.center().y + h),
+            ],
+            egui::Stroke::new(1.5, egui::Color32::from_rgb(110, 170, 230)),
+        );
+    }
+    let mut t = 0u32;
+    for (m, _, ms) in plan {
+        let x0 = rect.left() + t as f32 / 1000.0 / secs * w;
+        t += ms;
+        let x1 = rect.left() + t as f32 / 1000.0 / secs * w;
+        let lane = egui::Rect::from_min_max(
+            egui::pos2(x0, rect.max.y - 15.0),
+            egui::pos2(x1 - 1.0, rect.max.y - 1.0),
+        );
+        let tint = if *m == Mouth::Rest {
+            55
+        } else {
+            80 + 14 * weight(*m)
+        };
+        p.rect_filled(lane, 2.0, egui::Color32::from_rgb(tint, tint / 2 + 40, 60));
+        if lane.width() > 14.0 {
+            p.text(
+                lane.center(),
+                egui::Align2::CENTER_CENTER,
+                m.name(),
+                egui::FontId::proportional(10.0),
+                egui::Color32::WHITE,
+            );
+        }
+    }
 }
 
 #[cfg(test)]
@@ -756,7 +930,7 @@ mod tests {
         assert_eq!(o.frames[1], Some(2));
         assert_eq!(o.frames[5], Some(3));
         o.text = "Mama".into();
-        let plan = o.plan();
+        let plan = o.plan(None);
         // M A M A, then closed: E/Etc fall back to Rest
         let frames: Vec<Option<usize>> = plan.iter().map(|p| p.1).collect();
         assert_eq!(frames, vec![Some(3), Some(2), Some(3), Some(2), Some(1)]);
@@ -768,5 +942,44 @@ mod tests {
         assert_eq!(a.doc.cel(5, 1).image, a.doc.cel(2, 1).image);
         assert_eq!(a.doc.cel(5, 0).image, a.doc.cel(0, 0).image);
         assert_eq!(a.doc.frames[4].delay_ms, 1000 / 12);
+    }
+
+    #[test]
+    fn the_mouth_moves_only_while_the_voice_does() {
+        use Mouth::*;
+        let loud = (0.9, 0.05);
+        let quiet = (0.0, 0.0);
+        // two words, with a pause between
+        let env = [loud, loud, quiet, quiet, loud, loud];
+        assert_eq!(
+            mouths_from_sound(&env, "ma pa"),
+            vec![Mbp, A, Rest, Rest, Mbp, A]
+        );
+        // without words: louder is wider, hissy is teeth
+        let env = [(0.2, 0.0), (0.5, 0.3), (0.5, 0.02), (0.9, 0.0), quiet];
+        assert_eq!(mouths_from_sound(&env, ""), vec![Etc, E, O, A, Rest]);
+    }
+
+    #[test]
+    fn lip_sync_to_a_sound_starts_the_sound_on_the_new_frames() {
+        let mut a = App::with_document(Document::new(8, 8));
+        a.add_frame();
+        a.import_audio_bytes(
+            "hi.wav",
+            &crate::audio::encode_wav(&crate::audio::tests::bursts(8000, 0.25, 0.25, 2), 8000),
+        );
+        let mut o = LipSync::guess(&a);
+        assert!(o.use_audio);
+        o.frames[0] = Some(0); // Rest
+        o.frames[1] = Some(1); // A: everything else falls back to Rest, Etc → Rest
+        o.fps = 12;
+        let plan = o.plan(a.audio.as_ref());
+        // sound, silence, sound, silence: open, rest, open, rest
+        let frames: Vec<Option<usize>> = plan.iter().map(|p| p.1).collect();
+        assert_eq!(frames, vec![Some(1), Some(0), Some(1), Some(0)], "{plan:?}");
+        a.apply_lip_sync(&o);
+        assert_eq!(a.audio.as_ref().unwrap().start_frame, 2);
+        let total: u32 = a.doc.frames[2..].iter().map(|f| f.delay_ms).sum();
+        assert!((900..=1200).contains(&total), "{total} ms for 1 s of sound");
     }
 }

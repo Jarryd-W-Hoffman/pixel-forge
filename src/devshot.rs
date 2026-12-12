@@ -32,7 +32,9 @@ pub const RECORDINGS: [&str; 7] = [
 ];
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 87] = [
+pub const SCENES: [&str; 89] = [
+    "lip-sync-sound-dialog",
+    "lip-sync-sound",
     "smear-dialog",
     "smear",
     "lip-sync-dialog",
@@ -444,6 +446,41 @@ fn swing(app: &mut App, finished: bool) {
     app.set_frame(1);
     app.onion = false; // the smears speak for themselves
     app.tool = Tool::Pencil;
+}
+
+/// A made-up voice saying "Hello! Welcome to Pixel Forge.": a buzz for
+/// each syllable, louder on the stressed ones, with pauses for the
+/// punctuation (16 kHz).
+fn voice() -> Vec<f32> {
+    let rate = 16000.0;
+    // (seconds of sound, loudness, pitch, seconds of pause after)
+    let syllables = [
+        (0.14, 0.6, 180.0, 0.02),
+        (0.22, 0.9, 200.0, 0.30),
+        (0.14, 0.7, 190.0, 0.02),
+        (0.20, 0.9, 210.0, 0.04),
+        (0.10, 0.5, 170.0, 0.10),
+        (0.18, 0.8, 200.0, 0.03),
+        (0.12, 0.6, 180.0, 0.06),
+        (0.24, 0.9, 190.0, 0.35),
+    ];
+    let mut out = vec![0.0; 1600];
+    let mut phase = 0.0f32;
+    for (secs, loud, pitch, gap) in syllables {
+        let n = (secs * rate) as usize;
+        for i in 0..n {
+            let t = i as f32 / n as f32;
+            let env = (t * std::f32::consts::PI).sin().powf(0.6) * loud;
+            phase += pitch / rate;
+            let buzz = (phase * std::f32::consts::TAU).sin() * 0.6
+                + (phase * 3.0 * std::f32::consts::TAU).sin() * 0.25
+                + (phase * 7.0 * std::f32::consts::TAU).sin() * 0.1;
+            out.push(buzz * env * 0.8);
+        }
+        out.extend(std::iter::repeat_n(0.0, (gap * rate) as usize));
+    }
+    out.extend(std::iter::repeat_n(0.0, 3200));
+    out
 }
 
 /// One mark of a mouth shape: tool, colour, points, filled.
@@ -973,7 +1010,9 @@ pub fn scene(name: &str) -> App {
         "brush-dynamics" => App::with_document(Document::new(64, 40)),
         "curve-mirror" => App::with_document(Document::new(48, 40)),
         "smear" | "smear-dialog" => App::with_document(Document::new(48, 20)),
-        "lip-sync" | "lip-sync-dialog" => App::with_document(Document::new(32, 32)),
+        "lip-sync" | "lip-sync-dialog" | "lip-sync-sound" | "lip-sync-sound-dialog" => {
+            App::with_document(Document::new(32, 32))
+        }
         "palette-check" | "colour-vision" | "palette-from-image" | "command-palette"
         | "focus-mode" => App::with_document(Document::new(32, 24)),
         "isometric" => App::with_document(Document::new(64, 48)),
@@ -1005,6 +1044,11 @@ pub fn scene(name: &str) -> App {
         "curve-mirror" => curled_leaf(&mut app),
         "smear" | "smear-dialog" => swing(&mut app, name == "smear"),
         "lip-sync" | "lip-sync-dialog" => talking_face(&mut app, name == "lip-sync"),
+        "lip-sync-sound" | "lip-sync-sound-dialog" => {
+            app.import_audio_bytes("hello.wav", &crate::audio::encode_wav(&voice(), 16000));
+            app.toast = None;
+            talking_face(&mut app, name == "lip-sync-sound");
+        }
         _ => {}
     }
     match name {

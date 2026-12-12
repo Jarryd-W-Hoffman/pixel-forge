@@ -155,6 +155,7 @@ impl App {
                     frames,
                 } => outline_ui(self, ui, (colour, place, shape, frames), enter, esc),
                 Dialog::Smear(o) => crate::anim_helpers::smear_ui(self, ui, o, enter, esc),
+                Dialog::HueShift(o) => crate::ramp::hue_shift_ui(self, ui, o, enter, esc),
                 Dialog::LipSync(o) => crate::anim_helpers::lip_sync_ui(self, ui, o, enter, esc),
                 Dialog::Lospec { input, error } => lospec_ui(self, ui, input, error, enter, esc),
                 Dialog::Sync { exports } => crate::sync_ui::sync_ui(self, ui, exports, enter, esc),

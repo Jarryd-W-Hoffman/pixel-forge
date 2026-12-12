@@ -927,6 +927,14 @@ impl App {
                             ui.close();
                         }
                     }
+                    if ui
+                        .button(tr("Hue-shift shading…"))
+                        .on_hover_text(tr("Shadows cooler, highlights warmer"))
+                        .clicked()
+                    {
+                        self.dialog = Some(Dialog::HueShift(Default::default()));
+                        ui.close();
+                    }
                 });
                 if ui
                     .button(tr("Normal map…"))
@@ -1441,18 +1449,7 @@ impl App {
             }
         }
         if t == Tool::Pencil && self.opts.ink == Ink::Shading {
-            ui.weak(crate::i18n::trf(
-                "Left: next colour in the ramp, right: previous.\n\
-                 Ramp: {value}.",
-                &[(
-                    "value",
-                    &(if self.palette_range.is_some() {
-                        "the Shift+clicked range"
-                    } else {
-                        "the whole palette (Shift+click to pick)"
-                    }),
-                )],
-            ));
+            self.shading_options(ui);
         }
         if matches!(t, Tool::Pencil | Tool::Eraser) {
             ui.checkbox(&mut self.opts.pixel_perfect, tr("Pixel perfect"))

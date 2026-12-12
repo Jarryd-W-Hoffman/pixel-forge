@@ -134,6 +134,7 @@ pub enum Dialog {
         frames: crate::anim_helpers::FrameScope,
     },
     Smear(crate::anim_helpers::SmearOptions),
+    HueShift(crate::ramp::HueShift),
     LipSync(Box<crate::anim_helpers::LipSync>),
     /// A script's params, asked for before it runs.
     ScriptParams {

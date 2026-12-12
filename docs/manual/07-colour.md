@@ -100,7 +100,7 @@ The pencil's **Shading** ink doesn't paint a colour. It moves each pixel one ste
 
 ![Shading the potion: the purple ramp is picked (bars under four swatches), a right-click stroke has darkened the right side by one step, and a left-click stroke lightened the top left.](images/shading.png)
 
-1. **Shift+click** the first and last swatches of a ramp (the bar marks it). Without a ramp, the whole palette is the ramp.
+1. **Shift+click** the first and last swatches of a ramp (the bar marks it), or leave it to shade along [every ramp in the palette](#every-ramp-at-once).
 2. Choose the **Pencil**, and under **Ink** pick **Shading**.
 3. **Left-drag** to step pixels forward (lighter, for a dark-to-light ramp), **right-drag** to step back.
 
@@ -114,6 +114,23 @@ shade_at(pixel, step):                    // step = +1 left button, −1 right
 ```
 
 Reading the colour from *before the stroke* is what keeps it to one step, and it also makes pixel-perfect corner removal and mirroring work as with the normal pencil.
+
+### Every ramp at once
+
+With no range Shift+clicked, the Shading ink finds the ramps already in your palette and steps each pixel along **its own** ramp. One stroke across a green leaf and a red apple shades both, each in its own colours. The pencil's options list the ramps it found. **Use every ramp** goes back to this after you've picked a range.
+
+![The Shading ink with no range picked: the pencil's options read "Every ramp in the palette: 5 found" and show them as strips: the greys, the reds running to yellow, the greens, the blues and the purples of the default palette.](images/shading-ramps.png)
+
+A ramp is a row of neighbouring swatches, the way palettes are laid out. Each step goes the same way in lightness, by 2% to 40%, and the hue drifts by 45° or less. Hue-shifted ramps, which drift from red through orange to yellow, still count as one ramp. Ramps laid out light to dark work too. If the palette has none, the whole palette is one ramp, as before.
+
+```text
+find_ramps(palette):
+    for each swatch not already in a ramp, start a run:
+        add the next swatch while it's opaque, steps 2–40% lightness
+        the same way as the run so far, and is within 45° of hue
+        (or both are nearly grey)
+        keep the run if it has 3 or more swatches (turned dark to light)
+```
 
 ### Ramp generator
 
@@ -150,6 +167,7 @@ Adding the ramp is one undo step.
 | **Brightness / contrast…** | Lighter or darker; more or less difference between light and dark |
 | **Curves…** | Remaps each value through a curve you shape: for all of RGB, or one channel (red, green, blue or alpha) |
 | **Invert colours** | Turns each colour into its opposite, at once (no dialog) |
+| **Hue-shift shading…** | Shadows cooler, highlights warmer: see [below](#hue-shift-shading) |
 
 ![The Curves dialog with an S-shaped curve: darks darker, lights lighter, applying to everything.](images/curves-dialog.png)
 
@@ -169,6 +187,27 @@ curve through points p0 … pn (sorted by input):
         or 0 at a peak or valley
     shrink tangents where they'd overshoot (Fritsch–Carlson)
     between points: cubic Hermite with those tangents → 256-entry table
+```
+
+### Hue-shift shading
+
+Art shaded with a plain dark-to-light ramp can look flat and grey. Pixel artists turn the hue as they shade: shadows lean toward blue, highlights toward yellow. **Image → Adjustments → Hue-shift shading…** does that to art you've already drawn, on the current layer.
+
+![The Hue-shift shading dialog over a green ball and a red ball shaded with plain ramps. At a strength of 50°, the After preview shows the green's shadows turned teal and its highlight yellow-green, and the red's shadows toward purple and its highlight toward orange.](images/hue-shift-dialog.png)
+
+- **Strength:** how far the hue turns at the darkest and lightest colours (half of it each way).
+- **Keep to the palette:** snap each new colour to the nearest palette colour. Use this in [indexed mode](#indexed-mode) or with a fixed palette.
+- **Frames:** this frame, the selected frames or all frames, still one undo step.
+
+Greys and clear pixels stay as they are, and every colour keeps its lightness. What counts as dark or light is measured against the art's own middle lightness on the current frame, so every frame shifts alike.
+
+```text
+mid = average lightness of the art's coloured pixels
+for each colour (h, s, l):
+    t = clamp((l − mid) / 0.5, −1, 1)                  # −1 darkest … +1 lightest
+    h′ = h turned by |t| × strength/2 toward (t > 0 ? 60° yellow : 240° blue)
+         (never past it)
+    colour = rgb(h′, s, l)          # then the nearest palette colour, if kept
 ```
 
 ## Replace colour

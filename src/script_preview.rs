@@ -170,6 +170,7 @@ impl App {
                         .zip(values)
                         .collect(),
                     event,
+                    folder: self.script_folder(&info),
                 };
                 let job = start(
                     self.script_editor.doc.text.clone(),

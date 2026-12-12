@@ -475,7 +475,8 @@ fn export_slices(e: &Export, doc: &Document, input: &Path) -> Result<Vec<PathBuf
 #[derive(Debug, PartialEq)]
 pub struct ScriptJob {
     pub script: PathBuf,
-    pub input: PathBuf,
+    /// The file to run it on, or with `--new`, a blank canvas this size.
+    pub input: Input,
     /// Where to write: a `.pxf` project or a `.png` of the first frame.
     /// Default: back over the input, when it's a `.pxf`.
     pub out: Option<PathBuf>,
@@ -483,12 +484,22 @@ pub struct ScriptJob {
     pub params: Vec<(String, String)>,
 }
 
+/// What a script job runs on.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Input {
+    File(PathBuf),
+    /// `--new WxH`: a blank, transparent canvas.
+    New(u32, u32),
+}
+
 pub const SCRIPT_HELP: &str = "\
 Run a script without opening a window:
 
   pixel-forge --script SCRIPT.rhai FILE [-o OUT]
+  pixel-forge --script SCRIPT.rhai --new WxH -o OUT
 
   FILE                 any file Pixel Forge opens
+  --new WxH            start from a blank canvas this size (up to 4096x4096)
   -o, --out PATH       write a .pxf project or a .png of the first frame
                        (default: save back over FILE, if it's a .pxf)
   --param NAME=VALUE   set one of the script's params (repeatable); the
@@ -500,9 +511,17 @@ pub fn parse_script(args: &[std::ffi::OsString]) -> Result<ScriptJob, String> {
     let mut plain = Vec::new();
     let mut out = None;
     let mut params = Vec::new();
+    let mut new = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.to_str() {
+            Some("--new") => {
+                let size = it
+                    .next()
+                    .and_then(|s| s.to_str())
+                    .ok_or("--new needs a size, like 320x180")?;
+                new = Some(parse_size(size)?);
+            }
             Some("-o" | "--out") => {
                 out = Some(PathBuf::from(it.next().ok_or("-o needs a path")?));
             }
@@ -520,15 +539,42 @@ pub fn parse_script(args: &[std::ffi::OsString]) -> Result<ScriptJob, String> {
             _ => plain.push(PathBuf::from(a)),
         }
     }
-    match plain.as_slice() {
-        [script, input] => Ok(ScriptJob {
+    match (plain.as_slice(), new) {
+        ([script, input], None) => Ok(ScriptJob {
             script: script.clone(),
-            input: input.clone(),
+            input: Input::File(input.clone()),
             out,
             params,
         }),
+        ([script], Some((w, h))) => {
+            if out.is_none() {
+                return Err("--new needs -o OUT: where to write the result".into());
+            }
+            Ok(ScriptJob {
+                script: script.clone(),
+                input: Input::New(w, h),
+                out,
+                params,
+            })
+        }
+        (_, Some(_)) => {
+            Err("--new goes instead of a file: --script SCRIPT.rhai --new WxH -o OUT".into())
+        }
         _ => Err("--script needs a script and one file: --script SCRIPT.rhai FILE".into()),
     }
+}
+
+/// `320x180` (or `320×180`) as a canvas size.
+fn parse_size(s: &str) -> Result<(u32, u32), String> {
+    let bad = || format!("--new {s}: give a size like 320x180, each side 1 to 4096");
+    let (w, h) = s.split_once(['x', 'X', '×']).ok_or_else(bad)?;
+    let side = |v: &str| {
+        v.trim()
+            .parse::<u32>()
+            .ok()
+            .filter(|n| (1..=4096).contains(n))
+    };
+    Ok((side(w).ok_or_else(bad)?, side(h).ok_or_else(bad)?))
 }
 
 /// Run a script job, printing what the script prints. Returns an error
@@ -536,19 +582,34 @@ pub fn parse_script(args: &[std::ffi::OsString]) -> Result<ScriptJob, String> {
 pub fn run_script(job: &ScriptJob) -> Result<(), String> {
     let source = std::fs::read_to_string(&job.script)
         .map_err(|e| format!("{}: {e}", job.script.display()))?;
-    let loaded =
-        import::open_any(&job.input).map_err(|e| format!("{}: {e}", job.input.display()))?;
-    let out = match &job.out {
-        Some(o) => o.clone(),
-        None if loaded.project => job.input.clone(),
-        None => return Err("give -o OUT: only .pxf files are saved back in place".into()),
+    let (doc, out) = match &job.input {
+        Input::File(input) => {
+            let loaded =
+                import::open_any(input).map_err(|e| format!("{}: {e}", input.display()))?;
+            let out = match &job.out {
+                Some(o) => o.clone(),
+                None if loaded.project => input.clone(),
+                None => return Err("give -o OUT: only .pxf files are saved back in place".into()),
+            };
+            (loaded.doc, out)
+        }
+        Input::New(w, h) => (
+            Document::new(*w, *h),
+            job.out.clone().ok_or("--new needs -o OUT")?,
+        ),
     };
     let info = crate::script::ScriptInfo::parse(
         &source,
         "",
         crate::script::ScriptSource::File(job.script.clone()),
     );
-    let mut vars = crate::script::Vars::default();
+    let mut vars = crate::script::Vars {
+        folder: Some(match job.script.parent() {
+            Some(d) if !d.as_os_str().is_empty() => d.to_path_buf(),
+            _ => PathBuf::from("."),
+        }),
+        ..Default::default()
+    };
     for (k, v) in &job.params {
         let p = info
             .params
@@ -559,7 +620,7 @@ pub fn run_script(job: &ScriptJob) -> Result<(), String> {
             .map_err(|e| format!("--param {k}: {e}"))?;
         vars.params.push((k.clone(), value));
     }
-    let result = crate::script::run_with(&source, &loaded.doc, (0, 0), None, &vars);
+    let result = crate::script::run_with(&source, &doc, (0, 0), None, &vars);
     let (outcome, log) = match result {
         Ok(o) => {
             let log = o.log.clone();
@@ -575,7 +636,7 @@ pub fn run_script(job: &ScriptJob) -> Result<(), String> {
     for l in log {
         println!("{l}");
     }
-    let mut doc = outcome.doc.unwrap_or(loaded.doc);
+    let mut doc = outcome.doc.unwrap_or(doc);
     for l in 0..doc.layers.len() {
         doc.absorb_tiles(l);
     }
@@ -888,7 +949,7 @@ mod tests {
         std::fs::write(&script, "sprite.fill(rgb(255, 0, 0));").unwrap();
         let job = ScriptJob {
             script: script.clone(),
-            input: art.clone(),
+            input: Input::File(art.clone()),
             out: None,
             params: Vec::new(),
         };
@@ -918,5 +979,44 @@ mod tests {
         assert!(run_script(&job).unwrap_err().contains("no param"));
         job.params = vec![("g".into(), "lots".into())];
         assert!(run_script(&job).unwrap_err().contains("whole number"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn scripts_on_a_new_canvas_import_from_their_folder() {
+        let args = |v: &[&str]| v.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
+        let job = parse_script(&args(&["s.rhai", "--new", "320x180", "-o", "t.pxf"])).unwrap();
+        assert_eq!(job.input, Input::New(320, 180));
+        assert_eq!(parse_size("8×4"), Ok((8, 4)));
+        for bad in [
+            vec!["s.rhai", "--new", "320x180"],                     // no -o
+            vec!["s.rhai", "a.pxf", "--new", "8x8", "-o", "b.pxf"], // both
+            vec!["s.rhai", "--new", "0x8", "-o", "b.pxf"],
+            vec!["s.rhai", "--new", "5000x8", "-o", "b.pxf"],
+            vec!["s.rhai", "--new", "big", "-o", "b.pxf"],
+        ] {
+            assert!(parse_script(&args(&bad)).is_err(), "{bad:?}");
+        }
+
+        let dir = std::env::temp_dir().join(format!("pf-cli-new-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("kit.rhai"),
+            "fn dot(x, y) { this.set(x, y, rgb(9, 8, 7)); }",
+        )
+        .unwrap();
+        std::fs::write(dir.join("draw.rhai"), "import \"kit\";\nsprite.dot(3, 1);").unwrap();
+        let out = dir.join("out.pxf");
+        run_script(&ScriptJob {
+            script: dir.join("draw.rhai"),
+            input: Input::New(6, 4),
+            out: Some(out.clone()),
+            params: Vec::new(),
+        })
+        .unwrap();
+        let doc = io::load_pxf(&out).unwrap();
+        assert_eq!((doc.width, doc.height), (6, 4));
+        assert_eq!(doc.buffer(0, 0)[6 + 3], [9, 8, 7, 255]);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

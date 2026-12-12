@@ -16,6 +16,12 @@ type Res<T> = Result<T, Box<EvalAltResult>>;
 impl Sprite {
     /// Paint `points` on the current cel (outside the canvas: ignored).
     fn paint(&mut self, points: impl IntoIterator<Item = Point>, c: INT) -> Res<()> {
+        self.paint_as(points, c, false)
+    }
+
+    /// [`Self::paint`]; with `over`, the colour is laid over what's there
+    /// by its alpha (as the pencil does) instead of replacing it.
+    fn paint_as(&mut self, points: impl IntoIterator<Item = Point>, c: INT, over: bool) -> Res<()> {
         let (f, l) = self.here();
         let (f, l) = self.pixels(f, l)?;
         let mut st = self.0.borrow_mut();
@@ -26,8 +32,13 @@ impl Sprite {
         for (x, y) in points {
             if x >= 0 && y >= 0 && x < w && y < h {
                 let i = (y * w + x) as usize;
-                if buf[i] != c {
-                    buf[i] = c;
+                let new = if over {
+                    crate::document::blend(buf[i], c, 255)
+                } else {
+                    c
+                };
+                if buf[i] != new {
+                    buf[i] = new;
                     changed = true;
                 }
             }
@@ -56,6 +67,81 @@ fn corners(x: INT, y: INT, w: INT, h: INT) -> Option<(Point, Point)> {
         let (x, y) = (x as i32, y as i32);
         ((x, y), (x + w as i32 - 1, y + h as i32 - 1))
     })
+}
+
+/// Text options from a script's map: `size`, `font` ("plain" or "tiny"),
+/// `align` ("left", "centre"/"center", "right"), `spacing`, `line_spacing`.
+fn text_setup(o: &Map) -> Res<(crate::text::Face, crate::text::TextOptions)> {
+    use crate::text::{Align, TextOptions};
+    let int = |k: &str, d: i64, lo: i64, hi: i64| -> Res<i64> {
+        match o.get(k) {
+            None => Ok(d),
+            Some(v) => v
+                .as_int()
+                .ok()
+                .filter(|n| (lo..=hi).contains(n))
+                .ok_or_else(|| {
+                    format!("text: {k} must be a whole number from {lo} to {hi}").into()
+                }),
+        }
+    };
+    let word = |k: &str, d: &str| -> Res<String> {
+        match o.get(k) {
+            None => Ok(d.to_string()),
+            Some(v) => v
+                .clone()
+                .into_string()
+                .map(|s| s.to_lowercase())
+                .map_err(|_| format!("text: {k} must be a string").into()),
+        }
+    };
+    let fonts = crate::text::builtin();
+    let face = match word("font", "plain")?.as_str() {
+        "plain" => fonts[0].clone(),
+        "tiny" => fonts[1].clone(),
+        f => return Err(format!("text: there's no font “{f}” (try \"plain\" or \"tiny\")").into()),
+    };
+    let align = match word("align", "left")?.as_str() {
+        "left" => Align::Left,
+        "centre" | "center" => Align::Centre,
+        "right" => Align::Right,
+        a => return Err(format!("text: align must be left, centre or right, not “{a}”").into()),
+    };
+    let opts = TextOptions {
+        size: int("size", 1, 1, 64)? as u32,
+        spacing: int("spacing", 0, -16, 64)? as i32,
+        line_spacing: int("line_spacing", 1, -16, 64)? as i32,
+        align,
+    };
+    Ok((face, opts))
+}
+
+/// Draw text with its top-left corner at (x, y); with `align`, x is the
+/// left edge, the middle or the right edge.
+fn draw_text(s: &mut Sprite, x: INT, y: INT, t: &str, c: INT, o: Map) -> Res<()> {
+    let (face, opts) = text_setup(&o)?;
+    let set = crate::text::set(&face, t, &opts);
+    let x0 = match opts.align {
+        crate::text::Align::Left => x,
+        crate::text::Align::Centre => x - set.w as INT / 2,
+        crate::text::Align::Right => x - set.w as INT + 1,
+    } as i32;
+    let points: Vec<Point> = (0..set.h)
+        .flat_map(|py| (0..set.w).map(move |px| (px, py)))
+        .filter(|&(px, py)| set.ink[(py * set.w + px) as usize])
+        .map(|(px, py)| (x0 + px, y as i32 + py))
+        .collect();
+    s.paint(points, c)
+}
+
+/// How big text comes out: `#{w, h}`.
+fn measure(t: &str, o: &Map) -> Res<Dynamic> {
+    let (face, opts) = text_setup(o)?;
+    let set = crate::text::set(&face, t, &opts);
+    Ok(map(&[
+        ("w", (set.w as INT).into()),
+        ("h", (set.h as INT).into()),
+    ]))
 }
 
 fn map(pairs: &[(&str, Dynamic)]) -> Dynamic {
@@ -97,6 +183,28 @@ pub(crate) fn register(e: &mut Engine) {
             },
         );
     }
+    // laid over what's there by alpha, instead of replacing it
+    e.register_fn("blend", |s: &mut Sprite, x: INT, y: INT, c: INT| {
+        s.paint_as([(x as i32, y as i32)], c, true)
+    });
+    e.register_fn(
+        "blend_rect",
+        |s: &mut Sprite, x: INT, y: INT, w: INT, h: INT, c: INT| match corners(x, y, w, h) {
+            Some((a, b)) => s.paint_as(raster::rect(a, b, true), c, true),
+            None => Ok(()),
+        },
+    );
+
+    // --- text, in the built-in pixel fonts --------------------------------
+    e.register_fn("text", |s: &mut Sprite, x: INT, y: INT, t: &str, c: INT| {
+        draw_text(s, x, y, t, c, Map::new())
+    });
+    e.register_fn("text", draw_text);
+    e.register_fn("measure", |_: &mut Sprite, t: &str| -> Res<Dynamic> {
+        measure(t, &Map::new())
+    });
+    e.register_fn("measure", |_: &mut Sprite, t: &str, o: Map| measure(t, &o));
+
     e.register_fn(
         "flood",
         |s: &mut Sprite, x: INT, y: INT, c: INT| -> Res<()> {
@@ -465,5 +573,53 @@ mod tests {
             .unwrap()
             .0;
         assert!(err.contains("isn't a tilemap"), "{err}");
+    }
+
+    #[test]
+    fn blending_lays_colour_over() {
+        let mut doc = Document::new(2, 1);
+        doc.buffer_mut(0, 0)[0] = [255, 0, 0, 255];
+        let d = ran(
+            "sprite.blend(0, 0, rgba(0, 0, 255, 128)); sprite.fill_rect(1, 0, 1, 1, rgba(0, 0, 255, 128));",
+            &doc,
+        );
+        let p = d.buffer(0, 0);
+        assert_eq!(p[0][3], 255, "blended over red: still solid");
+        assert!(p[0][0] > 100 && p[0][2] > 100, "{:?}", p[0]);
+        assert_eq!(p[1], [0, 0, 255, 128], "fill_rect still replaces");
+        let d = ran("sprite.blend_rect(-1, -1, 9, 9, rgba(0, 0, 0, 255));", &doc);
+        assert!(d.buffer(0, 0).iter().all(|p| *p == [0, 0, 0, 255]));
+    }
+
+    #[test]
+    fn text_in_the_built_in_fonts() {
+        let doc = Document::new(40, 20);
+        let out = run(
+            "let m = sprite.measure(\"HI\");
+             print(`${m.w}x${m.h}`);
+             print(sprite.measure(\"HI\", #{size: 2}).w);
+             sprite.text(1, 1, \"HI\", rgb(1, 2, 3));
+             sprite.text(39, 10, \"I\", rgb(4, 5, 6), #{align: \"right\", font: \"tiny\"});",
+            &doc,
+            0,
+            0,
+            None,
+        )
+        .unwrap();
+        let (w, _) = out.log[0].split_once('x').unwrap();
+        let w: usize = w.parse().unwrap();
+        assert!((9..=12).contains(&w), "{}", out.log[0]);
+        assert_eq!(out.log[1], (w * 2).to_string());
+        let d = out.doc.unwrap();
+        let px = d.buffer(0, 0);
+        assert_eq!(px[40 + 1], [1, 2, 3, 255], "H's top-left");
+        assert!(
+            (10..20).any(|y| px[y * 40 + 39] == [4, 5, 6, 255]),
+            "right-aligned to x 39"
+        );
+        for bad in ["#{font: \"comic\"}", "#{size: 0}", "#{align: \"up\"}"] {
+            let src = format!("sprite.text(0, 0, \"A\", 0, {bad});");
+            assert!(run(&src, &doc, 0, 0, None).is_err(), "{bad}");
+        }
     }
 }

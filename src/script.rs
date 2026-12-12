@@ -118,9 +118,19 @@ impl Sprite {
     }
 }
 
-fn engine(log: Rc<RefCell<Vec<String>>>, max_operations: u64) -> Engine {
+fn engine(
+    log: Rc<RefCell<Vec<String>>>,
+    max_operations: u64,
+    folder: Option<std::path::PathBuf>,
+) -> Engine {
     let mut e = Engine::new();
     e.set_max_operations(max_operations);
+    // Rhai's defaults (16 levels inside a function in debug builds) stop
+    // ordinary helper functions with “exceeds maximum complexity”
+    e.set_max_expr_depths(256, 128);
+    // `import` reads only scripts in the script's own folder (Rhai's own
+    // resolver would read any file)
+    e.set_module_resolver(crate::script_import::Folder(folder));
     e.set_max_call_levels(64);
     e.set_max_array_size(64 * 1024 * 1024);
     e.set_max_string_size(1024 * 1024);
@@ -337,6 +347,9 @@ pub struct Outcome {
 pub struct Vars {
     pub params: Vec<(String, crate::script_params::Value)>,
     pub event: String,
+    /// The folder `import "name"` looks in: the script's own (see
+    /// [`crate::script_import`]).
+    pub folder: Option<std::path::PathBuf>,
 }
 
 /// Run `source` on a copy of `doc`. `frame`, `layer` and `selection` are
@@ -380,7 +393,9 @@ pub fn run_limited(
         params.insert(name.as_str().into(), v.to_dynamic());
     }
     let log = Rc::new(RefCell::new(Vec::new()));
-    let engine = engine(log.clone(), max_operations);
+    let engine = engine(log.clone(), max_operations, vars.folder.clone());
+    let ast = crate::script_import::compile(&engine, source, vars.folder.as_deref())
+        .map_err(|e| (e, Vec::new()))?;
     let state = Rc::new(RefCell::new(State {
         doc: doc.clone(),
         frame,
@@ -394,7 +409,7 @@ pub fn run_limited(
     scope.push_constant("CLEAR", 0 as INT);
     scope.push_constant("params", params);
     scope.push_constant("event", vars.event.clone());
-    let result = engine.run_with_scope(&mut scope, source);
+    let result = engine.run_ast_with_scope(&mut scope, &ast);
     drop(scope);
     let log = log.take();
     if let Err(e) = result {
@@ -429,7 +444,7 @@ pub fn check(source: &str) -> Vec<Problem> {
             message,
         })
         .collect();
-    let engine = engine(Rc::new(RefCell::new(Vec::new())), MAX_OPERATIONS);
+    let engine = engine(Rc::new(RefCell::new(Vec::new())), MAX_OPERATIONS, None);
     if let Err(e) = engine.compile(source) {
         found.push(Problem {
             line: e.1.line(),
@@ -519,6 +534,14 @@ impl ScriptInfo {
             params,
             events,
             problems,
+        }
+    }
+
+    /// The folder a file script's imports come from.
+    pub fn folder(&self) -> Option<std::path::PathBuf> {
+        match &self.source {
+            ScriptSource::File(p) => p.parent().map(|d| d.to_path_buf()),
+            _ => None,
         }
     }
 
@@ -674,6 +697,7 @@ mod tests {
         let vars = Vars {
             params: vec![("n".into(), crate::script_params::Value::Int(7))],
             event: "save".into(),
+            folder: None,
         };
         let out = run_with(src, &doc(), (0, 0), None, &vars).unwrap();
         assert_eq!(out.log, vec!["7 #ff0000ff [save]"]);
@@ -760,5 +784,100 @@ mod tests {
         let names: Vec<&str> = found.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, ["a", "Zebra"]);
         assert_eq!(found[1].about, "stripes");
+    }
+
+    #[test]
+    fn helpers_can_nest_as_deep_as_ordinary_code() {
+        // failed with “exceeds maximum complexity” at Rhai's debug defaults
+        let src = "fn f(n) { for i in 0..2 { if n > 0 { for j in 0..1 { if i == 0 { \
+                   let x = if n > 1 { if j == 0 { n } else { 0 } } else { 1 }; return x; } } } } 0 }
+                   print(f(3));";
+        let out = run(src, &Document::new(1, 1), 0, 0, None).unwrap();
+        assert_eq!(out.log, ["3"]);
+    }
+
+    #[test]
+    fn imports_come_from_the_scripts_folder_only() {
+        let dir = std::env::temp_dir().join(format!("pf-import-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("kit.rhai"),
+            "import \"base\";\nfn dot(x) { this.set(x, 0, red_ish()); }",
+        )
+        .unwrap();
+        std::fs::write(dir.join("base.rhai"), "fn red_ish() { rgb(200, 0, 0) }").unwrap();
+        std::fs::write(dir.join("loop.rhai"), "import \"loop\";").unwrap();
+        let vars = Vars {
+            folder: Some(dir.clone()),
+            ..Default::default()
+        };
+        let doc = Document::new(3, 1);
+        // merged: methods with `this`, and what kit imports too
+        let out = run_with("import \"kit\";\nsprite.dot(1);", &doc, (0, 0), None, &vars).unwrap();
+        assert_eq!(out.doc.unwrap().buffer(0, 0)[1], [200, 0, 0, 255]);
+        // Rhai's namespaced form
+        let out = run_with(
+            "import \"base\" as b;\nsprite.set(2, 0, b::red_ish());",
+            &doc,
+            (0, 0),
+            None,
+            &vars,
+        )
+        .unwrap();
+        assert_eq!(out.doc.unwrap().buffer(0, 0)[2], [200, 0, 0, 255]);
+        // nothing outside the folder, no folder, no loops
+        for src in [
+            "import \"../kit\" as k;",
+            "import \"/etc/kit\";",
+            "import \"missing\";",
+            "import \"loop\";",
+        ] {
+            assert!(run_with(src, &doc, (0, 0), None, &vars).is_err(), "{src}");
+        }
+        assert!(run_with("import \"kit\";", &doc, (0, 0), None, &Vars::default()).is_err());
+        assert!(run_with("import \"kit\" as k;", &doc, (0, 0), None, &Vars::default()).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The Ember Hollow example's scripts all compile with their kit, and
+    /// the small ones run (the big screens are built by its build.sh).
+    #[test]
+    fn the_example_kit_builds() {
+        let dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/ember-hollow/scripts");
+        let vars = Vars {
+            folder: Some(dir.clone()),
+            ..Default::default()
+        };
+        let engine = engine(
+            Rc::new(RefCell::new(Vec::new())),
+            MAX_OPERATIONS,
+            Some(dir.clone()),
+        );
+        let mut seen = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|e| e != "rhai") || path.file_stem().unwrap() == "kit" {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            crate::script_import::compile(&engine, &text, Some(&dir))
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let size: Vec<u32> = text
+                .lines()
+                .next()
+                .unwrap()
+                .split_whitespace()
+                .skip(2)
+                .map(|n| n.parse().unwrap())
+                .collect();
+            if size[0] * size[1] <= 16 * 16 {
+                let out = run_with(&text, &Document::new(size[0], size[1]), (0, 0), None, &vars)
+                    .unwrap_or_else(|(e, _)| panic!("{}: {e}", path.display()));
+                assert!(out.doc.is_some(), "{} drew nothing", path.display());
+            }
+            seen += 1;
+        }
+        assert!(seen >= 12, "{seen}");
     }
 }

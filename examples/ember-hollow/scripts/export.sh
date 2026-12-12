@@ -16,6 +16,8 @@ done
 "$PF" --export --split-slices -o export/ui art/items.pxf
 "$PF" --export -o export/ui/ui_kit.png art/ui_kit.pxf
 "$PF" --export --split-slices -o export/ui art/ui_kit.pxf
+# the title screen, animated
+"$PF" --export --as gif --scale 2 -o export/screens/title.gif art/title.pxf
 for n in title pause options gameover hud; do
   "$PF" --export -o "export/screens/$n.png" "art/$n.pxf"
   "$PF" --export --scale 3 -o "export/screens/${n}@3x.png" "art/$n.pxf"

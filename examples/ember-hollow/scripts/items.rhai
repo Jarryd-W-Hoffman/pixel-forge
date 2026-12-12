@@ -1,4 +1,4 @@
-// size 128 16
+// size 144 16
 import "kit";
 // Item and HUD icons, 16×16 each, one slice per icon.
 let c = C();
@@ -107,3 +107,6 @@ for i in 0..icons.len() {
     sprite.art(rows, x, y, k, false);
     sprite.add_slice(name, i * 16, 0, 16, 16);
 }
+// the lantern, lit (the kit draws it; screens use it too)
+sprite.lantern(131, 2, true);
+sprite.add_slice("lantern", 128, 0, 16, 16);

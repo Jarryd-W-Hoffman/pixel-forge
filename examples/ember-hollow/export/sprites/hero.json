@@ -174,7 +174,51 @@
         "w": 16,
         "h": 16
       },
-      "duration": 120
+      "duration": 100
+    },
+    {
+      "filename": "hero 8.pxf",
+      "frame": {
+        "x": 128,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "duration": 80
+    },
+    {
+      "filename": "hero 9.pxf",
+      "frame": {
+        "x": 144,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "duration": 80
     }
   ],
   "meta": {
@@ -183,7 +227,7 @@
     "image": "hero.png",
     "format": "RGBA8888",
     "size": {
-      "w": 128,
+      "w": 160,
       "h": 16
     },
     "scale": "1",
@@ -210,11 +254,18 @@
         "color": "#5cbf4aff"
       },
       {
-        "name": "hurt",
+        "name": "fall",
         "from": 7,
         "to": 7,
         "direction": "forward",
         "color": "#f6c060ff"
+      },
+      {
+        "name": "hurt",
+        "from": 8,
+        "to": 9,
+        "direction": "forward",
+        "color": "#9a48b0ff"
       }
     ],
     "layers": [

@@ -393,7 +393,21 @@ pub fn run_limited(
         params.insert(name.as_str().into(), v.to_dynamic());
     }
     let log = Rc::new(RefCell::new(Vec::new()));
-    let engine = engine(log.clone(), max_operations, vars.folder.clone());
+    let mut engine = engine(log.clone(), max_operations, vars.folder.clone());
+    // the scope's constants don't reach inside functions: answer for
+    // them everywhere (read-only, like constants)
+    let (p, ev) = (params.clone(), vars.event.clone());
+    // Rhai flags on_var with #[deprecated] to say it's "volatile" (may
+    // change in a later Rhai), not that it's going away
+    #[allow(deprecated)]
+    engine.on_var(move |name, _, _| {
+        Ok(match name {
+            "CLEAR" => Some(Dynamic::from(0 as INT)),
+            "params" => Some(Dynamic::from_map(p.clone())),
+            "event" => Some(Dynamic::from(ev.clone())),
+            _ => None,
+        })
+    });
     let ast = crate::script_import::compile(&engine, source, vars.folder.as_deref())
         .map_err(|e| (e, Vec::new()))?;
     let state = Rc::new(RefCell::new(State {
@@ -879,5 +893,19 @@ mod tests {
             seen += 1;
         }
         assert!(seen >= 12, "{seen}");
+    }
+
+    #[test]
+    fn functions_see_clear_params_and_event() {
+        let src =
+            "// param: n int 0..9 = 4\nfn f() { `${CLEAR} ${params.n} ${event}` }\nprint(f());";
+        let vars = Vars {
+            event: "save".into(),
+            ..Default::default()
+        };
+        let out = run_with(src, &Document::new(1, 1), (0, 0), None, &vars).unwrap();
+        assert_eq!(out.log, ["0 4 save"]);
+        // still constants
+        assert!(run("CLEAR = 1;", &Document::new(1, 1), 0, 0, None).is_err());
     }
 }

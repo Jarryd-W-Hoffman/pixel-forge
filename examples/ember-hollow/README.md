@@ -2,17 +2,17 @@
 
 A small, matching set of pixel art for a 2D platformer: an animated hero, enemies and pickups, a tileset, a UI kit, and five menu screens at 320×180. Every image is drawn by a [script](../../docs/manual/16-scripting.md) and built with Pixel Forge's command line. Open any `.pxf` in `art/` in Pixel Forge to edit it by hand, or change a script and rebuild.
 
-![Title screen](export/screens/title@3x.png)
+![The title screen, animated: the campfire flickers, stars twinkle and the hero breathes](export/screens/title.gif)
 
 ## What's in it
 
 | | |
 | --- | --- |
-| **Sprites** | Hero (idle, run, jump, hurt), slime (bounce, hurt), bat (fly), coin (spin): 16×16 (coin 12×12) |
-| **Tiles** | 16 tiles at 16×16: grass edges, dirt, stone, brick, plank, spikes, ladder, water, flowers, chest, torch, sign |
-| **Items** | Heart (full, half, empty), gem, key, potion, star, sword |
+| **Sprites** | Hero (idle, run, jump, fall, hurt), slime (bounce, hurt), bat (fly), coin (spin): 16×16 (coin 12×12) |
+| **Tiles** | 24 tiles at 16×16: grass with rounded edges, dirt and its edges, deep dirt, stone, mossy stone, brick, plank, spikes, ladder, water, flowers, bush, mushroom, crate, chest, torch, lantern post, sign |
+| **Items** | Heart (full, half, empty), gem, key, potion, star, sword, lantern |
 | **UI kit** | 9-slice panel, buttons (normal, hover, pressed), checkbox, slider, cursor, arrow, dialogue box, health and energy bars |
-| **Screens** | Title, pause, options, game over, and an in-game HUD mock-up (the HUD is its own layer) |
+| **Screens** | Title (also animated, `title.gif`), pause, options, game over, and an in-game HUD mock-up. The in-game screens show one level, *Mossy Steps*, built from the tileset with the real sprites (the HUD is its own layer) |
 | **Palette** | 32 colours, `export/palette.hex` |
 
 ### Sprites
@@ -49,7 +49,8 @@ export/
   ui/       items and UI kit, whole and per slice
   screens/  each screen at 1× (320×180) and 3× (960×540)
   palette.hex
-scripts/    kit.rhai (palette, UI pieces, scenery), a script per asset, build and export
+scripts/    kit.rhai (palette, lettering, UI pieces, tiles, sprites, scenery, the level),
+            a script per asset, build and export
 ```
 
 ## In a game engine
@@ -78,6 +79,18 @@ let c = C();               // the kit's colours, by name
 sprite.palette = kit_palette();
 sprite.panel(0, 0, 24, 24);
 sprite.words("PLAY", 4, 8, c.bark, 1);
+```
+
+Because the tiles and sprites are drawn by the kit, a screen can lay out a level from characters, one tile each, and drop the real sprites in:
+
+```rhai
+sprite.level([
+    ".ft.l.......Lggggggg",
+    "ggggggR.....[ddddddd",
+], 0, 100, #{ "g": "grass", "L": "grass_left", "R": "grass_right", "d": "dirt",
+             "[": "dirt_left", "f": "flowers", "t": "sign", "l": "lantern_post" });
+sprite.hero(92, 84, false);
+sprite.coin(140, 60, 0);
 ```
 
 `build.sh` runs each one on a blank canvas of that size:

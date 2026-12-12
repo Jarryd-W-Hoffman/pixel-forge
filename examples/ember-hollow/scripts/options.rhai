@@ -4,7 +4,8 @@ import "kit";
 let c = C();
 sprite.palette = kit_palette();
 sprite.rename_layer(0, "Background");
-sprite.landscape(320, 180);
+sprite.mossy_level();
+sprite.mossy_actors(0);
 sprite.dim(320, 180);
 
 fn slider(x, y, w, value, label) {
@@ -37,7 +38,7 @@ fn toggle(x, y, on, label) {
 let ui = sprite.add_layer("Options");
 sprite.layer = ui;
 sprite.panel(56, 16, 208, 150);
-sprite.fancy_text("OPTIONS", 160 - sprite.width_of("OPTIONS", 2) / 2, 26, [c.cream, c.gold], c.ink, c.wine, 2);
+sprite.fancy_text("OPTIONS", 160 - sprite.width_of("OPTIONS", 2) / 2, 26, [c.gold, c.orange], c.ink, c.wine, 2);
 // tabs
 let tabs = ["AUDIO", "VIDEO", "CONTROLS"];
 for i in 0..3 {

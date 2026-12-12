@@ -21,7 +21,7 @@ use crate::settings::Recovery;
 use crate::tools::{Mirror, Tool};
 
 /// Scenes that are also recorded as animated GIFs (`PF_RECORD`).
-pub const RECORDINGS: [&str; 7] = [
+pub const RECORDINGS: [&str; 8] = [
     "animation",
     "tween",
     "preview",
@@ -29,10 +29,13 @@ pub const RECORDINGS: [&str; 7] = [
     "brush-dynamics",
     "smear",
     "lip-sync",
+    "rig",
 ];
 
 /// Every documentation scene, in the order the script renders them.
-pub const SCENES: [&str; 89] = [
+pub const SCENES: [&str; 91] = [
+    "pose-tool",
+    "rig",
     "lip-sync-sound-dialog",
     "lip-sync-sound",
     "smear-dialog",
@@ -485,6 +488,64 @@ fn voice() -> Vec<f32> {
 
 /// One mark of a mouth shape: tool, colour, points, filled.
 type MouthMark = (Tool, u32, Vec<raster::Point>, bool);
+
+/// A figure waving: the arm is a group with a shoulder joint, holding the
+/// upper arm and a forearm group with an elbow joint. Frames 1 and 5 are
+/// posed by hand and the rest tweened. With `tool`, the Pose tool is out
+/// on the raised frame, showing the joints.
+fn waving(app: &mut App, tool: bool) {
+    use crate::tools::Tool::{Ellipse, Rect};
+    let fill = |app: &mut App, l: usize, tool: Tool, c: u32, pts: &[raster::Point]| {
+        app.set_layer(l);
+        app.opts.shape_filled = true;
+        use_tool(app, tool, rgb(c));
+        gesture(app, pts);
+    };
+    {
+        let d = &mut app.doc;
+        d.layers[0].name = "Body".into();
+        d.add_group(1, 0, "Arm");
+        d.add_layer(2, "Upper arm");
+        d.layers[2].depth = 1;
+        d.add_group(3, 1, "Forearm");
+        d.add_layer(4, "Hand");
+        d.layers[4].depth = 2;
+        d.layers[1].pivot = Some((23, 16));
+        d.layers[3].pivot = Some((23, 23));
+    }
+    let (skin, shirt, trousers, hair) = (0xf0c098, 0x3a7bd5, 0x3b3b55, 0x5a3a22);
+    fill(app, 0, Rect, trousers, &[(16, 26), (18, 35)]);
+    fill(app, 0, Rect, trousers, &[(20, 26), (22, 35)]);
+    fill(app, 0, Rect, shirt, &[(15, 15), (23, 27)]);
+    fill(app, 0, Ellipse, skin, &[(15, 5), (23, 14)]);
+    fill(app, 0, Rect, hair, &[(15, 4), (23, 7)]);
+    fill(app, 0, Rect, 0x222233, &[(17, 9), (17, 10)]);
+    fill(app, 0, Rect, 0x222233, &[(21, 9), (21, 10)]);
+    fill(app, 2, Rect, 0x1f4a8a, &[(23, 15), (25, 23)]);
+    fill(app, 4, Rect, skin, &[(23, 23), (25, 29)]);
+    fill(app, 4, Ellipse, skin, &[(22, 29), (26, 32)]);
+    app.opts.shape_filled = false;
+    for _ in 0..8 {
+        app.duplicate_frame();
+    }
+    let how = crate::transform::Resample::RotSprite;
+    let mut cache = crate::rig::UpCache::new();
+    app.doc.set_pose(4, 1, (-1350, 0, 0), how, &mut cache);
+    app.doc.set_pose(4, 3, (-450, 0, 0), how, &mut cache);
+    app.set_delay(90, true);
+    app.range = Some((0, 4));
+    app.tween_poses(crate::tween::Easing::EaseInOut);
+    app.range = Some((4, 8));
+    app.tween_poses(crate::tween::Easing::EaseInOut);
+    app.doc.remove_frame(8); // the same as frame 1: loop back to it
+    app.range = None;
+    app.history.clear();
+    app.set_frame(if tool { 4 } else { 0 });
+    app.set_layer(4);
+    app.onion = false;
+    app.tool = Tool::Pose;
+    app.name = "waving".into();
+}
 
 /// A face with its mouth shapes, each on its own frame, tagged by name.
 /// The lip sync dialog is open with a line typed; with `finished`, the
@@ -1010,6 +1071,7 @@ pub fn scene(name: &str) -> App {
         "brush-dynamics" => App::with_document(Document::new(64, 40)),
         "curve-mirror" => App::with_document(Document::new(48, 40)),
         "smear" | "smear-dialog" => App::with_document(Document::new(48, 20)),
+        "rig" | "pose-tool" => App::with_document(Document::new(40, 40)),
         "lip-sync" | "lip-sync-dialog" | "lip-sync-sound" | "lip-sync-sound-dialog" => {
             App::with_document(Document::new(32, 32))
         }
@@ -1043,6 +1105,7 @@ pub fn scene(name: &str) -> App {
         "brush-dynamics" => night_garden(&mut app),
         "curve-mirror" => curled_leaf(&mut app),
         "smear" | "smear-dialog" => swing(&mut app, name == "smear"),
+        "rig" | "pose-tool" => waving(&mut app, name == "pose-tool"),
         "lip-sync" | "lip-sync-dialog" => talking_face(&mut app, name == "lip-sync"),
         "lip-sync-sound" | "lip-sync-sound-dialog" => {
             app.import_audio_bytes("hello.wav", &crate::audio::encode_wav(&voice(), 16000));

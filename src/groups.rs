@@ -233,6 +233,7 @@ impl Document {
             self.frames[f].cels[g] = Cel {
                 image,
                 opacity: 255,
+                pose: None,
             };
         }
         for i in (g + 1..e).rev() {

@@ -35,6 +35,9 @@ pub struct LayerInfo {
     /// A normal map for the art (see [`crate::normals`]): lights it in the
     /// lighting preview and game engines, but isn't part of the art.
     pub normal: bool,
+    /// A bone's joint, in pixels: the layer (or group, and everything in
+    /// it) turns around here with the Pose tool.
+    pub pivot: Option<(i32, i32)>,
 }
 
 impl LayerInfo {
@@ -51,6 +54,7 @@ impl LayerInfo {
             collapsed: false,
             reference: false,
             normal: false,
+            pivot: None,
         }
     }
 }
@@ -61,6 +65,21 @@ pub struct Cel {
     /// Index into `Document::images`.
     pub image: usize,
     pub opacity: u8,
+    /// A rigged part's pose here (see [`crate::rig`]): the cel's pixels
+    /// are its rest art drawn turned and moved.
+    pub pose: Option<Pose>,
+}
+
+/// How a bone is posed in one frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Pose {
+    /// Clockwise, in tenths of a degree.
+    pub angle: i16,
+    /// Moved by this many pixels.
+    pub dx: i16,
+    pub dy: i16,
+    /// Index into `Document::images`: the art before posing.
+    pub rest: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -212,6 +231,7 @@ impl Document {
         Cel {
             image: self.images.len() - 1,
             opacity: 255,
+            pose: None,
         }
     }
 
@@ -239,9 +259,10 @@ impl Document {
     pub fn unlink(&mut self, frame: usize, layer: usize) {
         if self.link_count(frame, layer) > 1 {
             let copy = self.buffer(frame, layer).to_vec();
-            let opacity = self.cel(frame, layer).opacity;
+            let old = self.cel(frame, layer);
             let mut cel = self.new_image(copy);
-            cel.opacity = opacity;
+            cel.opacity = old.opacity;
+            cel.pose = old.pose;
             self.frames[frame].cels[layer] = cel;
         }
     }
@@ -261,11 +282,13 @@ impl Document {
         let mut images = Vec::new();
         for f in &mut self.frames {
             for c in &mut f.cels {
-                if remap[c.image] == usize::MAX {
-                    remap[c.image] = images.len();
-                    images.push(std::mem::take(&mut self.images[c.image]));
+                for i in std::iter::once(&mut c.image).chain(c.pose.as_mut().map(|p| &mut p.rest)) {
+                    if remap[*i] == usize::MAX {
+                        remap[*i] = images.len();
+                        images.push(std::mem::take(&mut self.images[*i]));
+                    }
+                    *i = remap[*i];
                 }
-                c.image = remap[c.image];
             }
         }
         self.images = images;
